@@ -10,6 +10,18 @@ export const ensureModalAnimationsStyle = (): void => {
         from { transform: translateY(100%); }
         to { transform: translateY(0); }
       }
+      .tt-sticker-grid-item {
+        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-sticker-grid-item:hover {
+          transform: scale(1.18);
+          z-index: 20;
+        }
+        .tt-sticker-grid-item:hover img {
+          box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
+        }
+      }
     `;
     document.head.appendChild(animStyle);
   }

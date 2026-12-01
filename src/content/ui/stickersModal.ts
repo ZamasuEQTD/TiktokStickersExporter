@@ -3,6 +3,7 @@ import { createResponsiveScaler, isMobileDevice } from '../device';
 import { getActiveConversationId } from '../dom';
 import { getLang, t } from '../i18n';
 import { deduplicateStickerUrls, getStickerId, loadConversationScanState } from '../storage';
+import { ensureModalAnimationsStyle } from '../styles';
 import type { CustomConfirmResult, ScannedStickerRecord } from '../types';
 import {
   setButtonIconAndLabel,
@@ -40,6 +41,7 @@ export const showCustomConfirm = async (
   return new Promise((resolve) => {
     const isMobile = isMobileDevice();
     const s = createResponsiveScaler(isMobile);
+    ensureModalAnimationsStyle();
 
     const overlay = document.createElement('div');
     overlay.onclick = (e) => {
@@ -126,8 +128,9 @@ export const showCustomConfirm = async (
     scrollContainer.style.overflowY = 'auto';
     scrollContainer.style.flexGrow = '1';
     scrollContainer.style.marginBottom = isMobile ? s(15) : '16px';
-    scrollContainer.style.scrollbarWidth = 'thin';
-    scrollContainer.style.scrollbarColor = '#fe2c55 #252525';
+    scrollContainer.style.padding = isMobile ? `0 ${s(4)} 0 0` : '8px 12px 10px 8px';
+    scrollContainer.style.scrollbarWidth = 'auto';
+    scrollContainer.style.scrollbarColor = '#fe2c55 #333333';
     scrollContainer.style.display = 'flex';
     scrollContainer.style.flexDirection = 'column';
 
@@ -341,6 +344,7 @@ export const showCustomConfirm = async (
 
         groupUrls.forEach((url) => {
           const container = document.createElement('div');
+          container.className = 'tt-sticker-grid-item';
           container.style.position = 'relative';
           container.style.cursor = 'pointer';
 
