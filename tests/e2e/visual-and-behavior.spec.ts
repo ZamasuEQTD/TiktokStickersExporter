@@ -163,6 +163,100 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     );
     expect(zipDownloads.length).toBe(1);
   });
+
+  test('optimizes large chats with expanded progressive batches, native lazy images, and optional manual collapse', async ({
+    context,
+    page,
+  }) => {
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/messages',
+      html: buildMessagesHtml({ includeActiveChat: true }),
+      mobile: false,
+      preDownloadedUrls: [],
+      lang: 'en',
+    });
+
+    // Seed 120 unique stickers across 5 distinct days (60 on day 0 + 15 each on days 1..4) on a fresh conversation ID
+    await page.evaluate(() => {
+      const dates = [
+        'October 20, 2026',
+        'October 19, 2026',
+        'October 18, 2026',
+        'October 17, 2026',
+        'October 16, 2026',
+      ];
+      const stickers: any[] = [];
+      let idx = 0;
+      for (let d = 0; d < dates.length; d++) {
+        const count = d === 0 ? 60 : 15;
+        for (let i = 0; i < count; i++) {
+          const url = `https://p16-sign.tiktokcdn.com/stickers/item-${idx}.png`;
+          stickers.push({
+            id: url,
+            url,
+            dateKey: dates[d],
+            discoveredAt: 1000 + idx,
+          });
+          idx++;
+        }
+      }
+      const headerLink = document.querySelector('.tiktok-100--DivChatHeader a') as HTMLAnchorElement;
+      headerLink.setAttribute('href', '/@mega_chat');
+      localStorage.setItem(
+        'tiktok-chat-scan-mega_chat',
+        JSON.stringify({
+          conversationId: 'mega_chat',
+          hasReachedBeginning: true,
+          lastScanTimestamp: Date.now(),
+          newestKnownStickerId: null,
+          stickers,
+        })
+      );
+      const tick = document.createComment('switch-conv');
+      document.body.appendChild(tick);
+      tick.remove();
+    });
+
+    await page.waitForTimeout(700);
+    const viewBtn = page.locator('#tiktok-stickers-exporter-header-btns .btn-view');
+    await viewBtn.click();
+    await expect(page.getByText('TikTok Stickers')).toBeVisible();
+    await page.waitForTimeout(250);
+
+    // Progressive batch caps initial DOM mount well below all 124 stickers and opens expanded
+    const initialMounted = await page.locator('.tt-sticker-grid-item').count();
+    expect(initialMounted).toBeGreaterThanOrEqual(48);
+    expect(initialMounted).toBeLessThan(124);
+    const firstTrigger = page.locator('.tt-date-accordion-trigger').first();
+    await expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
+
+    // No shimmer skeleton class exists; loaded images become visible with alt=""
+    await expect(page.locator('.tt-sticker-skeleton')).toHaveCount(0);
+    const firstImgAttrs = await page.evaluate(() => {
+      const img = document.querySelector('.tt-sticker-grid-item img') as HTMLImageElement;
+      return {
+        alt: img.alt,
+        loading: img.getAttribute('loading'),
+        visibility: img.style.visibility,
+      };
+    });
+    expect(firstImgAttrs).toEqual({ alt: '', loading: 'lazy', visibility: 'visible' });
+
+    // Scrolling down mounts subsequent batches & later date groups automatically (all expanded!)
+    await page.evaluate(() => {
+      const imgs = document.querySelector('.tt-sticker-date-group')?.parentElement?.parentElement?.parentElement;
+      if (imgs) imgs.scrollTop = imgs.scrollHeight;
+    });
+    await page.waitForTimeout(300);
+    const afterScroll = await page.locator('.tt-sticker-grid-item').count();
+    expect(afterScroll).toBeGreaterThan(initialMounted);
+
+    // Optional manual collapse works cleanly on any mounted day
+    await firstTrigger.click();
+    await expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
+    await firstTrigger.click();
+    await expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
+  });
 });
 
 test.describe('Mobile — Visual & Functional Regression', () => {

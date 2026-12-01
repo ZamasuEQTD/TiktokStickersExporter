@@ -10,7 +10,39 @@ export const ensureModalAnimationsStyle = (): void => {
         from { transform: translateY(100%); }
         to { transform: translateY(0); }
       }
+      .tt-sticker-date-group {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 120px;
+      }
+      .tt-date-accordion-trigger {
+        cursor: pointer;
+        user-select: none;
+        border-radius: 8px;
+        padding: 4px 6px;
+        margin-left: -6px;
+        transition: background-color 0.15s;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-date-accordion-trigger:hover {
+          background-color: rgba(255, 255, 255, 0.06);
+        }
+      }
+      .tt-accordion-chevron {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: rgba(255, 255, 255, 0.65);
+        transition: transform 0.18s ease, color 0.15s ease;
+        flex-shrink: 0;
+      }
+      .tt-accordion-chevron[data-expanded="true"] {
+        transform: rotate(90deg);
+        color: #ffffff;
+      }
       .tt-sticker-grid-item {
+        aspect-ratio: 1 / 1;
+        border-radius: 8px;
+        background-color: #181818;
         transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
       }
       @media (hover: hover) and (pointer: fine) {

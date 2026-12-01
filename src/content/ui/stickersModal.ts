@@ -7,6 +7,8 @@ import { ensureModalAnimationsStyle } from '../styles';
 import type { CustomConfirmResult, ScannedStickerRecord } from '../types';
 import {
   setButtonIconAndLabel,
+  setElementSvg,
+  SVG_CHEVRON_ACCORDION,
   SVG_DOWNLOAD_MODAL,
   SVG_REFRESH_MODAL,
   SVG_SEARCH_MODAL,
@@ -17,6 +19,18 @@ import { createCloseButton } from './primitives';
 
 export interface StickersModalCallbacks {
   onRequestScan: () => void;
+}
+
+interface DayGroupController {
+  dateKey: string;
+  groupUrls: string[];
+  groupBlock: HTMLDivElement;
+  grid: HTMLDivElement;
+  gridWrapper: HTMLDivElement;
+  isExpanded: boolean;
+  isBlockMounted: boolean;
+  renderedCount: number;
+  appendItems: (count: number) => number;
 }
 
 export const showCustomConfirm = async (
@@ -41,13 +55,29 @@ export const showCustomConfirm = async (
   return new Promise((resolve) => {
     const isMobile = isMobileDevice();
     const s = createResponsiveScaler(isMobile);
+    const batchSize = isMobile ? 36 : 48;
     ensureModalAnimationsStyle();
+
+    const selectedUrls = new Set<string>([...newStickers]);
+    const imageElements = new Map<string, HTMLImageElement[]>();
+    const activeObservers: IntersectionObserver[] = [];
+
+    const closeModal = (result: CustomConfirmResult | null) => {
+      for (const obs of activeObservers) {
+        obs.disconnect();
+      }
+      activeObservers.length = 0;
+      imageElements.clear();
+      if (overlay.parentElement) {
+        overlay.parentElement.removeChild(overlay);
+      }
+      resolve(result);
+    };
 
     const overlay = document.createElement('div');
     overlay.onclick = (e) => {
       if (e.target === overlay) {
-        document.body.removeChild(overlay);
-        resolve(null);
+        closeModal(null);
       }
     };
     overlay.style.position = 'fixed';
@@ -80,10 +110,7 @@ export const showCustomConfirm = async (
       top: isMobile ? s(12) : '16px',
       right: isMobile ? s(12) : '16px',
       size: isMobile ? s(36) : '36px',
-      onClick: () => {
-        document.body.removeChild(overlay);
-        resolve(null);
-      },
+      onClick: () => closeModal(null),
     });
     modal.appendChild(btnX);
 
@@ -134,17 +161,44 @@ export const showCustomConfirm = async (
     scrollContainer.style.display = 'flex';
     scrollContainer.style.flexDirection = 'column';
 
-    const selectedUrls = new Set<string>([...newStickers]);
-    const imageElements = new Map<string, HTMLImageElement[]>();
+    const applyImageSelectionStyle = (img: HTMLImageElement, isSelected: boolean) => {
+      const isLoaded = img.dataset.loaded === '1';
+      img.style.visibility = isLoaded ? 'visible' : 'hidden';
+      img.style.opacity = isLoaded ? (isSelected ? '1' : '0.3') : '0';
+      img.style.transform = isSelected ? 'scale(1)' : 'scale(0.9)';
+      img.style.filter = isSelected ? 'none' : 'grayscale(100%)';
+    };
 
     const setUrlVisualState = (url: string, isSelected: boolean) => {
-      const imgs = imageElements.get(url) || [];
-      imgs.forEach((img) => {
-        img.style.opacity = isSelected ? '1' : '0.3';
-        img.style.transform = isSelected ? 'scale(1)' : 'scale(0.9)';
-        img.style.filter = isSelected ? 'none' : 'grayscale(100%)';
-      });
+      const imgs = imageElements.get(url);
+      if (!imgs) return;
+      for (const img of imgs) {
+        applyImageSelectionStyle(img, isSelected);
+      }
     };
+
+    const hasIntersectionObserver = typeof IntersectionObserver !== 'undefined';
+    const sentinelHandlers = new WeakMap<Element, () => void>();
+    const batchObserver = hasIntersectionObserver
+      ? new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              const handler = sentinelHandlers.get(entry.target);
+              if (handler) handler();
+            }
+          },
+          {
+            root: scrollContainer,
+            rootMargin: '500px 0px',
+            threshold: 0,
+          }
+        )
+      : null;
+
+    if (batchObserver) {
+      activeObservers.push(batchObserver);
+    }
 
     const btnSeq = document.createElement('button');
     const btnZip = document.createElement('button');
@@ -168,11 +222,7 @@ export const showCustomConfirm = async (
       btnZip.style.cursor = isDisabled ? 'not-allowed' : 'pointer';
     };
 
-    const createSectionWithGrid = (
-      urls: string[],
-      initiallySelected: boolean,
-      emptyText: string
-    ) => {
+    const createSectionWithGrid = (urls: string[], emptyText: string) => {
       const section = document.createElement('div');
       section.style.display = 'flex';
       section.style.flexDirection = 'column';
@@ -259,9 +309,44 @@ export const showCustomConfirm = async (
         return dateKeyA.localeCompare(dateKeyB);
       });
 
+      const dayControllers: DayGroupController[] = [];
+
+      const sentinel = document.createElement('div');
+      sentinel.style.height = '1px';
+      sentinel.style.width = '100%';
+
+      const hasMorePending = () =>
+        dayControllers.some(
+          (ctrl) => !ctrl.isBlockMounted || (ctrl.isExpanded && ctrl.renderedCount < ctrl.groupUrls.length)
+        );
+
+      const renderNextBatch = () => {
+        let remainingBudget = hasIntersectionObserver ? batchSize : Number.MAX_SAFE_INTEGER;
+
+        for (const ctrl of dayControllers) {
+          if (remainingBudget <= 0) break;
+
+          if (!ctrl.isBlockMounted) {
+            groupsContainer.insertBefore(ctrl.groupBlock, sentinel);
+            ctrl.isBlockMounted = true;
+          }
+
+          if (ctrl.isExpanded && ctrl.renderedCount < ctrl.groupUrls.length) {
+            const added = ctrl.appendItems(remainingBudget);
+            remainingBudget -= added;
+          }
+        }
+
+        if (!hasMorePending() && batchObserver) {
+          batchObserver.unobserve(sentinel);
+          sentinel.style.display = 'none';
+        }
+      };
+
       sortedDateEntries.forEach(([dateKey, rawGroupUrls]) => {
         const groupUrls = rawGroupUrls.slice().reverse();
         const groupBlock = document.createElement('div');
+        groupBlock.className = 'tt-sticker-date-group';
         groupBlock.style.display = 'flex';
         groupBlock.style.flexDirection = 'column';
         groupBlock.style.gap = isMobile ? s(8) : '10px';
@@ -273,9 +358,17 @@ export const showCustomConfirm = async (
         dateHeader.style.padding = isMobile ? `${s(4)} 0` : '4px 0';
 
         const titleWrapper = document.createElement('div');
+        titleWrapper.className = 'tt-date-accordion-trigger';
+        titleWrapper.setAttribute('role', 'button');
+        titleWrapper.setAttribute('aria-expanded', 'true');
         titleWrapper.style.display = 'flex';
         titleWrapper.style.alignItems = 'center';
         titleWrapper.style.gap = isMobile ? s(8) : '10px';
+
+        const chevronEl = document.createElement('span');
+        chevronEl.className = 'tt-accordion-chevron';
+        chevronEl.dataset.expanded = 'true';
+        setElementSvg(chevronEl, SVG_CHEVRON_ACCORDION);
 
         const dateTitle = document.createElement('span');
         dateTitle.innerText = getDisplayDateTitle(dateKey, getLang());
@@ -292,6 +385,7 @@ export const showCustomConfirm = async (
         countBadge.style.padding = isMobile ? `${s(2)} ${s(8)}` : '2px 8px';
         countBadge.style.borderRadius = '12px';
 
+        titleWrapper.appendChild(chevronEl);
         titleWrapper.appendChild(dateTitle);
         titleWrapper.appendChild(countBadge);
 
@@ -316,7 +410,8 @@ export const showCustomConfirm = async (
         updateDayToggle();
         dayUpdateCallbacks.push(updateDayToggle);
 
-        btnDayToggle.onclick = () => {
+        btnDayToggle.onclick = (e) => {
+          e.stopPropagation();
           const shouldSelect = !isDayAllSelected();
           groupUrls.forEach((url) => {
             if (shouldSelect) {
@@ -335,64 +430,134 @@ export const showCustomConfirm = async (
         dateHeader.appendChild(btnDayToggle);
         groupBlock.appendChild(dateHeader);
 
+        const gridWrapper = document.createElement('div');
+        gridWrapper.style.display = 'block';
+
         const grid = document.createElement('div');
         grid.style.display = 'grid';
         grid.style.gridTemplateColumns = isMobile
           ? `repeat(auto-fill, minmax(${s(70)}, 1fr))`
           : 'repeat(auto-fill, minmax(88px, 1fr))';
         grid.style.gap = isMobile ? s(8) : '12px';
+        gridWrapper.appendChild(grid);
+        groupBlock.appendChild(gridWrapper);
 
-        groupUrls.forEach((url) => {
-          const container = document.createElement('div');
-          container.className = 'tt-sticker-grid-item';
-          container.style.position = 'relative';
-          container.style.cursor = 'pointer';
+        const ctrl: DayGroupController = {
+          dateKey,
+          groupUrls,
+          groupBlock,
+          grid,
+          gridWrapper,
+          isExpanded: true,
+          isBlockMounted: false,
+          renderedCount: 0,
+          appendItems: (count: number) => {
+            const start = ctrl.renderedCount;
+            const end = Math.min(start + count, groupUrls.length);
+            if (start >= end) return 0;
 
-          const img = document.createElement('img');
-          img.src = url;
-          img.style.width = '100%';
-          img.style.aspectRatio = '1/1';
-          img.style.objectFit = 'cover';
-          img.style.borderRadius = isMobile ? s(8) : '8px';
-          img.style.backgroundColor = '#181818';
-          img.style.transition = 'all 0.2s';
+            const fragment = document.createDocumentFragment();
+            for (let i = start; i < end; i++) {
+              const url = groupUrls[i];
+              const container = document.createElement('div');
+              container.className = 'tt-sticker-grid-item';
+              container.style.position = 'relative';
+              container.style.cursor = 'pointer';
+              container.style.borderRadius = isMobile ? s(8) : '8px';
 
-          if (!initiallySelected) {
-            img.style.opacity = '0.3';
-            img.style.transform = 'scale(0.9)';
-            img.style.filter = 'grayscale(100%)';
+              const img = document.createElement('img');
+              img.alt = '';
+              img.decoding = 'async';
+              img.setAttribute('loading', 'lazy');
+              img.style.width = '100%';
+              img.style.height = '100%';
+              img.style.aspectRatio = '1/1';
+              img.style.objectFit = 'cover';
+              img.style.borderRadius = isMobile ? s(8) : '8px';
+              img.style.backgroundColor = '#181818';
+              img.style.display = 'block';
+              img.style.transition = 'opacity 0.18s ease, transform 0.2s, filter 0.2s';
+
+              // Keep image hidden until loaded to prevent Firefox's white empty-image border box
+              img.dataset.loaded = '0';
+              applyImageSelectionStyle(img, selectedUrls.has(url));
+
+              const markLoaded = () => {
+                img.dataset.loaded = '1';
+                applyImageSelectionStyle(img, selectedUrls.has(url));
+              };
+              img.onload = markLoaded;
+              img.onerror = markLoaded;
+              img.src = url;
+              if (img.complete && img.naturalWidth > 0) {
+                markLoaded();
+              }
+
+              container.appendChild(img);
+              fragment.appendChild(container);
+
+              const existing = imageElements.get(url) || [];
+              existing.push(img);
+              imageElements.set(url, existing);
+
+              container.onclick = () => {
+                const nextSelected = !selectedUrls.has(url);
+                if (nextSelected) {
+                  selectedUrls.add(url);
+                } else {
+                  selectedUrls.delete(url);
+                }
+                setUrlVisualState(url, nextSelected);
+                updateDayToggle();
+                updateGlobalToggleBtn();
+                updateActionButtons();
+              };
+            }
+
+            grid.appendChild(fragment);
+            ctrl.renderedCount = end;
+            return end - start;
+          },
+        };
+
+        titleWrapper.onclick = () => {
+          ctrl.isExpanded = !ctrl.isExpanded;
+          chevronEl.dataset.expanded = String(ctrl.isExpanded);
+          titleWrapper.setAttribute('aria-expanded', String(ctrl.isExpanded));
+          gridWrapper.style.display = ctrl.isExpanded ? 'block' : 'none';
+
+          if (ctrl.isExpanded && ctrl.renderedCount === 0) {
+            ctrl.appendItems(batchSize);
           }
 
-          container.appendChild(img);
-          grid.appendChild(container);
-          const existing = imageElements.get(url) || [];
-          existing.push(img);
-          imageElements.set(url, existing);
-
-          container.onclick = () => {
-            const nextSelected = !selectedUrls.has(url);
-            if (nextSelected) {
-              selectedUrls.add(url);
-            } else {
-              selectedUrls.delete(url);
+          if (hasMorePending()) {
+            sentinel.style.display = 'block';
+            if (batchObserver) batchObserver.observe(sentinel);
+            if (!ctrl.isExpanded) {
+              renderNextBatch();
             }
-            setUrlVisualState(url, nextSelected);
-            updateDayToggle();
-            updateGlobalToggleBtn();
-            updateActionButtons();
-          };
-        });
+          }
+        };
 
-        groupBlock.appendChild(grid);
-        groupsContainer.appendChild(groupBlock);
+        dayControllers.push(ctrl);
       });
+
+      groupsContainer.appendChild(sentinel);
+      renderNextBatch();
+
+      if (batchObserver && hasMorePending()) {
+        sentinelHandlers.set(sentinel, renderNextBatch);
+        batchObserver.observe(sentinel);
+      } else {
+        sentinel.style.display = 'none';
+      }
 
       section.appendChild(groupsContainer);
       return section;
     };
 
-    const contentNew = createSectionWithGrid(newStickers, true, t('noNewStickers'));
-    const contentOld = createSectionWithGrid(oldStickers, false, t('noOldStickers'));
+    const contentNew = createSectionWithGrid(newStickers, t('noNewStickers'));
+    const contentOld = createSectionWithGrid(oldStickers, t('noOldStickers'));
     contentOld.style.display = 'none';
 
     const setActiveTab = (isNew: boolean) => {
@@ -404,6 +569,7 @@ export const showCustomConfirm = async (
 
       contentNew.style.display = isNew ? 'flex' : 'none';
       contentOld.style.display = !isNew ? 'flex' : 'none';
+      scrollContainer.scrollTop = 0;
     };
 
     tabNew.onclick = () => setActiveTab(true);
@@ -473,8 +639,7 @@ export const showCustomConfirm = async (
     }
 
     btnScanInModal.onclick = () => {
-      document.body.removeChild(overlay);
-      resolve(null);
+      closeModal(null);
       callbacks.onRequestScan();
     };
 
@@ -515,8 +680,7 @@ export const showCustomConfirm = async (
       btnDownloadMobile.onclick = () => {
         if (selectedUrls.size === 0) return;
         showMobileDownloadOptionsBottomSheet(selectedUrls.size, (action) => {
-          document.body.removeChild(overlay);
-          resolve({ action, urls: Array.from(selectedUrls) });
+          closeModal({ action, urls: Array.from(selectedUrls) });
         });
       };
 
@@ -578,14 +742,12 @@ export const showCustomConfirm = async (
 
       btnSeq.onclick = () => {
         if (selectedUrls.size === 0) return;
-        document.body.removeChild(overlay);
-        resolve({ action: 'seq', urls: Array.from(selectedUrls) });
+        closeModal({ action: 'seq', urls: Array.from(selectedUrls) });
       };
 
       btnZip.onclick = () => {
         if (selectedUrls.size === 0) return;
-        document.body.removeChild(overlay);
-        resolve({ action: 'zip', urls: Array.from(selectedUrls) });
+        closeModal({ action: 'zip', urls: Array.from(selectedUrls) });
       };
 
       downloadBtnsRow.appendChild(btnSeq);
