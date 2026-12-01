@@ -1,0 +1,309 @@
+import { isMobileDevice } from './device';
+import { isPureTime, parseSeparatorDate } from './dates';
+import { t } from './i18n';
+import { TIKTOK_SELECTORS } from './selectors';
+import { getStickerId, loadConversationScanState, saveConversationScanState } from './storage';
+import type { ConversationScanState, ScannedStickerRecord } from './types';
+
+export function getActiveConversationId(): string {
+  const headerContainer = document.querySelector(TIKTOK_SELECTORS.chatHeaderStrict) as HTMLElement | null;
+  if (headerContainer) {
+    const profileLink = headerContainer.querySelector('a[href*="/@"]') as HTMLAnchorElement | null;
+    if (profileLink && profileLink.getAttribute('href')) {
+      const match = profileLink.getAttribute('href')!.match(/@([^/?#]+)/);
+      if (match && match[1]) return match[1];
+    }
+    const anyLink = headerContainer.querySelector('a') as HTMLAnchorElement | null;
+    if (anyLink && anyLink.getAttribute('href')) {
+      const href = anyLink.getAttribute('href')!;
+      if (href.includes('@')) {
+        const match = href.match(/@([^/?#]+)/);
+        if (match && match[1]) return match[1];
+      }
+    }
+    const titleEl = headerContainer.querySelector(
+      'h1, h2, h3, h4, span[class*="Title"], span[class*="Name"], p[class*="Name"]'
+    );
+    if (titleEl && titleEl.textContent && titleEl.textContent.trim()) {
+      return titleEl.textContent.trim().replace(/\s+/g, '_');
+    }
+  }
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const cid = urlParams.get('conversation_id') || urlParams.get('cid');
+  if (cid) return cid;
+
+  const activeItem = document.querySelector(TIKTOK_SELECTORS.activeConversationItem);
+  if (activeItem) {
+    const link = activeItem.querySelector('a[href*="/@"]') as HTMLAnchorElement | null;
+    if (link && link.getAttribute('href')) {
+      const m = link.getAttribute('href')!.match(/@([^/?#]+)/);
+      if (m && m[1]) return m[1];
+    }
+    if (activeItem.textContent && activeItem.textContent.trim()) {
+      return activeItem.textContent.trim().slice(0, 30).replace(/\s+/g, '_');
+    }
+  }
+
+  return 'current_chat';
+}
+
+export const getStickerMessageContext = (
+  img: HTMLImageElement
+): { text?: string; time?: string } => {
+  const context: { text?: string; time?: string } = {};
+  let el = img.parentElement;
+  let depth = 0;
+  while (el && el !== document.body && depth < 5) {
+    if (!context.time) {
+      const timeEl = el.querySelector('time, [class*="Time"], [class*="Date"]');
+      if (timeEl && timeEl.textContent) {
+        context.time = timeEl.textContent.trim();
+      }
+    }
+    if (!context.text) {
+      const textEl = el.querySelector('p, span[class*="Text"], div[class*="Text"]');
+      if (textEl && textEl.textContent && textEl.textContent.trim()) {
+        context.text = textEl.textContent.trim().slice(0, 100);
+      }
+    }
+    el = el.parentElement;
+    depth++;
+  }
+  return context;
+};
+
+export const registerStickersFromDOM = (convId: string): ConversationScanState => {
+  const state = loadConversationScanState(convId);
+  const existingMap = new Map<string, ScannedStickerRecord>();
+  for (const s of state.stickers) {
+    existingMap.set(s.id, s);
+  }
+
+  const items = Array.from(
+    document.querySelectorAll(`${TIKTOK_SELECTORS.timeSeparator}, ${TIKTOK_SELECTORS.stickerImg}`)
+  );
+  let currentDateKey: string | undefined = undefined;
+  let currentRawTime: string | undefined = undefined;
+  let changed = false;
+
+  for (const item of items) {
+    if (
+      item.matches(TIKTOK_SELECTORS.timeSeparator) ||
+      item.closest(TIKTOK_SELECTORS.timeSeparator)
+    ) {
+      const sepEl = item.matches(TIKTOK_SELECTORS.timeSeparator)
+        ? item
+        : item.closest(TIKTOK_SELECTORS.timeSeparator);
+      const text = sepEl?.textContent?.trim() || '';
+      if (text) {
+        const parsed = parseSeparatorDate(text);
+        currentDateKey = parsed.dateKey;
+        currentRawTime = parsed.time;
+      }
+      continue;
+    }
+
+    if (item.tagName === 'IMG' && (item as HTMLImageElement).alt === 'sticker') {
+      const img = item as HTMLImageElement;
+      const id = getStickerId(img.src);
+      const existing = existingMap.get(id);
+      if (existing) {
+        let recChanged = false;
+        if (existing.url !== img.src) {
+          existing.url = img.src;
+          recChanged = true;
+        }
+        if (
+          (!existing.dateKey ||
+            existing.dateKey === t('otherDates') ||
+            isPureTime(existing.dateKey)) &&
+          currentDateKey
+        ) {
+          existing.dateKey = currentDateKey;
+          if (currentRawTime && !existing.time) existing.time = currentRawTime;
+          recChanged = true;
+        }
+        if (recChanged) changed = true;
+      } else {
+        const ctx = getStickerMessageContext(img);
+        const record: ScannedStickerRecord = {
+          id,
+          url: img.src,
+          text: ctx.text,
+          time: ctx.time || currentRawTime,
+          dateKey: currentDateKey,
+          discoveredAt: Date.now(),
+        };
+        state.stickers.push(record);
+        existingMap.set(id, record);
+        changed = true;
+      }
+    }
+  }
+
+  if (changed) {
+    saveConversationScanState(state);
+  }
+  return state;
+};
+
+export const findChatScrollable = (): HTMLElement | null => {
+  const stickers = document.querySelectorAll(TIKTOK_SELECTORS.stickerImg);
+  for (const sticker of Array.from(stickers)) {
+    let p = sticker.parentElement;
+    while (p && p !== document.body) {
+      const style = window.getComputedStyle(p);
+      if (
+        (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+        p.scrollHeight > p.clientHeight
+      ) {
+        return p;
+      }
+      p = p.parentElement;
+    }
+  }
+
+  const chatElements = document.querySelectorAll(TIKTOK_SELECTORS.chatMessageElements);
+  for (const el of Array.from(chatElements)) {
+    let p: HTMLElement | null = el as HTMLElement;
+    while (p && p !== document.body) {
+      const style = window.getComputedStyle(p);
+      if (
+        (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+        p.scrollHeight > p.clientHeight
+      ) {
+        return p;
+      }
+      p = p.parentElement;
+    }
+  }
+
+  const header = document.querySelector(TIKTOK_SELECTORS.chatHeaderStrict) as HTMLElement | null;
+  if (header && header.parentElement) {
+    const scrollables = Array.from(header.parentElement.querySelectorAll('div')).filter((el) => {
+      const style = window.getComputedStyle(el);
+      return (
+        (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+        el.scrollHeight > el.clientHeight
+      );
+    });
+    if (scrollables.length > 0) return scrollables[0];
+  }
+
+  return null;
+};
+
+export const triggerScrollToTop = (container: HTMLElement): void => {
+  container.scrollTop = 0;
+  try {
+    container.scrollBy({ top: -1000, behavior: 'instant' });
+  } catch {
+    // Ignore unsupported scrollBy options
+  }
+
+  let parent = container.parentElement;
+  while (parent && parent !== document.body) {
+    const style = window.getComputedStyle(parent);
+    if (
+      (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+      parent.scrollHeight > parent.clientHeight
+    ) {
+      parent.scrollTop = 0;
+    }
+    parent = parent.parentElement;
+  }
+
+  const firstChild = container.firstElementChild as HTMLElement | null;
+  if (firstChild && typeof firstChild.scrollIntoView === 'function') {
+    try {
+      firstChild.scrollIntoView({ block: 'start', behavior: 'instant' });
+    } catch {
+      // Ignore
+    }
+  }
+
+  container.dispatchEvent(new Event('scroll', { bubbles: true, cancelable: true }));
+  container.dispatchEvent(new UIEvent('scroll', { bubbles: true }));
+
+  try {
+    container.dispatchEvent(
+      new WheelEvent('wheel', { deltaY: -600, deltaMode: 0, bubbles: true, cancelable: true })
+    );
+  } catch {
+    // Ignore
+  }
+};
+
+export const isTikTokUserLoggedIn = (): boolean => {
+  if (isMobileDevice()) {
+    const mobileProfileTab = document.querySelector(TIKTOK_SELECTORS.mobileProfileTab);
+    if (mobileProfileTab) {
+      const hasAvatarImg = !!mobileProfileTab.querySelector('img');
+      const href = mobileProfileTab.getAttribute('href') || '';
+      const isPersonalProfileLink = href.startsWith('/@');
+      if (hasAvatarImg || isPersonalProfileLink) {
+        return true;
+      }
+    }
+
+    const hasLoginPrompt = Array.from(
+      document.querySelectorAll('button, a, div[role="button"]')
+    ).some((el) => {
+      const txt = (el.textContent || '').trim().toLowerCase();
+      return txt === 'iniciar sesión' || txt === 'log in' || txt === 'inicia sesión';
+    });
+    if (hasLoginPrompt) {
+      return false;
+    }
+  } else {
+    const loginIndicator = document.querySelector(TIKTOK_SELECTORS.desktopLoginIndicator);
+    if (loginIndicator) {
+      return false;
+    }
+
+    const desktopProfile = document.querySelector(TIKTOK_SELECTORS.desktopProfile);
+    if (desktopProfile) {
+      return true;
+    }
+  }
+
+  try {
+    const universalScript = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');
+    if (universalScript && universalScript.textContent) {
+      const data = JSON.parse(universalScript.textContent);
+      const scope = data?.['__DEFAULT_SCOPE__'] || {};
+      const userObj = scope['webapp.user-info'] || scope['webapp.app-context']?.user;
+      if (userObj && (userObj.id || userObj.secUid || userObj.uniqueId || userObj.uid)) {
+        return true;
+      }
+      const appCtx = scope['webapp.app-context'];
+      if (appCtx && !userObj && appCtx.isLoggedIn === false) {
+        return false;
+      }
+    }
+  } catch {
+    // Ignore malformed SSR payload
+  }
+
+  try {
+    const sigiScript = document.getElementById('SIGI_STATE');
+    if (sigiScript && sigiScript.textContent) {
+      const data = JSON.parse(sigiScript.textContent);
+      const user = data?.AppContext?.user || data?.UserModule?.currentUser;
+      if (user && (user.secUid || user.id || user.uid || user.uniqueId)) {
+        return true;
+      }
+    }
+  } catch {
+    // Ignore malformed SIGI payload
+  }
+
+  if (typeof document !== 'undefined' && document.cookie) {
+    if (/(?:^|;\s*)(?:sessionid|sid_tt|login_status=1) /.test(document.cookie)) {
+      return true;
+    }
+  }
+
+  return false;
+};

@@ -1,0 +1,406 @@
+import { isPureTime, parseDateToTimestamp } from './dates';
+import { isMobileDevice } from './device';
+import {
+  findChatScrollable,
+  getActiveConversationId,
+  registerStickersFromDOM,
+  triggerScrollToTop,
+} from './dom';
+import { t } from './i18n';
+import { ELEMENT_IDS, TIKTOK_SELECTORS } from './selectors';
+import { runtimeState } from './state';
+import { getStickerId, saveConversationScanState } from './storage';
+import { ensureScannerSpinStyle } from './styles';
+import { showCancelScanConfirmationDialog } from './ui/cancelScanDialog';
+import { setElementSvg, SVG_SPINNER } from './ui/icons';
+
+export interface ChatScanCallbacks {
+  onRefreshUI: () => void;
+  onOpenStickersModal: () => void;
+}
+
+export const executeChatScan = async (callbacks: ChatScanCallbacks): Promise<void> => {
+  if (runtimeState.isChatScanning) {
+    runtimeState.isChatScanning = false;
+    return;
+  }
+
+  const container = findChatScrollable();
+  if (!container) {
+    alert(t('noStickersOnScreen'));
+    return;
+  }
+
+  const initialDistanceFromBottom = container.scrollHeight - container.scrollTop;
+  const wasAtOrNearBottom = initialDistanceFromBottom - container.clientHeight <= 250;
+
+  let initialVisibleElement: HTMLElement | null = null;
+  try {
+    const cRect = container.getBoundingClientRect();
+    const candidates = Array.from(container.querySelectorAll(TIKTOK_SELECTORS.chatScrollCandidates));
+    for (const el of candidates) {
+      const r = el.getBoundingClientRect();
+      if (r.top >= cRect.top && r.bottom <= cRect.bottom) {
+        initialVisibleElement = el as HTMLElement;
+        break;
+      }
+    }
+  } catch {
+    // Ignore measurement errors
+  }
+
+  const parentScrollMap = new Map<HTMLElement, number>();
+  let pScroll = container.parentElement;
+  while (pScroll && pScroll !== document.body) {
+    const style = window.getComputedStyle(pScroll);
+    if (
+      (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+      pScroll.scrollHeight > pScroll.clientHeight
+    ) {
+      parentScrollMap.set(pScroll, pScroll.scrollTop);
+    }
+    pScroll = pScroll.parentElement;
+  }
+
+  const scanConvId = getActiveConversationId();
+  let scanState = registerStickersFromDOM(scanConvId);
+
+  const initialImgs = Array.from(
+    document.querySelectorAll(TIKTOK_SELECTORS.stickerImg)
+  ) as HTMLImageElement[];
+  if (initialImgs.length > 0) {
+    scanState.newestKnownStickerId = getStickerId(initialImgs[initialImgs.length - 1].src);
+    saveConversationScanState(scanState);
+  }
+
+  let wasScanAbortedByUser = false;
+
+  const handleScanIntercept = (e: MouseEvent) => {
+    if (!runtimeState.isChatScanning) return;
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+
+    if (
+      target.closest(`#${ELEMENT_IDS.scanningOverlay}`) ||
+      target.closest(`#${ELEMENT_IDS.cancelScanDialog}`)
+    ) {
+      return;
+    }
+
+    const pendingClickable = target.closest(
+      'a, button, [role="button"], [data-conversation-id]'
+    ) as HTMLElement | null;
+    if (!pendingClickable) {
+      return;
+    }
+
+    const convRow = target.closest('[data-conversation-id]') as HTMLElement | null;
+    if (convRow) {
+      const convIdAttr = convRow.getAttribute('data-conversation-id');
+      if (convIdAttr && scanConvId && convIdAttr === scanConvId) {
+        return;
+      }
+    }
+    if (pendingClickable.tagName === 'A') {
+      const href = (pendingClickable as HTMLAnchorElement).href || '';
+      if (href && scanConvId && href.includes(scanConvId)) {
+        return;
+      }
+    }
+
+    if (document.getElementById(ELEMENT_IDS.cancelScanDialog)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    showCancelScanConfirmationDialog(
+      () => {
+        wasScanAbortedByUser = true;
+        runtimeState.isChatScanning = false;
+        if (pendingClickable) {
+          setTimeout(() => {
+            pendingClickable.click();
+          }, 100);
+        }
+      },
+      () => {
+        // Keep scanning
+      }
+    );
+  };
+
+  document.addEventListener('click', handleScanIntercept, true);
+
+  const handlePopState = () => {
+    if (!runtimeState.isChatScanning) return;
+    showCancelScanConfirmationDialog(
+      () => {
+        wasScanAbortedByUser = true;
+        runtimeState.isChatScanning = false;
+      },
+      () => {
+        window.history.forward();
+      }
+    );
+  };
+  window.addEventListener('popstate', handlePopState);
+
+  const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+    if (runtimeState.isChatScanning) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  };
+  window.addEventListener('beforeunload', handleBeforeUnload);
+
+  runtimeState.isChatScanning = true;
+
+  const chatArea =
+    (container
+      ? (container.closest(TIKTOK_SELECTORS.chatContainerClosest) as HTMLElement | null)
+      : null) || container;
+
+  const scanOverlay = document.createElement('div');
+  scanOverlay.id = ELEMENT_IDS.scanningOverlay;
+  scanOverlay.style.backgroundColor = '#121212';
+  scanOverlay.style.zIndex = '99999999';
+  scanOverlay.style.display = 'flex';
+  scanOverlay.style.flexDirection = 'column';
+  scanOverlay.style.alignItems = 'center';
+  scanOverlay.style.justifyContent = 'center';
+  scanOverlay.style.padding = '24px';
+  scanOverlay.style.boxSizing = 'border-box';
+  scanOverlay.style.touchAction = 'none';
+  scanOverlay.style.color = 'white';
+  scanOverlay.style.fontFamily = 'sans-serif';
+
+  const updateScanOverlayBounds = () => {
+    if (chatArea && chatArea !== document.body) {
+      const rect = chatArea.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        scanOverlay.style.position = 'fixed';
+        scanOverlay.style.top = `${rect.top}px`;
+        scanOverlay.style.left = `${rect.left}px`;
+        scanOverlay.style.width = `${rect.width}px`;
+        scanOverlay.style.height = `${rect.height}px`;
+        scanOverlay.style.borderLeft = isMobileDevice()
+          ? 'none'
+          : '1px solid rgba(255, 255, 255, 0.08)';
+        return;
+      }
+    }
+    scanOverlay.style.position = 'fixed';
+    scanOverlay.style.top = '0';
+    scanOverlay.style.left = '0';
+    scanOverlay.style.width = '100vw';
+    scanOverlay.style.height = '100vh';
+  };
+
+  updateScanOverlayBounds();
+  window.addEventListener('resize', updateScanOverlayBounds);
+
+  ensureScannerSpinStyle();
+
+  const spinner = document.createElement('div');
+  setElementSvg(spinner, SVG_SPINNER);
+  scanOverlay.appendChild(spinner);
+
+  const scanTitle = document.createElement('h3');
+  scanTitle.innerText = t('scanningTitle');
+  scanTitle.style.margin = '18px 0 8px 0';
+  scanTitle.style.fontSize = '19px';
+  scanTitle.style.fontWeight = 'bold';
+  scanOverlay.appendChild(scanTitle);
+
+  const counterEl = document.createElement('div');
+  counterEl.innerText = t('stickersFound', { count: scanState.stickers.length });
+  counterEl.style.fontSize = '15px';
+  counterEl.style.color = '#FE004F';
+  counterEl.style.fontWeight = '600';
+  counterEl.style.marginBottom = '14px';
+  scanOverlay.appendChild(counterEl);
+
+  const scanDesc = document.createElement('p');
+  scanDesc.innerText = t('scanningSubtitle');
+  scanDesc.style.color = 'rgba(255, 255, 255, 0.6)';
+  scanDesc.style.fontSize = '13px';
+  scanDesc.style.margin = '0 0 28px 0';
+  scanDesc.style.textAlign = 'center';
+  scanOverlay.appendChild(scanDesc);
+
+  const btnStop = document.createElement('button');
+  btnStop.innerText = t('stopScan');
+  btnStop.style.padding = '10px 24px';
+  btnStop.style.borderRadius = '20px';
+  btnStop.style.border = '1px solid rgba(255, 255, 255, 0.25)';
+  btnStop.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+  btnStop.style.color = '#ffffff';
+  btnStop.style.fontSize = '14px';
+  btnStop.style.fontWeight = '600';
+  btnStop.style.cursor = 'pointer';
+  btnStop.onclick = () => {
+    runtimeState.isChatScanning = false;
+  };
+  scanOverlay.appendChild(btnStop);
+
+  document.body.appendChild(scanOverlay);
+
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  let guaranteedBoundaryTs = scanState.guaranteedUntilTimestamp;
+  if (!guaranteedBoundaryTs && scanState.hasReachedBeginning && scanState.lastScanTimestamp > 0) {
+    const d = new Date(scanState.lastScanTimestamp);
+    d.setHours(0, 0, 0, 0);
+    guaranteedBoundaryTs = d.getTime();
+  }
+
+  let lastScrollHeight = container.scrollHeight;
+  let lastChildCount = container.childElementCount;
+  let lastFirstChildText = container.firstElementChild?.textContent || '';
+  let unchangedTries = 0;
+  const maxUnchanged = 16;
+
+  try {
+    while (runtimeState.isChatScanning) {
+      if (getActiveConversationId() !== scanConvId) {
+        break;
+      }
+
+      scanState = registerStickersFromDOM(scanConvId);
+      const totalDiscovered = scanState.stickers.length;
+      counterEl.innerText = t('stickersFound', { count: totalDiscovered });
+
+      if (guaranteedBoundaryTs && guaranteedBoundaryTs > 0) {
+        const separators = Array.from(container.querySelectorAll(TIKTOK_SELECTORS.timeSeparator));
+        let reachedGuaranteedBoundary = false;
+        let matchedDateLabel = '';
+
+        for (const sep of separators) {
+          const rawText = sep.textContent?.trim() || '';
+          if (!rawText || isPureTime(rawText)) continue;
+
+          const lower = rawText.toLowerCase();
+          if (lower.startsWith('hoy') || lower.startsWith('today')) continue;
+
+          const sepTs = parseDateToTimestamp(rawText);
+          if (sepTs > 0) {
+            const sepDay = new Date(sepTs);
+            sepDay.setHours(0, 0, 0, 0);
+
+            if (sepDay.getTime() < startOfToday.getTime() && sepDay.getTime() <= guaranteedBoundaryTs) {
+              reachedGuaranteedBoundary = true;
+              matchedDateLabel = rawText;
+              break;
+            }
+          }
+        }
+
+        if (reachedGuaranteedBoundary) {
+          console.log(
+            `[TiktokStickersExporter] Frontera garantizada alcanzada ("${matchedDateLabel}"). Historial previo ya cubierto. Deteniendo escaneo optimizado.`
+          );
+          scanState.hasReachedBeginning = true;
+          scanState.guaranteedUntilTimestamp = startOfToday.getTime();
+          scanState.lastScanTimestamp = Date.now();
+          saveConversationScanState(scanState);
+          break;
+        }
+      }
+
+      triggerScrollToTop(container);
+
+      const currentScrollHeight = container.scrollHeight;
+      const currentChildCount = container.childElementCount;
+      const currentFirstChildText = container.firstElementChild?.textContent || '';
+      const isAtTop = container.scrollTop <= 5;
+
+      const hasChanged =
+        currentScrollHeight !== lastScrollHeight ||
+        currentChildCount !== lastChildCount ||
+        currentFirstChildText !== lastFirstChildText;
+
+      if (isAtTop && !hasChanged) {
+        unchangedTries++;
+        if (unchangedTries >= maxUnchanged) {
+          scanState.hasReachedBeginning = true;
+          scanState.guaranteedUntilTimestamp = startOfToday.getTime();
+          scanState.lastScanTimestamp = Date.now();
+          saveConversationScanState(scanState);
+          console.log('[TiktokStickersExporter] Se alcanzó el inicio real de la conversación.');
+          break;
+        }
+      } else {
+        unchangedTries = 0;
+        lastScrollHeight = currentScrollHeight;
+        lastChildCount = currentChildCount;
+        lastFirstChildText = currentFirstChildText;
+      }
+
+      await new Promise((r) => setTimeout(r, 350));
+    }
+  } finally {
+    document.removeEventListener('click', handleScanIntercept, true);
+    window.removeEventListener('popstate', handlePopState);
+    window.removeEventListener('beforeunload', handleBeforeUnload);
+
+    const existingConfirm = document.getElementById(ELEMENT_IDS.cancelScanDialog);
+    if (existingConfirm) existingConfirm.remove();
+
+    runtimeState.isChatScanning = false;
+    window.removeEventListener('resize', updateScanOverlayBounds);
+    scanOverlay.remove();
+
+    scanState = registerStickersFromDOM(scanConvId);
+    scanState.lastScanTimestamp = Date.now();
+    if (scanState.hasReachedBeginning) {
+      scanState.guaranteedUntilTimestamp = startOfToday.getTime();
+    }
+    saveConversationScanState(scanState);
+
+    callbacks.onRefreshUI();
+
+    const restoreScroll = () => {
+      try {
+        if (wasAtOrNearBottom) {
+          container.scrollTop = container.scrollHeight;
+          try {
+            container.scrollTo({ top: container.scrollHeight, behavior: 'instant' });
+          } catch {
+            // Ignore unsupported instant option
+          }
+        } else if (initialVisibleElement && container.contains(initialVisibleElement)) {
+          initialVisibleElement.scrollIntoView({ block: 'center', behavior: 'instant' });
+        } else {
+          container.scrollTop = Math.max(0, container.scrollHeight - initialDistanceFromBottom);
+        }
+
+        parentScrollMap.forEach((savedTop, parentEl) => {
+          if (parentEl && parentEl.isConnected) {
+            parentEl.scrollTop = savedTop;
+          }
+        });
+
+        container.dispatchEvent(new Event('scroll', { bubbles: true }));
+        container.dispatchEvent(new UIEvent('scroll', { bubbles: true }));
+      } catch (e) {
+        console.warn('[TiktokStickersExporter] Error al restaurar posición de scroll:', e);
+      }
+    };
+
+    restoreScroll();
+    setTimeout(restoreScroll, 50);
+
+    if (!wasScanAbortedByUser) {
+      if (scanState.stickers.length > 0) {
+        callbacks.onOpenStickersModal();
+      } else {
+        alert(t('noStickersOnScreen'));
+      }
+    }
+  }
+};

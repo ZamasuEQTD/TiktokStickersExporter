@@ -1,0 +1,597 @@
+import { getDisplayDateTitle, normalizeDateKey, parseDateToTimestamp } from '../dates';
+import { createResponsiveScaler, isMobileDevice } from '../device';
+import { getActiveConversationId } from '../dom';
+import { getLang, t } from '../i18n';
+import { deduplicateStickerUrls, getStickerId, loadConversationScanState } from '../storage';
+import type { CustomConfirmResult, ScannedStickerRecord } from '../types';
+import {
+  setButtonIconAndLabel,
+  SVG_DOWNLOAD_MODAL,
+  SVG_REFRESH_MODAL,
+  SVG_SEARCH_MODAL,
+  SVG_ZIP_MODAL,
+} from './icons';
+import { showMobileDownloadOptionsBottomSheet } from './mobileDownloadSheet';
+import { createCloseButton } from './primitives';
+
+export interface StickersModalCallbacks {
+  onRequestScan: () => void;
+}
+
+export const showCustomConfirm = async (
+  rawNewStickers: string[],
+  rawOldStickers: string[],
+  convId: string | undefined,
+  callbacks: StickersModalCallbacks
+): Promise<CustomConfirmResult | null> => {
+  const newStickers = deduplicateStickerUrls(rawNewStickers);
+  const oldStickers = deduplicateStickerUrls(rawOldStickers);
+
+  const effectiveConvId = convId || getActiveConversationId();
+  const scanState = effectiveConvId ? loadConversationScanState(effectiveConvId) : null;
+  const stickerRecordMap = new Map<string, ScannedStickerRecord>();
+  if (scanState && Array.isArray(scanState.stickers)) {
+    for (const rec of scanState.stickers) {
+      stickerRecordMap.set(rec.id, rec);
+      stickerRecordMap.set(rec.url, rec);
+    }
+  }
+
+  return new Promise((resolve) => {
+    const isMobile = isMobileDevice();
+    const s = createResponsiveScaler(isMobile);
+
+    const overlay = document.createElement('div');
+    overlay.onclick = (e) => {
+      if (e.target === overlay) {
+        document.body.removeChild(overlay);
+        resolve(null);
+      }
+    };
+    overlay.style.position = 'fixed';
+    overlay.style.top = '0';
+    overlay.style.left = '0';
+    overlay.style.width = '100vw';
+    overlay.style.height = '100vh';
+    overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.85)';
+    overlay.style.zIndex = '999999';
+    overlay.style.display = 'flex';
+    overlay.style.alignItems = 'center';
+    overlay.style.justifyContent = 'center';
+
+    const modal = document.createElement('div');
+    modal.style.position = 'relative';
+    modal.style.backgroundColor = '#252525';
+    modal.style.borderRadius = isMobile ? s(16) : '16px';
+    modal.style.padding = isMobile ? s(20) : '24px 28px';
+    modal.style.width = isMobile ? '92%' : '820px';
+    modal.style.maxWidth = isMobile ? s(460) : '920px';
+    modal.style.maxHeight = isMobile ? '85vh' : '82vh';
+    modal.style.display = 'flex';
+    modal.style.flexDirection = 'column';
+    modal.style.boxShadow = `0 ${s(10)} ${s(40)} rgba(0,0,0,0.6)`;
+    modal.style.color = 'white';
+    modal.style.fontFamily = 'sans-serif';
+
+    const btnX = createCloseButton({
+      title: t('close'),
+      top: isMobile ? s(12) : '16px',
+      right: isMobile ? s(12) : '16px',
+      size: isMobile ? s(36) : '36px',
+      onClick: () => {
+        document.body.removeChild(overlay);
+        resolve(null);
+      },
+    });
+    modal.appendChild(btnX);
+
+    const header = document.createElement('h2');
+    header.innerText = t('viewStickersTitle');
+    header.style.marginTop = '0';
+    header.style.textAlign = 'center';
+    header.style.fontSize = isMobile ? s(18) : '20px';
+    header.style.marginBottom = isMobile ? s(15) : '18px';
+    modal.appendChild(header);
+
+    const tabsContainer = document.createElement('div');
+    tabsContainer.style.display = 'flex';
+    tabsContainer.style.borderBottom = '1px solid #444';
+    tabsContainer.style.marginBottom = isMobile ? s(15) : '16px';
+
+    const tabNew = document.createElement('div');
+    tabNew.innerText = t('newStickers', { count: newStickers.length });
+    tabNew.style.flex = '1';
+    tabNew.style.textAlign = 'center';
+    tabNew.style.padding = isMobile ? s(10) : '10px';
+    tabNew.style.cursor = 'pointer';
+    tabNew.style.fontWeight = 'bold';
+    tabNew.style.fontSize = isMobile ? s(14) : '15px';
+    tabNew.style.transition = 'color 0.2s, border-bottom 0.2s';
+
+    const tabOld = document.createElement('div');
+    tabOld.innerText = t('oldStickers', { count: oldStickers.length });
+    tabOld.style.flex = '1';
+    tabOld.style.textAlign = 'center';
+    tabOld.style.padding = isMobile ? s(10) : '10px';
+    tabOld.style.cursor = 'pointer';
+    tabOld.style.fontWeight = 'bold';
+    tabOld.style.fontSize = isMobile ? s(14) : '15px';
+    tabOld.style.transition = 'color 0.2s, border-bottom 0.2s';
+
+    tabsContainer.appendChild(tabNew);
+    tabsContainer.appendChild(tabOld);
+    modal.appendChild(tabsContainer);
+
+    const scrollContainer = document.createElement('div');
+    scrollContainer.style.overflowY = 'auto';
+    scrollContainer.style.flexGrow = '1';
+    scrollContainer.style.marginBottom = isMobile ? s(15) : '16px';
+    scrollContainer.style.scrollbarWidth = 'thin';
+    scrollContainer.style.scrollbarColor = '#fe2c55 #252525';
+    scrollContainer.style.display = 'flex';
+    scrollContainer.style.flexDirection = 'column';
+
+    const selectedUrls = new Set<string>([...newStickers]);
+    const imageElements = new Map<string, HTMLImageElement[]>();
+
+    const setUrlVisualState = (url: string, isSelected: boolean) => {
+      const imgs = imageElements.get(url) || [];
+      imgs.forEach((img) => {
+        img.style.opacity = isSelected ? '1' : '0.3';
+        img.style.transform = isSelected ? 'scale(1)' : 'scale(0.9)';
+        img.style.filter = isSelected ? 'none' : 'grayscale(100%)';
+      });
+    };
+
+    const btnSeq = document.createElement('button');
+    const btnZip = document.createElement('button');
+    btnSeq.style.display = 'inline-flex';
+    btnSeq.style.alignItems = 'center';
+    btnSeq.style.justifyContent = 'center';
+    btnZip.style.display = 'inline-flex';
+    btnZip.style.alignItems = 'center';
+    btnZip.style.justifyContent = 'center';
+
+    let updateActionButtons = () => {
+      const count = selectedUrls.size;
+      setButtonIconAndLabel(btnSeq, SVG_DOWNLOAD_MODAL, t('downloadSeqBtn', { count }));
+      setButtonIconAndLabel(btnZip, SVG_ZIP_MODAL, t('downloadZipBtn', { count }));
+      const isDisabled = count === 0;
+      btnSeq.disabled = isDisabled;
+      btnZip.disabled = isDisabled;
+      btnSeq.style.opacity = isDisabled ? '0.4' : '1';
+      btnZip.style.opacity = isDisabled ? '0.4' : '1';
+      btnSeq.style.cursor = isDisabled ? 'not-allowed' : 'pointer';
+      btnZip.style.cursor = isDisabled ? 'not-allowed' : 'pointer';
+    };
+
+    const createSectionWithGrid = (
+      urls: string[],
+      initiallySelected: boolean,
+      emptyText: string
+    ) => {
+      const section = document.createElement('div');
+      section.style.display = 'flex';
+      section.style.flexDirection = 'column';
+
+      if (urls.length === 0) {
+        const emptyEl = document.createElement('div');
+        emptyEl.innerText = emptyText;
+        emptyEl.style.textAlign = 'center';
+        emptyEl.style.color = '#888';
+        emptyEl.style.fontSize = isMobile ? s(14) : '14px';
+        emptyEl.style.marginTop = isMobile ? s(20) : '24px';
+        section.appendChild(emptyEl);
+        return section;
+      }
+
+      const dateGroups = new Map<string, string[]>();
+      for (const url of urls) {
+        const id = getStickerId(url);
+        const rec = stickerRecordMap.get(id);
+        const key = normalizeDateKey(rec?.dateKey);
+        if (!dateGroups.has(key)) dateGroups.set(key, []);
+        dateGroups.get(key)!.push(url);
+      }
+
+      const sectionHeader = document.createElement('div');
+      sectionHeader.style.display = 'flex';
+      sectionHeader.style.justifyContent = 'flex-end';
+      sectionHeader.style.alignItems = 'center';
+      sectionHeader.style.marginBottom = isMobile ? s(12) : '14px';
+      sectionHeader.style.paddingBottom = isMobile ? s(8) : '10px';
+      sectionHeader.style.borderBottom = '1px solid rgba(255, 255, 255, 0.08)';
+
+      const btnToggleGlobal = document.createElement('button');
+      btnToggleGlobal.style.padding = isMobile ? `${s(5)} ${s(12)}` : '6px 14px';
+      btnToggleGlobal.style.borderRadius = isMobile ? s(6) : '6px';
+      btnToggleGlobal.style.cursor = 'pointer';
+      btnToggleGlobal.style.fontSize = isMobile ? s(12) : '13px';
+      btnToggleGlobal.style.fontWeight = 'bold';
+      btnToggleGlobal.style.transition = 'all 0.2s';
+
+      const isAllSelected = () => urls.every((u) => selectedUrls.has(u));
+
+      const updateGlobalToggleBtn = () => {
+        const allSel = isAllSelected();
+        btnToggleGlobal.innerText = allSel ? t('cancelSelection') : t('selectAll');
+        btnToggleGlobal.style.border = allSel ? '1px solid #fe2c55' : '1px solid #888';
+        btnToggleGlobal.style.color = allSel ? '#fe2c55' : '#ccc';
+        btnToggleGlobal.style.backgroundColor = allSel ? 'rgba(254, 44, 85, 0.1)' : 'transparent';
+      };
+
+      updateGlobalToggleBtn();
+
+      const dayUpdateCallbacks: (() => void)[] = [];
+
+      btnToggleGlobal.onclick = () => {
+        const shouldSelectAll = !isAllSelected();
+        urls.forEach((url) => {
+          if (shouldSelectAll) {
+            selectedUrls.add(url);
+          } else {
+            selectedUrls.delete(url);
+          }
+          setUrlVisualState(url, shouldSelectAll);
+        });
+        updateGlobalToggleBtn();
+        dayUpdateCallbacks.forEach((cb) => cb());
+        updateActionButtons();
+      };
+
+      sectionHeader.appendChild(btnToggleGlobal);
+      section.appendChild(sectionHeader);
+
+      const groupsContainer = document.createElement('div');
+      groupsContainer.style.display = 'flex';
+      groupsContainer.style.flexDirection = 'column';
+      groupsContainer.style.gap = isMobile ? s(18) : '22px';
+
+      const sortedDateEntries = Array.from(dateGroups.entries()).sort(([dateKeyA], [dateKeyB]) => {
+        const tsA = parseDateToTimestamp(dateKeyA);
+        const tsB = parseDateToTimestamp(dateKeyB);
+        if (tsA > 0 && tsB > 0) return tsB - tsA;
+        if (tsA > 0 && tsB <= 0) return -1;
+        if (tsB > 0 && tsA <= 0) return 1;
+        return dateKeyA.localeCompare(dateKeyB);
+      });
+
+      sortedDateEntries.forEach(([dateKey, rawGroupUrls]) => {
+        const groupUrls = rawGroupUrls.slice().reverse();
+        const groupBlock = document.createElement('div');
+        groupBlock.style.display = 'flex';
+        groupBlock.style.flexDirection = 'column';
+        groupBlock.style.gap = isMobile ? s(8) : '10px';
+
+        const dateHeader = document.createElement('div');
+        dateHeader.style.display = 'flex';
+        dateHeader.style.justifyContent = 'space-between';
+        dateHeader.style.alignItems = 'center';
+        dateHeader.style.padding = isMobile ? `${s(4)} 0` : '4px 0';
+
+        const titleWrapper = document.createElement('div');
+        titleWrapper.style.display = 'flex';
+        titleWrapper.style.alignItems = 'center';
+        titleWrapper.style.gap = isMobile ? s(8) : '10px';
+
+        const dateTitle = document.createElement('span');
+        dateTitle.innerText = getDisplayDateTitle(dateKey, getLang());
+        dateTitle.style.fontWeight = 'bold';
+        dateTitle.style.fontSize = isMobile ? s(16) : '16px';
+        dateTitle.style.color = '#ffffff';
+
+        const countBadge = document.createElement('span');
+        countBadge.innerText = String(groupUrls.length);
+        countBadge.style.fontSize = isMobile ? s(12) : '12px';
+        countBadge.style.fontWeight = '600';
+        countBadge.style.color = '#aaa';
+        countBadge.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+        countBadge.style.padding = isMobile ? `${s(2)} ${s(8)}` : '2px 8px';
+        countBadge.style.borderRadius = '12px';
+
+        titleWrapper.appendChild(dateTitle);
+        titleWrapper.appendChild(countBadge);
+
+        const btnDayToggle = document.createElement('button');
+        btnDayToggle.style.padding = isMobile ? `${s(3)} ${s(8)}` : '3px 10px';
+        btnDayToggle.style.borderRadius = isMobile ? s(4) : '4px';
+        btnDayToggle.style.cursor = 'pointer';
+        btnDayToggle.style.fontSize = isMobile ? s(11) : '12px';
+        btnDayToggle.style.fontWeight = '600';
+        btnDayToggle.style.transition = 'all 0.2s';
+
+        const isDayAllSelected = () => groupUrls.every((u) => selectedUrls.has(u));
+
+        const updateDayToggle = () => {
+          const allDay = isDayAllSelected();
+          btnDayToggle.innerText = allDay ? t('deselectDay') : t('selectDay');
+          btnDayToggle.style.border = allDay ? '1px solid #fe2c55' : '1px solid #666';
+          btnDayToggle.style.color = allDay ? '#fe2c55' : '#bbb';
+          btnDayToggle.style.backgroundColor = allDay ? 'rgba(254, 44, 85, 0.1)' : 'transparent';
+        };
+
+        updateDayToggle();
+        dayUpdateCallbacks.push(updateDayToggle);
+
+        btnDayToggle.onclick = () => {
+          const shouldSelect = !isDayAllSelected();
+          groupUrls.forEach((url) => {
+            if (shouldSelect) {
+              selectedUrls.add(url);
+            } else {
+              selectedUrls.delete(url);
+            }
+            setUrlVisualState(url, shouldSelect);
+          });
+          updateDayToggle();
+          updateGlobalToggleBtn();
+          updateActionButtons();
+        };
+
+        dateHeader.appendChild(titleWrapper);
+        dateHeader.appendChild(btnDayToggle);
+        groupBlock.appendChild(dateHeader);
+
+        const grid = document.createElement('div');
+        grid.style.display = 'grid';
+        grid.style.gridTemplateColumns = isMobile
+          ? `repeat(auto-fill, minmax(${s(70)}, 1fr))`
+          : 'repeat(auto-fill, minmax(88px, 1fr))';
+        grid.style.gap = isMobile ? s(8) : '12px';
+
+        groupUrls.forEach((url) => {
+          const container = document.createElement('div');
+          container.style.position = 'relative';
+          container.style.cursor = 'pointer';
+
+          const img = document.createElement('img');
+          img.src = url;
+          img.style.width = '100%';
+          img.style.aspectRatio = '1/1';
+          img.style.objectFit = 'cover';
+          img.style.borderRadius = isMobile ? s(8) : '8px';
+          img.style.backgroundColor = '#181818';
+          img.style.transition = 'all 0.2s';
+
+          if (!initiallySelected) {
+            img.style.opacity = '0.3';
+            img.style.transform = 'scale(0.9)';
+            img.style.filter = 'grayscale(100%)';
+          }
+
+          container.appendChild(img);
+          grid.appendChild(container);
+          const existing = imageElements.get(url) || [];
+          existing.push(img);
+          imageElements.set(url, existing);
+
+          container.onclick = () => {
+            const nextSelected = !selectedUrls.has(url);
+            if (nextSelected) {
+              selectedUrls.add(url);
+            } else {
+              selectedUrls.delete(url);
+            }
+            setUrlVisualState(url, nextSelected);
+            updateDayToggle();
+            updateGlobalToggleBtn();
+            updateActionButtons();
+          };
+        });
+
+        groupBlock.appendChild(grid);
+        groupsContainer.appendChild(groupBlock);
+      });
+
+      section.appendChild(groupsContainer);
+      return section;
+    };
+
+    const contentNew = createSectionWithGrid(newStickers, true, t('noNewStickers'));
+    const contentOld = createSectionWithGrid(oldStickers, false, t('noOldStickers'));
+    contentOld.style.display = 'none';
+
+    const setActiveTab = (isNew: boolean) => {
+      tabNew.style.color = isNew ? '#fe2c55' : '#888';
+      tabNew.style.borderBottom = isNew ? '2px solid #fe2c55' : '2px solid transparent';
+
+      tabOld.style.color = !isNew ? '#fe2c55' : '#888';
+      tabOld.style.borderBottom = !isNew ? '2px solid #fe2c55' : '2px solid transparent';
+
+      contentNew.style.display = isNew ? 'flex' : 'none';
+      contentOld.style.display = !isNew ? 'flex' : 'none';
+    };
+
+    tabNew.onclick = () => setActiveTab(true);
+    tabOld.onclick = () => setActiveTab(false);
+
+    setActiveTab(true);
+
+    scrollContainer.appendChild(contentNew);
+    scrollContainer.appendChild(contentOld);
+    modal.appendChild(scrollContainer);
+
+    const downloadBtnsRow = document.createElement('div');
+    downloadBtnsRow.style.display = 'flex';
+    downloadBtnsRow.style.flexDirection = 'row';
+    downloadBtnsRow.style.alignItems = 'center';
+    downloadBtnsRow.style.gap = isMobile ? s(10) : '12px';
+    downloadBtnsRow.style.marginTop = isMobile ? s(12) : '14px';
+    downloadBtnsRow.style.width = '100%';
+
+    const currentConvId = convId || getActiveConversationId();
+    const scanStateInModal = loadConversationScanState(currentConvId);
+    const isAlreadyAtBeginning = scanStateInModal.hasReachedBeginning;
+
+    const btnScanInModal = document.createElement('button');
+    btnScanInModal.style.width = '100%';
+    btnScanInModal.style.marginTop = isMobile ? s(10) : '12px';
+    btnScanInModal.style.padding = isMobile ? s(12) : '12px 18px';
+    btnScanInModal.style.borderRadius = isMobile ? s(10) : '10px';
+    btnScanInModal.style.border = 'none';
+    btnScanInModal.style.outline = 'none';
+    btnScanInModal.style.fontWeight = '600';
+    btnScanInModal.style.fontSize = isMobile ? s(14) : '14px';
+    btnScanInModal.style.textAlign = 'center';
+    btnScanInModal.style.display = 'flex';
+    btnScanInModal.style.alignItems = 'center';
+    btnScanInModal.style.justifyContent = 'center';
+    btnScanInModal.style.gap = '8px';
+    btnScanInModal.style.boxSizing = 'border-box';
+    btnScanInModal.style.transition = 'background-color 0.2s, transform 0.15s, opacity 0.2s';
+
+    if (isAlreadyAtBeginning) {
+      btnScanInModal.disabled = false;
+      setButtonIconAndLabel(btnScanInModal, SVG_REFRESH_MODAL, t('chatFullyScanned'));
+      btnScanInModal.title = t('chatFullyScannedTooltip');
+      btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+      btnScanInModal.style.color = 'rgba(255, 255, 255, 0.75)';
+      btnScanInModal.style.cursor = 'pointer';
+      btnScanInModal.addEventListener('mouseenter', () => {
+        btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.15)';
+      });
+      btnScanInModal.addEventListener('mouseleave', () => {
+        btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+      });
+    } else {
+      btnScanInModal.disabled = false;
+      setButtonIconAndLabel(btnScanInModal, SVG_SEARCH_MODAL, t('scanChat'));
+      btnScanInModal.title = t('scanChat');
+      btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.12)';
+      btnScanInModal.style.color = '#ffffff';
+      btnScanInModal.style.cursor = 'pointer';
+      btnScanInModal.addEventListener('mouseenter', () => {
+        btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.2)';
+      });
+      btnScanInModal.addEventListener('mouseleave', () => {
+        btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.12)';
+      });
+    }
+
+    btnScanInModal.onclick = () => {
+      document.body.removeChild(overlay);
+      resolve(null);
+      callbacks.onRequestScan();
+    };
+
+    if (isMobile) {
+      const btnDownloadMobile = document.createElement('button');
+      btnDownloadMobile.style.width = '100%';
+      btnDownloadMobile.style.padding = s(12);
+      btnDownloadMobile.style.borderRadius = s(10);
+      btnDownloadMobile.style.setProperty('background-color', '#FE004F', 'important');
+      btnDownloadMobile.style.setProperty('background', '#FE004F', 'important');
+      btnDownloadMobile.style.setProperty('color', '#ffffff', 'important');
+      btnDownloadMobile.style.border = 'none';
+      btnDownloadMobile.style.fontWeight = 'bold';
+      btnDownloadMobile.style.fontSize = s(15);
+      btnDownloadMobile.style.cursor = 'pointer';
+      btnDownloadMobile.style.display = 'flex';
+      btnDownloadMobile.style.alignItems = 'center';
+      btnDownloadMobile.style.justifyContent = 'center';
+      btnDownloadMobile.style.gap = '8px';
+      btnDownloadMobile.style.boxShadow = 'none';
+      btnDownloadMobile.style.transition = 'background-color 0.2s, transform 0.15s';
+
+      const updateMobileDownloadBtn = () => {
+        const count = selectedUrls.size;
+        setButtonIconAndLabel(
+          btnDownloadMobile,
+          SVG_DOWNLOAD_MODAL,
+          t('downloadSelectedBtn', { count })
+        );
+        const isDisabled = count === 0;
+        btnDownloadMobile.disabled = isDisabled;
+        btnDownloadMobile.style.opacity = isDisabled ? '0.4' : '1';
+        btnDownloadMobile.style.cursor = isDisabled ? 'not-allowed' : 'pointer';
+      };
+
+      updateMobileDownloadBtn();
+
+      btnDownloadMobile.onclick = () => {
+        if (selectedUrls.size === 0) return;
+        showMobileDownloadOptionsBottomSheet(selectedUrls.size, (action) => {
+          document.body.removeChild(overlay);
+          resolve({ action, urls: Array.from(selectedUrls) });
+        });
+      };
+
+      const origUpdateActionButtons = updateActionButtons;
+      updateActionButtons = () => {
+        origUpdateActionButtons();
+        updateMobileDownloadBtn();
+      };
+
+      downloadBtnsRow.appendChild(btnDownloadMobile);
+    } else {
+      btnSeq.style.padding = '11px 18px';
+      btnSeq.style.borderRadius = '8px';
+      btnSeq.style.border = '1.5px solid #fe2c55';
+      btnSeq.style.backgroundColor = 'transparent';
+      btnSeq.style.color = '#fe2c55';
+      btnSeq.style.cursor = 'pointer';
+      btnSeq.style.fontWeight = 'bold';
+      btnSeq.style.fontSize = '14px';
+      btnSeq.style.flex = '1';
+      btnSeq.style.transition = 'background-color 0.2s, transform 0.2s';
+      btnSeq.title = t('downloadSeqTooltip');
+
+      btnSeq.addEventListener('mouseenter', () => {
+        if (!btnSeq.disabled) {
+          btnSeq.style.backgroundColor = 'rgba(254, 44, 85, 0.12)';
+          btnSeq.style.transform = 'scale(1.02)';
+        }
+      });
+      btnSeq.addEventListener('mouseleave', () => {
+        btnSeq.style.backgroundColor = 'transparent';
+        btnSeq.style.transform = 'scale(1)';
+      });
+
+      btnZip.style.padding = '11px 18px';
+      btnZip.style.borderRadius = '8px';
+      btnZip.style.border = '1.5px solid #fe2c55';
+      btnZip.style.backgroundColor = '#fe2c55';
+      btnZip.style.color = '#ffffff';
+      btnZip.style.cursor = 'pointer';
+      btnZip.style.fontWeight = 'bold';
+      btnZip.style.fontSize = '14px';
+      btnZip.style.flex = '1';
+      btnZip.style.transition = 'filter 0.2s, transform 0.2s';
+      btnZip.title = t('downloadZipTooltip');
+
+      btnZip.addEventListener('mouseenter', () => {
+        if (!btnZip.disabled) {
+          btnZip.style.filter = 'brightness(1.1)';
+          btnZip.style.transform = 'scale(1.02)';
+        }
+      });
+      btnZip.addEventListener('mouseleave', () => {
+        btnZip.style.filter = 'none';
+        btnZip.style.transform = 'scale(1)';
+      });
+
+      updateActionButtons();
+
+      btnSeq.onclick = () => {
+        if (selectedUrls.size === 0) return;
+        document.body.removeChild(overlay);
+        resolve({ action: 'seq', urls: Array.from(selectedUrls) });
+      };
+
+      btnZip.onclick = () => {
+        if (selectedUrls.size === 0) return;
+        document.body.removeChild(overlay);
+        resolve({ action: 'zip', urls: Array.from(selectedUrls) });
+      };
+
+      downloadBtnsRow.appendChild(btnSeq);
+      downloadBtnsRow.appendChild(btnZip);
+    }
+
+    modal.appendChild(downloadBtnsRow);
+    modal.appendChild(btnScanInModal);
+
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+  });
+};
