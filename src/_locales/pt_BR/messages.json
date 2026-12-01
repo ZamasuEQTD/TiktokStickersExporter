@@ -256,5 +256,11 @@
   },
   "backToChats": {
     "message": "Voltar aos chats"
+  },
+  "goToDate": {
+    "message": "Ir para data"
+  },
+  "selectDates": {
+    "message": "Selecionar datas"
   }
 }

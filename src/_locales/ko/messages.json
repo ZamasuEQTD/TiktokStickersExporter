@@ -256,5 +256,11 @@
   },
   "backToChats": {
     "message": "채팅 목록으로 돌아가기"
+  },
+  "goToDate": {
+    "message": "날짜로 이동"
+  },
+  "selectDates": {
+    "message": "날짜 선택"
   }
 }

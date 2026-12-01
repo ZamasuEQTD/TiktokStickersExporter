@@ -6,8 +6,16 @@ import { deduplicateStickerUrls, getStickerId, loadConversationScanState } from 
 import { ensureModalAnimationsStyle } from '../styles';
 import type { CustomConfirmResult, ScannedStickerRecord } from '../types';
 import {
+  openDateCalendarPopover,
+  type CalendarDateEntry,
+  type DateCalendarPopoverHandle,
+  type DaySelectionState,
+} from './dateCalendarPopover';
+import {
   setButtonIconAndLabel,
   setElementSvg,
+  SVG_CALENDAR,
+  SVG_CALENDAR_CHECK,
   SVG_CHEVRON_ACCORDION,
   SVG_DOWNLOAD_MODAL,
   SVG_REFRESH_MODAL,
@@ -23,14 +31,20 @@ export interface StickersModalCallbacks {
 
 interface DayGroupController {
   dateKey: string;
+  timestamp: number;
   groupUrls: string[];
   groupBlock: HTMLDivElement;
+  dateHeader: HTMLDivElement;
+  chevronEl: HTMLSpanElement;
+  titleWrapper: HTMLDivElement;
   grid: HTMLDivElement;
   gridWrapper: HTMLDivElement;
   isExpanded: boolean;
   isBlockMounted: boolean;
   renderedCount: number;
   appendItems: (count: number) => number;
+  toggleSelection: () => void;
+  getSelectionState: () => DaySelectionState;
 }
 
 export const showCustomConfirm = async (
@@ -61,8 +75,17 @@ export const showCustomConfirm = async (
     const selectedUrls = new Set<string>([...newStickers]);
     const imageElements = new Map<string, HTMLImageElement[]>();
     const activeObservers: IntersectionObserver[] = [];
+    let activeCalendarPopover: DateCalendarPopoverHandle | null = null;
+
+    const closeActiveCalendar = () => {
+      if (activeCalendarPopover) {
+        activeCalendarPopover.close();
+        activeCalendarPopover = null;
+      }
+    };
 
     const closeModal = (result: CustomConfirmResult | null) => {
+      closeActiveCalendar();
       for (const obs of activeObservers) {
         obs.disconnect();
       }
@@ -163,6 +186,9 @@ export const showCustomConfirm = async (
 
     const applyImageSelectionStyle = (img: HTMLImageElement, isSelected: boolean) => {
       const isLoaded = img.dataset.loaded === '1';
+      if (img.parentElement) {
+        img.parentElement.style.backgroundColor = isLoaded ? 'transparent' : '#181818';
+      }
       img.style.visibility = isLoaded ? 'visible' : 'hidden';
       img.style.opacity = isLoaded ? (isSelected ? '1' : '0.3') : '0';
       img.style.transform = isSelected ? 'scale(1)' : 'scale(0.9)';
@@ -249,11 +275,56 @@ export const showCustomConfirm = async (
 
       const sectionHeader = document.createElement('div');
       sectionHeader.style.display = 'flex';
-      sectionHeader.style.justifyContent = 'flex-end';
+      sectionHeader.style.flexWrap = 'wrap';
+      sectionHeader.style.justifyContent = 'space-between';
       sectionHeader.style.alignItems = 'center';
+      sectionHeader.style.gap = isMobile ? s(6) : '10px';
       sectionHeader.style.marginBottom = isMobile ? s(12) : '14px';
       sectionHeader.style.paddingBottom = isMobile ? s(8) : '10px';
       sectionHeader.style.borderBottom = '1px solid rgba(255, 255, 255, 0.08)';
+
+      const createToolbarBtn = (className: string, iconSvg: string, label: string) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = className;
+        btn.style.display = 'inline-flex';
+        btn.style.alignItems = 'center';
+        btn.style.gap = '6px';
+        btn.style.padding = isMobile ? `${s(5)} ${s(10)}` : '6px 12px';
+        btn.style.borderRadius = isMobile ? s(6) : '6px';
+        btn.style.border = '1px solid rgba(255, 255, 255, 0.22)';
+        btn.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+        btn.style.color = '#e6e6e6';
+        btn.style.cursor = 'pointer';
+        btn.style.fontSize = isMobile ? s(12) : '13px';
+        btn.style.fontWeight = '600';
+        btn.style.transition = 'all 0.18s';
+        setButtonIconAndLabel(btn, iconSvg, label);
+        btn.addEventListener('mouseenter', () => {
+          btn.style.borderColor = '#fe2c55';
+          btn.style.color = '#ffffff';
+          btn.style.backgroundColor = 'rgba(254, 44, 85, 0.12)';
+        });
+        btn.addEventListener('mouseleave', () => {
+          btn.style.borderColor = 'rgba(255, 255, 255, 0.22)';
+          btn.style.color = '#e6e6e6';
+          btn.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+        });
+        return btn;
+      };
+
+      const btnCalendar = createToolbarBtn('tt-calendar-jump-btn', SVG_CALENDAR, t('goToDate'));
+      const btnSelectDates = createToolbarBtn(
+        'tt-calendar-select-btn',
+        SVG_CALENDAR_CHECK,
+        t('selectDates')
+      );
+
+      const rightControls = document.createElement('div');
+      rightControls.style.display = 'flex';
+      rightControls.style.alignItems = 'center';
+      rightControls.style.gap = isMobile ? s(6) : '8px';
+      rightControls.style.marginLeft = 'auto';
 
       const btnToggleGlobal = document.createElement('button');
       btnToggleGlobal.style.padding = isMobile ? `${s(5)} ${s(12)}` : '6px 14px';
@@ -292,7 +363,10 @@ export const showCustomConfirm = async (
         updateActionButtons();
       };
 
-      sectionHeader.appendChild(btnToggleGlobal);
+      rightControls.appendChild(btnSelectDates);
+      rightControls.appendChild(btnToggleGlobal);
+      sectionHeader.appendChild(btnCalendar);
+      sectionHeader.appendChild(rightControls);
       section.appendChild(sectionHeader);
 
       const groupsContainer = document.createElement('div');
@@ -343,8 +417,63 @@ export const showCustomConfirm = async (
         }
       };
 
+      const jumpToDate = (targetDateKey: string) => {
+        const targetIdx = dayControllers.findIndex((c) => c.dateKey === targetDateKey);
+        if (targetIdx === -1) return;
+
+        for (let i = 0; i <= targetIdx; i++) {
+          const ctrl = dayControllers[i];
+          if (!ctrl.isBlockMounted) {
+            groupsContainer.insertBefore(ctrl.groupBlock, sentinel);
+            ctrl.isBlockMounted = true;
+          }
+
+          if (i === targetIdx) {
+            if (!ctrl.isExpanded) {
+              ctrl.isExpanded = true;
+              ctrl.chevronEl.dataset.expanded = 'true';
+              ctrl.titleWrapper.setAttribute('aria-expanded', 'true');
+              ctrl.gridWrapper.style.display = 'block';
+            }
+            if (ctrl.renderedCount < ctrl.groupUrls.length) {
+              ctrl.appendItems(batchSize);
+            }
+          } else if (ctrl.isExpanded && ctrl.renderedCount < ctrl.groupUrls.length) {
+            // Intermediate days stay loading="lazy", so mounting them incurs zero off-screen fetches
+            ctrl.appendItems(ctrl.groupUrls.length - ctrl.renderedCount);
+          }
+        }
+
+        if (!hasMorePending() && batchObserver) {
+          batchObserver.unobserve(sentinel);
+          sentinel.style.display = 'none';
+        } else if (batchObserver) {
+          sentinel.style.display = 'block';
+          batchObserver.observe(sentinel);
+        }
+
+        const targetCtrl = dayControllers[targetIdx];
+        const scrollToTarget = () => {
+          const containerRect = scrollContainer.getBoundingClientRect();
+          const targetRect = targetCtrl.groupBlock.getBoundingClientRect();
+          const targetTop = scrollContainer.scrollTop + (targetRect.top - containerRect.top) - 6;
+          // Instant jump lands pixel-accurately without dragging loading="lazy" over intermediate months
+          scrollContainer.scrollTop = Math.max(0, targetTop);
+
+          targetCtrl.dateHeader.classList.remove('tt-date-jump-highlight');
+          void targetCtrl.dateHeader.offsetWidth;
+          targetCtrl.dateHeader.classList.add('tt-date-jump-highlight');
+        };
+
+        scrollToTarget();
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(scrollToTarget);
+        }
+      };
+
       sortedDateEntries.forEach(([dateKey, rawGroupUrls]) => {
         const groupUrls = rawGroupUrls.slice().reverse();
+        const timestamp = parseDateToTimestamp(dateKey);
         const groupBlock = document.createElement('div');
         groupBlock.className = 'tt-sticker-date-group';
         groupBlock.style.display = 'flex';
@@ -410,8 +539,7 @@ export const showCustomConfirm = async (
         updateDayToggle();
         dayUpdateCallbacks.push(updateDayToggle);
 
-        btnDayToggle.onclick = (e) => {
-          e.stopPropagation();
+        const toggleDaySelection = () => {
           const shouldSelect = !isDayAllSelected();
           groupUrls.forEach((url) => {
             if (shouldSelect) {
@@ -424,6 +552,21 @@ export const showCustomConfirm = async (
           updateDayToggle();
           updateGlobalToggleBtn();
           updateActionButtons();
+        };
+
+        const getDaySelectionState = (): DaySelectionState => {
+          let selectedCount = 0;
+          for (const url of groupUrls) {
+            if (selectedUrls.has(url)) selectedCount++;
+          }
+          if (selectedCount === 0) return 'none';
+          if (selectedCount === groupUrls.length) return 'all';
+          return 'partial';
+        };
+
+        btnDayToggle.onclick = (e) => {
+          e.stopPropagation();
+          toggleDaySelection();
         };
 
         dateHeader.appendChild(titleWrapper);
@@ -444,13 +587,19 @@ export const showCustomConfirm = async (
 
         const ctrl: DayGroupController = {
           dateKey,
+          timestamp,
           groupUrls,
           groupBlock,
+          dateHeader,
+          chevronEl,
+          titleWrapper,
           grid,
           gridWrapper,
           isExpanded: true,
           isBlockMounted: false,
           renderedCount: 0,
+          toggleSelection: toggleDaySelection,
+          getSelectionState: getDaySelectionState,
           appendItems: (count: number) => {
             const start = ctrl.renderedCount;
             const end = Math.min(start + count, groupUrls.length);
@@ -542,6 +691,67 @@ export const showCustomConfirm = async (
         dayControllers.push(ctrl);
       });
 
+      const controllerByDateKey = new Map<string, DayGroupController>();
+      for (const ctrl of dayControllers) {
+        controllerByDateKey.set(ctrl.dateKey, ctrl);
+      }
+
+      const calendarEntries: CalendarDateEntry[] = dayControllers.map((c) => ({
+        dateKey: c.dateKey,
+        timestamp: c.timestamp,
+        count: c.groupUrls.length,
+      }));
+      const hasValidCalendarDates = calendarEntries.some((entry) => entry.timestamp > 0);
+      if (!hasValidCalendarDates) {
+        btnCalendar.style.display = 'none';
+        btnSelectDates.style.display = 'none';
+      } else {
+        btnCalendar.onclick = (e) => {
+          e.stopPropagation();
+          if (activeCalendarPopover?.mode === 'jump') {
+            closeActiveCalendar();
+            return;
+          }
+          closeActiveCalendar();
+          activeCalendarPopover = openDateCalendarPopover({
+            mode: 'jump',
+            anchor: btnCalendar,
+            entries: calendarEntries,
+            isMobile,
+            onSelectDate: (pickedDateKey) => {
+              activeCalendarPopover = null;
+              jumpToDate(pickedDateKey);
+            },
+            onClose: () => {
+              activeCalendarPopover = null;
+            },
+          });
+        };
+
+        btnSelectDates.onclick = (e) => {
+          e.stopPropagation();
+          if (activeCalendarPopover?.mode === 'select') {
+            closeActiveCalendar();
+            return;
+          }
+          closeActiveCalendar();
+          activeCalendarPopover = openDateCalendarPopover({
+            mode: 'select',
+            anchor: btnSelectDates,
+            entries: calendarEntries,
+            isMobile,
+            getSelectionState: (dateKey) =>
+              controllerByDateKey.get(dateKey)?.getSelectionState() || 'none',
+            onSelectDate: (pickedDateKey) => {
+              controllerByDateKey.get(pickedDateKey)?.toggleSelection();
+            },
+            onClose: () => {
+              activeCalendarPopover = null;
+            },
+          });
+        };
+      }
+
       groupsContainer.appendChild(sentinel);
       renderNextBatch();
 
@@ -561,6 +771,7 @@ export const showCustomConfirm = async (
     contentOld.style.display = 'none';
 
     const setActiveTab = (isNew: boolean) => {
+      closeActiveCalendar();
       tabNew.style.color = isNew ? '#fe2c55' : '#888';
       tabNew.style.borderBottom = isNew ? '2px solid #fe2c55' : '2px solid transparent';
 

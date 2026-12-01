@@ -256,5 +256,11 @@
   },
   "backToChats": {
     "message": "チャット一覧に戻る"
+  },
+  "goToDate": {
+    "message": "日付へ移動"
+  },
+  "selectDates": {
+    "message": "日付を選択"
   }
 }

@@ -256,6 +256,41 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     await expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
     await firstTrigger.click();
     await expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
+
+    // Calendar date-jump button opens popover and teleports accurately to an unmounted older day (October 15)
+    await page.locator('.tt-calendar-jump-btn').first().click();
+    const calPopover = page.locator('#tt-date-calendar-popover');
+    await expect(calPopover).toBeVisible();
+    await calPopover.locator('.tt-cal-day-active[data-date-key="October 15, 2026"]').click();
+    await expect(calPopover).toHaveCount(0);
+    await page.waitForTimeout(200);
+
+    // Verify October 15 header actually landed INSIDE the visible scroll viewport (exact jump!)
+    const jumpGeometry = await page.evaluate(() => {
+      const highlighted = document.querySelector('.tt-date-jump-highlight') as HTMLElement | null;
+      const scrollEl = highlighted?.closest('.tt-sticker-date-group')?.parentElement?.parentElement?.parentElement as HTMLElement | null;
+      if (!highlighted || !scrollEl) return null;
+      const hRect = highlighted.getBoundingClientRect();
+      const sRect = scrollEl.getBoundingClientRect();
+      return {
+        isVisibleInViewport: hRect.top >= sRect.top - 10 && hRect.bottom <= sRect.bottom + 10,
+      };
+    });
+    expect(jumpGeometry?.isVisibleInViewport).toBe(true);
+
+    // Select dates calendar opens in select mode, toggles days pink with checkmark, and updates Download count live
+    await page.locator('.tt-calendar-select-btn').first().click();
+    const selPopover = page.locator('#tt-date-calendar-popover[data-mode="select"]');
+    await expect(selPopover).toBeVisible();
+    const oct20Day = selPopover.locator('.tt-cal-day-active[data-date-key="October 20, 2026"]');
+    await expect(oct20Day).toHaveAttribute('data-selected', 'all');
+    await expect(oct20Day.locator('.tt-cal-day-check svg')).toBeVisible();
+    await oct20Day.click();
+    // Stays open and turns deselected
+    await expect(selPopover).toBeVisible();
+    await expect(oct20Day).toHaveAttribute('data-selected', 'none');
+    await oct20Day.click();
+    await expect(oct20Day).toHaveAttribute('data-selected', 'all');
   });
 });
 

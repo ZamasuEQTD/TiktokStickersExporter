@@ -10,9 +10,27 @@ export const ensureModalAnimationsStyle = (): void => {
         from { transform: translateY(100%); }
         to { transform: translateY(0); }
       }
-      .tt-sticker-date-group {
-        content-visibility: auto;
-        contain-intrinsic-size: auto 120px;
+      @keyframes ttDateFlash {
+        0% { background-color: rgba(254, 44, 85, 0.28); }
+        100% { background-color: transparent; }
+      }
+      .tt-date-jump-highlight {
+        border-radius: 8px;
+        animation: ttDateFlash 1.2s ease-out;
+      }
+      .tt-cal-day-active {
+        transition: background-color 0.14s, border-color 0.14s, transform 0.12s;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-cal-day-active:not([data-selected="all"]):hover {
+          background-color: rgba(254, 44, 85, 0.22) !important;
+          border-color: #fe2c55 !important;
+          transform: scale(1.06);
+        }
+        .tt-cal-day-active[data-selected="all"]:hover {
+          filter: brightness(1.1);
+          transform: scale(1.06);
+        }
       }
       .tt-date-accordion-trigger {
         cursor: pointer;
@@ -42,7 +60,7 @@ export const ensureModalAnimationsStyle = (): void => {
       .tt-sticker-grid-item {
         aspect-ratio: 1 / 1;
         border-radius: 8px;
-        background-color: #181818;
+        background-color: transparent;
         transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
       }
       @media (hover: hover) and (pointer: fine) {

@@ -256,5 +256,11 @@
   },
   "backToChats": {
     "message": "返回聊天列表"
+  },
+  "goToDate": {
+    "message": "跳转到日期"
+  },
+  "selectDates": {
+    "message": "选择日期"
   }
 }

@@ -87,7 +87,9 @@ export const translations: Record<string, Record<string, string>> = {
     "cancelZip": "Cancel compression",
     "cancelSeq": "Cancel download",
     "backToTikTok": "Back to TikTok",
-    "backToChats": "Back to chats"
+    "backToChats": "Back to chats",
+    "goToDate": "Go to date",
+    "selectDates": "Select dates"
   },
   "es": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -175,7 +177,9 @@ export const translations: Record<string, Record<string, string>> = {
     "cancelZip": "Cancelar compresión",
     "cancelSeq": "Cancelar descarga",
     "backToTikTok": "Volver a TikTok",
-    "backToChats": "Volver a chats"
+    "backToChats": "Volver a chats",
+    "goToDate": "Ir a fecha",
+    "selectDates": "Seleccionar fechas"
   },
   "pt_BR": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -263,7 +267,9 @@ export const translations: Record<string, Record<string, string>> = {
     "cancelZip": "Cancelar compactação",
     "cancelSeq": "Cancelar download",
     "backToTikTok": "Voltar ao TikTok",
-    "backToChats": "Voltar aos chats"
+    "backToChats": "Voltar aos chats",
+    "goToDate": "Ir para data",
+    "selectDates": "Selecionar datas"
   },
   "fr": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -351,7 +357,9 @@ export const translations: Record<string, Record<string, string>> = {
     "cancelZip": "Annuler la compression",
     "cancelSeq": "Annuler le téléchargement",
     "backToTikTok": "Retour à TikTok",
-    "backToChats": "Retour aux discussions"
+    "backToChats": "Retour aux discussions",
+    "goToDate": "Aller à la date",
+    "selectDates": "Choisir des dates"
   },
   "de": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -439,7 +447,9 @@ export const translations: Record<string, Record<string, string>> = {
     "cancelZip": "Komprimierung abbrechen",
     "cancelSeq": "Download abbrechen",
     "backToTikTok": "Zurück zu TikTok",
-    "backToChats": "Zurück zu den Chats"
+    "backToChats": "Zurück zu den Chats",
+    "goToDate": "Zum Datum",
+    "selectDates": "Daten wählen"
   },
   "it": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -527,7 +537,9 @@ export const translations: Record<string, Record<string, string>> = {
     "cancelZip": "Annulla compressione",
     "cancelSeq": "Annulla download",
     "backToTikTok": "Torna a TikTok",
-    "backToChats": "Torna alle chat"
+    "backToChats": "Torna alle chat",
+    "goToDate": "Vai alla data",
+    "selectDates": "Seleziona date"
   },
   "ja": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -615,7 +627,9 @@ export const translations: Record<string, Record<string, string>> = {
     "cancelZip": "圧縮をキャンセル",
     "cancelSeq": "ダウンロードをキャンセル",
     "backToTikTok": "TikTokに戻る",
-    "backToChats": "チャット一覧に戻る"
+    "backToChats": "チャット一覧に戻る",
+    "goToDate": "日付へ移動",
+    "selectDates": "日付を選択"
   },
   "ko": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -703,7 +717,9 @@ export const translations: Record<string, Record<string, string>> = {
     "cancelZip": "압축 취소",
     "cancelSeq": "다운로드 취소",
     "backToTikTok": "TikTok으로 돌아가기",
-    "backToChats": "채팅 목록으로 돌아가기"
+    "backToChats": "채팅 목록으로 돌아가기",
+    "goToDate": "날짜로 이동",
+    "selectDates": "날짜 선택"
   },
   "zh_CN": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -791,6 +807,8 @@ export const translations: Record<string, Record<string, string>> = {
     "cancelZip": "取消压缩",
     "cancelSeq": "取消下载",
     "backToTikTok": "返回 TikTok",
-    "backToChats": "返回聊天列表"
+    "backToChats": "返回聊天列表",
+    "goToDate": "跳转到日期",
+    "selectDates": "选择日期"
   }
 };

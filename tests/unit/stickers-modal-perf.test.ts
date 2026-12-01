@@ -70,4 +70,119 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
     expect(triggers[0].getAttribute('aria-expanded')).toBe('true');
     expect(gridWrapper.style.display).toBe('block');
   });
+
+  it('opens calendar popover, skips empty months, enables only days with stickers, and jumps to selected day', () => {
+    const convId = 'calendar_chat';
+    const dates = ['October 20, 2026', 'July 9, 2026'];
+    const urls: string[] = [];
+    const stickers = [];
+
+    for (let d = 0; d < dates.length; d++) {
+      const url = `https://cdn.tiktok.com/cal_${d}.webp`;
+      urls.push(url);
+      stickers.push({
+        id: url,
+        url,
+        dateKey: dates[d],
+        discoveredAt: 1000 + d,
+      });
+    }
+
+    saveConversationScanState({
+      conversationId: convId,
+      hasReachedBeginning: true,
+      lastScanTimestamp: Date.now(),
+      newestKnownStickerId: null,
+      stickers,
+    });
+
+    void showCustomConfirm(urls, [], convId, { onRequestScan: () => {} });
+
+    const calBtn = document.querySelector('.tt-calendar-jump-btn') as HTMLButtonElement;
+    expect(calBtn).not.toBeNull();
+    calBtn.click();
+
+    const popover = document.getElementById('tt-date-calendar-popover');
+    expect(popover).not.toBeNull();
+    // Starts on newest month with stickers (October 2026)
+    expect(popover!.textContent).toContain('October 2026');
+    expect(popover!.querySelectorAll('.tt-cal-day-active')).toHaveLength(1);
+
+    // Clicking Prev jumps directly to July 2026 (skipping empty August & September!)
+    const navButtons = popover!.querySelectorAll('button');
+    const prevBtn = navButtons[0] as HTMLButtonElement;
+    prevBtn.click();
+    expect(popover!.textContent).toContain('July 2026');
+
+    const july9Btn = popover!.querySelector('.tt-cal-day-active') as HTMLButtonElement;
+    expect(july9Btn).not.toBeNull();
+    expect(july9Btn.dataset.dateKey).toBe('July 9, 2026');
+
+    // Collapse July 9 first to prove jumpToDate re-expands it automatically
+    const triggers = document.querySelectorAll('.tt-date-accordion-trigger');
+    (triggers[1] as HTMLElement).click();
+    expect(triggers[1].getAttribute('aria-expanded')).toBe('false');
+
+    // Selecting July 9 closes popover and expands target day
+    july9Btn.click();
+    expect(document.getElementById('tt-date-calendar-popover')).toBeNull();
+    expect(triggers[1].getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('toggles day selection in Select dates calendar with pink state & checkmark while staying open', () => {
+    const convId = 'select_dates_chat';
+    const dates = ['October 20, 2026', 'October 15, 2026'];
+    const urls: string[] = [];
+    const stickers = [];
+
+    for (let d = 0; d < dates.length; d++) {
+      for (let i = 0; i < 3; i++) {
+        const url = `https://cdn.tiktok.com/sd_${d}_${i}.webp`;
+        urls.push(url);
+        stickers.push({
+          id: url,
+          url,
+          dateKey: dates[d],
+          discoveredAt: 1000 + d * 10 + i,
+        });
+      }
+    }
+
+    saveConversationScanState({
+      conversationId: convId,
+      hasReachedBeginning: true,
+      lastScanTimestamp: Date.now(),
+      newestKnownStickerId: null,
+      stickers,
+    });
+
+    void showCustomConfirm(urls, [], convId, { onRequestScan: () => {} });
+
+    const selectDatesBtn = document.querySelector('.tt-calendar-select-btn') as HTMLButtonElement;
+    expect(selectDatesBtn).not.toBeNull();
+    selectDatesBtn.click();
+
+    const popover = document.getElementById('tt-date-calendar-popover')!;
+    expect(popover).not.toBeNull();
+    expect(popover.dataset.mode).toBe('select');
+
+    const oct20Btn = popover.querySelector(
+      '.tt-cal-day-active[data-date-key="October 20, 2026"]'
+    ) as HTMLButtonElement;
+    expect(oct20Btn).not.toBeNull();
+    // Initially all 6 new stickers are selected -> October 20 is pink ("all") with checkmark below
+    expect(oct20Btn.dataset.selected).toBe('all');
+    expect(oct20Btn.querySelector('.tt-cal-day-check svg')).not.toBeNull();
+
+    // Clicking October 20 deselects its 3 stickers, turns it neutral ("none"), stays open, and updates total 6 -> 3
+    oct20Btn.click();
+    expect(document.getElementById('tt-date-calendar-popover')).not.toBeNull();
+    expect(oct20Btn.dataset.selected).toBe('none');
+    expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(3\)/);
+
+    // Clicking again re-selects all 3 stickers -> pink ("all"), total back to 6
+    oct20Btn.click();
+    expect(oct20Btn.dataset.selected).toBe('all');
+    expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(6\)/);
+  });
 });
