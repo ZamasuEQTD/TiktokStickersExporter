@@ -371,6 +371,163 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     });
     expect(visibleOldItems).toBe(200);
   });
+
+  test('evicts far off-screen <img> elements when scrolling down and re-hydrates when scrolling back up (bidirectional virtualization)', async ({
+    context,
+    page,
+  }) => {
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/messages',
+      html: buildMessagesHtml({ includeActiveChat: true }),
+      mobile: false,
+      preDownloadedUrls: [],
+      lang: 'en',
+    });
+
+    // Seed 600 stickers across 12 days (50 per day -> ~9,600px total height, exceeds 350 PC budget when scrolling across days)
+    await page.evaluate(() => {
+      const dates = [
+        'October 20, 2026',
+        'October 19, 2026',
+        'October 18, 2026',
+        'October 17, 2026',
+        'October 16, 2026',
+        'October 15, 2026',
+        'October 14, 2026',
+        'October 13, 2026',
+        'October 12, 2026',
+        'October 11, 2026',
+        'October 10, 2026',
+        'October 9, 2026',
+      ];
+      const stickers: any[] = [];
+      let idx = 0;
+      for (let d = 0; d < dates.length; d++) {
+        for (let i = 0; i < 50; i++) {
+          const url = `https://p16-sign.tiktokcdn.com/stickers/virt-${idx}.png`;
+          stickers.push({ id: url, url, dateKey: dates[d], discoveredAt: 1000 + idx });
+          idx++;
+        }
+      }
+      const headerLink = document.querySelector('.tiktok-100--DivChatHeader a') as HTMLAnchorElement;
+      headerLink.setAttribute('href', '/@virt_chat');
+      localStorage.setItem(
+        'tiktok-chat-scan-virt_chat',
+        JSON.stringify({
+          conversationId: 'virt_chat',
+          hasReachedBeginning: true,
+          lastScanTimestamp: Date.now(),
+          newestKnownStickerId: null,
+          stickers,
+        })
+      );
+      const tick = document.createComment('switch-virt');
+      document.body.appendChild(tick);
+      tick.remove();
+    });
+
+    await page.waitForTimeout(700);
+    await page.locator('#tiktok-stickers-exporter-header-btns .btn-view').click();
+    await expect(page.getByText('TikTok Stickers')).toBeVisible();
+    await page.waitForTimeout(200);
+
+    // On open: ALL 602 square blocks exist immediately in DOM (zero empty voids / exact scrollbar),
+    // while ONLY visible rows fire HTTP requests (<60 live <img> elements out of 602 blocks!).
+    const initialStats = await page.evaluate(() => {
+      const groups = Array.from(document.querySelectorAll('.tt-sticker-date-group')).filter(
+        (g) => (g as HTMLElement).offsetParent !== null
+      );
+      const totalBlocks = groups.reduce(
+        (sum, g) => sum + g.querySelectorAll('.tt-sticker-grid-item').length,
+        0
+      );
+      const totalImgs = groups.reduce((sum, g) => sum + g.querySelectorAll('img').length, 0);
+      return { totalBlocks, totalImgs, groupCount: groups.length };
+    });
+    expect(initialStats.groupCount).toBe(12);
+    expect(initialStats.totalBlocks).toBeGreaterThanOrEqual(600);
+    expect(initialStats.totalImgs).toBeGreaterThan(0);
+    expect(initialStats.totalImgs).toBeLessThan(60);
+
+    // Scroll step-by-step down the 600-sticker list (350px per step -> 0ms delay wheel scroll)
+    // so >350 live images accumulate without pausing >=450ms mid-scroll.
+    for (let step = 1; step <= 32; step++) {
+      await page.evaluate((s) => {
+        const groups = Array.from(document.querySelectorAll('.tt-sticker-date-group')).filter(
+          (g) => (g as HTMLElement).offsetParent !== null
+        );
+        const scrollEl = groups[0].parentElement?.parentElement?.parentElement as HTMLElement;
+        scrollEl.scrollTop = Math.min(scrollEl.scrollHeight, s * 350);
+      }, step);
+      await page.waitForTimeout(30);
+    }
+    await page.waitForTimeout(80);
+
+    // Immediately after landing (before 450ms settle): bottom visible rows are hydrated AND top wasn't evicted mid-scroll
+    const immediateBottom = await page.evaluate(() => {
+      const groups = Array.from(document.querySelectorAll('.tt-sticker-date-group')).filter(
+        (g) => (g as HTMLElement).offsetParent !== null
+      );
+      return {
+        topGroupImgs: groups[0].querySelectorAll('img').length,
+        bottomGroupImgs: groups[groups.length - 1].querySelectorAll('img').length,
+      };
+    });
+    expect(immediateBottom.bottomGroupImgs).toBeGreaterThan(0);
+    expect(immediateBottom.topGroupImgs).toBeGreaterThan(0);
+
+    // Wait for scroll settle (>450ms): visible rows + 10-row margin stay alive, far-above Day 0 is evicted!
+    await page.waitForTimeout(550);
+    const settledBottom = await page.evaluate(() => {
+      const groups = Array.from(document.querySelectorAll('.tt-sticker-date-group')).filter(
+        (g) => (g as HTMLElement).offsetParent !== null
+      );
+      return {
+        topGroupImgs: groups[0].querySelectorAll('img').length,
+        bottomGroupImgs: groups[groups.length - 1].querySelectorAll('img').length,
+      };
+    });
+    expect(settledBottom.bottomGroupImgs).toBeGreaterThan(0);
+    expect(settledBottom.topGroupImgs).toBe(0);
+
+    // Scroll step-by-step back up to the top -> exceeds 350 live images, re-hydrates Day 0, then evicts bottom after settle!
+    for (let step = 31; step >= 0; step--) {
+      await page.evaluate((s) => {
+        const groups = Array.from(document.querySelectorAll('.tt-sticker-date-group')).filter(
+          (g) => (g as HTMLElement).offsetParent !== null
+        );
+        const scrollEl = groups[0].parentElement?.parentElement?.parentElement as HTMLElement;
+        scrollEl.scrollTop = s * 350;
+      }, step);
+      await page.waitForTimeout(30);
+    }
+    await page.waitForTimeout(100);
+
+    const immediateTop = await page.evaluate(() => {
+      const groups = Array.from(document.querySelectorAll('.tt-sticker-date-group')).filter(
+        (g) => (g as HTMLElement).offsetParent !== null
+      );
+      return {
+        topGroupImgs: groups[0].querySelectorAll('img').length,
+        bottomGroupImgs: groups[groups.length - 1].querySelectorAll('img').length,
+      };
+    });
+    expect(immediateTop.topGroupImgs).toBeGreaterThan(0);
+    expect(immediateTop.bottomGroupImgs).toBeGreaterThan(0);
+
+    await page.waitForTimeout(550);
+    const settledTop = await page.evaluate(() => {
+      const groups = Array.from(document.querySelectorAll('.tt-sticker-date-group')).filter(
+        (g) => (g as HTMLElement).offsetParent !== null
+      );
+      return {
+        topGroupImgs: groups[0].querySelectorAll('img').length,
+        bottomGroupImgs: groups[groups.length - 1].querySelectorAll('img').length,
+      };
+    });
+    expect(settledTop.topGroupImgs).toBeGreaterThan(0);
+    expect(settledTop.bottomGroupImgs).toBe(0);
+  });
 });
 
 test.describe('Mobile — Visual & Functional Regression', () => {

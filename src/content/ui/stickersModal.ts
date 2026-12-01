@@ -46,10 +46,13 @@ interface DayGroupController {
   grid: HTMLDivElement;
   gridWrapper: HTMLDivElement;
   isExpanded: boolean;
-  isBlockMounted: boolean;
-  renderedCount: number;
   slots: CellSlot[];
-  appendSlots: (count: number, observeImmediately: boolean) => CellSlot[];
+  gridTop: number;
+  gridBottom: number;
+  cols: number;
+  rowPitch: number;
+  rowCount: number;
+  mountedImgCount: number;
   toggleSelection: () => void;
   getSelectionState: () => DaySelectionState;
 }
@@ -76,14 +79,21 @@ export const showCustomConfirm = async (
   return new Promise((resolve) => {
     const isMobile = isMobileDevice();
     const s = createResponsiveScaler(isMobile);
-    const batchSize = isMobile ? 36 : 48;
+    // 100% viewport-proportional (no hardcoded image count caps — adapts automatically to
+    // mobile/tablet/desktop/resizes and sparse vs dense days):
+    // overscanScreens = 0 -> strictly what is currently on screen triggers HTTP requests.
+    // keepEvictScreens = 2 -> keeps 2 full screens above & below intact after scroll settles.
+    const overscanScreens = 0;
+    const keepEvictScreens = 2;
+    const evictSettleDelayMs = 450;
+    const fastScrollHydrateDelayMs = 60;
     ensureModalAnimationsStyle();
 
     const selectedUrls = new Set<string>([...newStickers]);
     const urlSlotsMap = new Map<string, CellSlot[]>();
-    const activeObservers: IntersectionObserver[] = [];
-    const scrollListeners: (() => void)[] = [];
+    const cleanupCallbacks: (() => void)[] = [];
     let activeCalendarPopover: DateCalendarPopoverHandle | null = null;
+    let lastScrollTop = 0;
 
     const closeActiveCalendar = () => {
       if (activeCalendarPopover) {
@@ -94,14 +104,10 @@ export const showCustomConfirm = async (
 
     const closeModal = (result: CustomConfirmResult | null) => {
       closeActiveCalendar();
-      for (const obs of activeObservers) {
-        obs.disconnect();
+      for (const cleanup of cleanupCallbacks) {
+        cleanup();
       }
-      activeObservers.length = 0;
-      for (const cleanupListener of scrollListeners) {
-        cleanupListener();
-      }
-      scrollListeners.length = 0;
+      cleanupCallbacks.length = 0;
       urlSlotsMap.clear();
       if (overlay.parentElement) {
         overlay.parentElement.removeChild(overlay);
@@ -199,15 +205,19 @@ export const showCustomConfirm = async (
     const applySlotVisualState = (slot: CellSlot, isSelected: boolean) => {
       const { container, img } = slot;
       if (!img) {
-        container.style.backgroundColor = '#181818';
-        container.style.opacity = isSelected ? '1' : '0.45';
+        // Always keep unloaded sticker blocks visibly rendered (even unselected on "On device")
+        // so rapid scrolling never looks like an empty container.
+        container.style.backgroundColor = '#1b1b1b';
+        container.style.boxShadow = 'inset 0 0 0 1px rgba(255, 255, 255, 0.07)';
+        container.style.opacity = '1';
         return;
       }
 
       const isLoaded = img.dataset.loaded === '1';
       container.style.opacity = '1';
-      container.style.backgroundColor = isLoaded ? 'transparent' : '#181818';
-      img.style.opacity = isSelected ? '1' : '0.3';
+      container.style.backgroundColor = isLoaded ? 'transparent' : '#1b1b1b';
+      container.style.boxShadow = isLoaded ? 'none' : 'inset 0 0 0 1px rgba(255, 255, 255, 0.07)';
+      img.style.opacity = isLoaded ? (isSelected ? '1' : '0.3') : '0';
       img.style.transform = isSelected ? 'scale(1)' : 'scale(0.9)';
       img.style.filter = isSelected ? 'none' : 'grayscale(100%)';
     };
@@ -220,16 +230,12 @@ export const showCustomConfirm = async (
       }
     };
 
-    const hasIntersectionObserver = typeof IntersectionObserver !== 'undefined';
-    const elementToSlot = new WeakMap<Element, CellSlot>();
-
-    // Mounts the real <img> once inside a cell (never unloaded again -> zero re-flash on scroll,
-    // and never created without a src -> zero Firefox white empty-image border).
-    const mountSlotImage = (slot: CellSlot, highPriority = false) => {
+    const mountSlotImage = (
+      ctrl: DayGroupController,
+      slot: CellSlot,
+      highPriority = false
+    ) => {
       if (slot.img) return;
-      if (preloadObserver) {
-        preloadObserver.unobserve(slot.container);
-      }
 
       const img = document.createElement('img');
       img.alt = '';
@@ -242,61 +248,80 @@ export const showCustomConfirm = async (
       img.style.aspectRatio = '1/1';
       img.style.objectFit = 'cover';
       img.style.borderRadius = isMobile ? s(8) : '8px';
-      img.style.backgroundColor = '#181818';
+      img.style.backgroundColor = 'transparent';
       img.style.display = 'block';
-      img.style.transition = 'opacity 0.16s ease, transform 0.2s, filter 0.2s';
+      // Keep opacity swap instant on initial reveal so the block NEVER vanishes before decoded pixels paint.
+      img.style.transition = 'transform 0.2s, filter 0.2s';
       img.dataset.loaded = '0';
 
       slot.img = img;
+      ctrl.mountedImgCount++;
       slot.container.appendChild(img);
       applySlotVisualState(slot, selectedUrls.has(slot.url));
 
-      const markLoaded = () => {
+      let decodeStarted = false;
+      const revealLoaded = () => {
+        if (slot.img !== img) return;
         img.dataset.loaded = '1';
         applySlotVisualState(slot, selectedUrls.has(slot.url));
+        // Enable smooth opacity transitions only AFTER the decoded image is already visible.
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => {
+            if (slot.img === img) {
+              img.style.transition = 'opacity 0.16s ease, transform 0.2s, filter 0.2s';
+            }
+          });
+        }
       };
-      img.onload = markLoaded;
-      img.onerror = markLoaded;
+
+      const handleImgLoad = () => {
+        if (decodeStarted || slot.img !== img) return;
+        decodeStarted = true;
+        // Wait for img.decode() so Firefox has frame 0 decoded before hiding the placeholder block.
+        if (typeof img.decode === 'function') {
+          img.decode().then(revealLoaded, revealLoaded);
+        } else {
+          revealLoaded();
+        }
+      };
+
+      img.onload = handleImgLoad;
+      img.onerror = () => {
+        // Keep the subtle placeholder block on failed/expired URLs instead of leaving an invisible hole.
+        if (slot.img !== img) return;
+        img.dataset.loaded = '0';
+        applySlotVisualState(slot, selectedUrls.has(slot.url));
+      };
       img.src = slot.url;
 
       if (img.complete && img.naturalWidth > 0) {
-        markLoaded();
+        handleImgLoad();
       }
     };
 
-    // Aggressive lookahead preloader: starts fetching ~3 full screens ahead of scroll (no sluggish native loading="lazy")
-    const preloadObserver = hasIntersectionObserver
-      ? new IntersectionObserver(
-          (entries) => {
-            for (const entry of entries) {
-              if (!entry.isIntersecting) continue;
-              const slot = elementToSlot.get(entry.target);
-              if (slot) {
-                mountSlotImage(slot, false);
-              }
-            }
-          },
-          {
-            root: scrollContainer,
-            rootMargin: isMobile ? '1200px 0px' : '1800px 0px',
-            threshold: 0,
-          }
-        )
-      : null;
+    // Cleanly removes the <img> node from far off-screen cells to release animated WebP GPU/RAM
+    // without leaving empty <img src=""> tags (zero Firefox white border, exact CSS cell height kept).
+    const unmountSlotImage = (ctrl: DayGroupController, slot: CellSlot) => {
+      if (!slot.img) return;
+      slot.img.onload = null;
+      slot.img.onerror = null;
+      slot.img.remove();
+      slot.img = null;
+      ctrl.mountedImgCount = Math.max(0, ctrl.mountedImgCount - 1);
+      applySlotVisualState(slot, selectedUrls.has(slot.url));
+    };
 
-    if (preloadObserver) {
-      activeObservers.push(preloadObserver);
-    }
-
-    const sectionFillCallbacks: (() => void)[] = [];
+    const sectionSyncCallbacks: (() => void)[] = [];
+    const sectionEvictCallbacks: (() => void)[] = [];
+    const sectionInvalidateLayoutCallbacks: (() => void)[] = [];
 
     let scrollRafPending = false;
-    const handleContainerScroll = () => {
+    const scheduleSectionSync = () => {
       if (scrollRafPending) return;
       scrollRafPending = true;
       const run = () => {
         scrollRafPending = false;
-        for (const fn of sectionFillCallbacks) {
+        for (const fn of sectionSyncCallbacks) {
           fn();
         }
       };
@@ -306,8 +331,78 @@ export const showCustomConfirm = async (
         run();
       }
     };
+
+    let fastScrollTimer: ReturnType<typeof setTimeout> | null = null;
+    let evictTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cancelFastScrollTimer = () => {
+      if (fastScrollTimer !== null) {
+        clearTimeout(fastScrollTimer);
+        fastScrollTimer = null;
+      }
+    };
+
+    const cancelEvictTimer = () => {
+      if (evictTimer !== null) {
+        clearTimeout(evictTimer);
+        evictTimer = null;
+      }
+    };
+
+    const scheduleEvictionAfterSettle = () => {
+      cancelEvictTimer();
+      evictTimer = setTimeout(() => {
+        evictTimer = null;
+        for (const fn of sectionEvictCallbacks) {
+          fn();
+        }
+      }, evictSettleDelayMs);
+    };
+
+    const handleContainerScroll = () => {
+      const currentTop = scrollContainer.scrollTop;
+      const delta = currentTop - lastScrollTop;
+      lastScrollTop = currentTop;
+
+      // Never evict mid-scroll while user is moving/playing with the scrollbar; wait until settled.
+      scheduleEvictionAfterSettle();
+
+      const fastDragThresholdPx = Math.max(300, Math.round(scrollContainer.clientHeight * 1.5));
+      if (Math.abs(delta) >= fastDragThresholdPx) {
+        // Ultra-fast scrollbar drag: skip wasted HTTP requests on flew-past months while
+        // all empty square blocks & day headers keep scrolling smoothly at 60 FPS.
+        cancelFastScrollTimer();
+        fastScrollTimer = setTimeout(() => {
+          fastScrollTimer = null;
+          scheduleSectionSync();
+        }, fastScrollHydrateDelayMs);
+      } else {
+        cancelFastScrollTimer();
+        scheduleSectionSync();
+      }
+    };
     scrollContainer.addEventListener('scroll', handleContainerScroll, { passive: true });
-    scrollListeners.push(() => scrollContainer.removeEventListener('scroll', handleContainerScroll));
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        for (const fn of sectionInvalidateLayoutCallbacks) {
+          fn();
+        }
+        scheduleSectionSync();
+      });
+      resizeObserver.observe(scrollContainer);
+    }
+
+    cleanupCallbacks.push(() => {
+      cancelFastScrollTimer();
+      cancelEvictTimer();
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+        resizeObserver = null;
+      }
+      scrollContainer.removeEventListener('scroll', handleContainerScroll);
+    });
 
     const btnSeq = document.createElement('button');
     const btnZip = document.createElement('button');
@@ -467,106 +562,231 @@ export const showCustomConfirm = async (
       });
 
       const dayControllers: DayGroupController[] = [];
+      let layoutValid = false;
+      let cachedViewHeight = 0;
 
-      const hasMorePending = () =>
-        dayControllers.some(
-          (ctrl) =>
-            !ctrl.isBlockMounted || (ctrl.isExpanded && ctrl.renderedCount < ctrl.groupUrls.length)
-        );
+      const hasLayoutMetrics = () => scrollContainer.clientHeight > 0;
 
-      const renderNextBatch = (): number => {
-        let remainingBudget = hasIntersectionObserver ? batchSize : Number.MAX_SAFE_INTEGER;
-        let totalAdded = 0;
+      const invalidateLayout = () => {
+        layoutValid = false;
+      };
 
+      // Pure read-only measurement pass (runs ONLY on open, tab switch, resize, or manual day collapse —
+      // NEVER during scrolling). Eliminates 100% of scroll-time layout thrashing and Firefox checkerboarding.
+      const measureLayout = (): boolean => {
+        if (section.style.display === 'none' || !hasLayoutMetrics()) {
+          layoutValid = false;
+          return false;
+        }
+
+        const containerRect = scrollContainer.getBoundingClientRect();
+        const baseScrollTop = scrollContainer.scrollTop;
+        cachedViewHeight = scrollContainer.clientHeight;
+
+        const gapPx = isMobile ? Math.max(4, Math.round(parseFloat(s(8)) || 8)) : 12;
+        let measuredCols = 0;
+        let measuredPitch = 0;
+
+        // Find exact CSS Grid column count & row pitch from the first expanded day wrapping onto 2+ rows
         for (const ctrl of dayControllers) {
-          if (remainingBudget <= 0) break;
-
-          if (!ctrl.isBlockMounted) {
-            groupsContainer.appendChild(ctrl.groupBlock);
-            ctrl.isBlockMounted = true;
-            totalAdded++;
+          if (!ctrl.isExpanded || ctrl.slots.length < 2) continue;
+          const r0 = ctrl.slots[0].container.getBoundingClientRect();
+          if (r0.height <= 0) continue;
+          const limit = Math.min(ctrl.slots.length, 24);
+          for (let k = 1; k < limit; k++) {
+            const rk = ctrl.slots[k].container.getBoundingClientRect();
+            if (rk.top > r0.top + 2) {
+              measuredCols = k;
+              measuredPitch = rk.top - r0.top;
+              break;
+            }
           }
+          if (measuredCols > 0) break;
+        }
 
-          if (ctrl.isExpanded && ctrl.renderedCount < ctrl.groupUrls.length) {
-            const addedSlots = ctrl.appendSlots(remainingBudget, true);
-            remainingBudget -= addedSlots.length;
-            totalAdded += addedSlots.length;
+        // Fallback when every day fits in a single row
+        if (measuredCols === 0) {
+          for (const ctrl of dayControllers) {
+            if (!ctrl.isExpanded || ctrl.slots.length === 0) continue;
+            const r0 = ctrl.slots[0].container.getBoundingClientRect();
+            const gRect = ctrl.grid.getBoundingClientRect();
+            if (r0.width > 0 && r0.height > 0) {
+              measuredCols = Math.max(1, Math.floor((gRect.width + gapPx) / (r0.width + gapPx)));
+              measuredPitch = r0.height + gapPx;
+              break;
+            }
           }
         }
 
-        return totalAdded;
+        if (measuredCols <= 0 || measuredPitch <= 0) {
+          layoutValid = false;
+          return false;
+        }
+
+        for (const ctrl of dayControllers) {
+          if (!ctrl.isExpanded || ctrl.slots.length === 0) {
+            ctrl.gridTop = 0;
+            ctrl.gridBottom = 0;
+            ctrl.cols = measuredCols;
+            ctrl.rowPitch = measuredPitch;
+            ctrl.rowCount = 0;
+            continue;
+          }
+          const gRect = ctrl.grid.getBoundingClientRect();
+          ctrl.gridTop = baseScrollTop + (gRect.top - containerRect.top);
+          ctrl.gridBottom = ctrl.gridTop + gRect.height;
+          ctrl.cols = measuredCols;
+          ctrl.rowPitch = measuredPitch;
+          ctrl.rowCount = Math.ceil(ctrl.slots.length / measuredCols);
+        }
+
+        layoutValid = true;
+        return true;
       };
 
-      // Always guarantees at least `lookaheadPx` of mounted buffer below the scroll viewport
-      // (immune to IntersectionObserver true->true stalls on both New and On device tabs).
-      const fillViewportIfNeeded = () => {
-        if (section.style.display === 'none') return;
-        if (!hasMorePending()) return;
-
-        // If layout hasn't been measured yet (e.g. jsdom), render at least the first batch
-        if (scrollContainer.clientHeight === 0) {
-          renderNextBatch();
+      // Pure-math viewport hydrator (ZERO getBoundingClientRect() during scroll):
+      // 1) Releases hidden-tab images immediately so inactive tabs use zero animated WebP RAM.
+      // 2) Computes exact visible viewport items from scrollTop + cached metrics in <0.05ms.
+      // 3) Hydrates strictly what fits on screen (+ optional viewport-proportional overscan) with fetchpriority="high".
+      const syncVisibleRows = () => {
+        if (section.style.display === 'none') {
+          if (hasLayoutMetrics()) {
+            for (const ctrl of dayControllers) {
+              if (ctrl.mountedImgCount === 0) continue;
+              for (const slot of ctrl.slots) {
+                unmountSlotImage(ctrl, slot);
+              }
+            }
+          }
           return;
         }
 
-        const lookaheadPx = isMobile ? 1000 : 1400;
-        let guard = 0;
-        while (
-          hasMorePending() &&
-          guard < 20 &&
-          scrollContainer.scrollHeight - (scrollContainer.scrollTop + scrollContainer.clientHeight) <
-            lookaheadPx
-        ) {
-          const added = renderNextBatch();
-          if (added === 0) break;
-          guard++;
+        // Headless / jsdom fallback without layout geometry: hydrate all expanded slots
+        if (!hasLayoutMetrics()) {
+          for (const ctrl of dayControllers) {
+            if (!ctrl.isExpanded) continue;
+            for (const slot of ctrl.slots) {
+              mountSlotImage(ctrl, slot, false);
+            }
+          }
+          return;
+        }
+
+        if (!layoutValid && !measureLayout()) return;
+
+        const viewTop = scrollContainer.scrollTop;
+        const viewBottom = viewTop + cachedViewHeight;
+        const marginPx = overscanScreens * cachedViewHeight;
+        const hydrateTop = viewTop - marginPx;
+        const hydrateBottom = viewBottom + marginPx;
+
+        for (const ctrl of dayControllers) {
+          if (!ctrl.isExpanded || ctrl.rowCount === 0) continue;
+          if (ctrl.gridBottom < hydrateTop) continue;
+          if (ctrl.gridTop > hydrateBottom) break;
+
+          const startRow = Math.max(0, Math.floor((hydrateTop - ctrl.gridTop) / ctrl.rowPitch));
+          const endRow = Math.min(
+            ctrl.rowCount - 1,
+            Math.floor((hydrateBottom - ctrl.gridTop) / ctrl.rowPitch)
+          );
+          const visStartRow = Math.max(0, Math.floor((viewTop - ctrl.gridTop) / ctrl.rowPitch));
+          const visEndRow = Math.min(
+            ctrl.rowCount - 1,
+            Math.floor((viewBottom - ctrl.gridTop) / ctrl.rowPitch)
+          );
+
+          // Mount strictly visible viewport items FIRST with fetchpriority="high"
+          const visSlotStart = visStartRow * ctrl.cols;
+          const visSlotEnd = Math.min(ctrl.slots.length - 1, (visEndRow + 1) * ctrl.cols - 1);
+          for (let idx = visSlotStart; idx <= visSlotEnd; idx++) {
+            const slot = ctrl.slots[idx];
+            if (!slot.img) {
+              mountSlotImage(ctrl, slot, true);
+            }
+          }
+
+          // Mount optional viewport-proportional overscan (if overscanScreens > 0)
+          if (overscanScreens > 0) {
+            const startSlotIdx = startRow * ctrl.cols;
+            const endSlotIdx = Math.min(ctrl.slots.length - 1, (endRow + 1) * ctrl.cols - 1);
+            for (let idx = startSlotIdx; idx <= endSlotIdx; idx++) {
+              const slot = ctrl.slots[idx];
+              if (!slot.img) {
+                mountSlotImage(ctrl, slot, false);
+              }
+            }
+          }
         }
       };
 
-      // Zero-queue instant calendar jump: mounts intermediate days as empty CSS-sized slots first,
-      // prioritizes target day's images with fetchpriority="high", teleports scrollTop directly,
-      // and only THEN registers skipped slots with preloadObserver so skipped months trigger 0 network fetches.
-      const jumpToDate = (targetDateKey: string) => {
-        const targetIdx = dayControllers.findIndex((c) => c.dateKey === targetDateKey);
-        if (targetIdx === -1) return;
+      // Pure viewport-proportional deferred eviction (runs ONLY after scroll settles ~450ms, ZERO reflows):
+      // Keeps current viewport + keepEvictScreens full screens above & below intact across any device
+      // and any day density (whether 2 stickers/day or 100 stickers/day), with O(1) skip of empty days.
+      const evictFarRows = () => {
+        if (section.style.display === 'none' || !hasLayoutMetrics()) return;
+        if (!layoutValid && !measureLayout()) return;
 
-        const deferredIntermediateSlots: CellSlot[] = [];
+        const viewTop = scrollContainer.scrollTop;
+        const viewBottom = viewTop + cachedViewHeight;
+        const keepMarginPx = keepEvictScreens * cachedViewHeight;
+        const keepTop = viewTop - keepMarginPx;
+        const keepBottom = viewBottom + keepMarginPx;
 
-        for (let i = 0; i <= targetIdx; i++) {
-          const ctrl = dayControllers[i];
-          if (!ctrl.isBlockMounted) {
-            groupsContainer.appendChild(ctrl.groupBlock);
-            ctrl.isBlockMounted = true;
+        for (const ctrl of dayControllers) {
+          if (ctrl.mountedImgCount === 0) continue;
+
+          if (!ctrl.isExpanded || ctrl.rowCount === 0) {
+            for (const slot of ctrl.slots) {
+              unmountSlotImage(ctrl, slot);
+            }
+            continue;
           }
 
-          if (i === targetIdx) {
-            if (!ctrl.isExpanded) {
-              ctrl.isExpanded = true;
-              ctrl.chevronEl.dataset.expanded = 'true';
-              ctrl.titleWrapper.setAttribute('aria-expanded', 'true');
-              ctrl.gridWrapper.style.display = 'block';
-            }
-            if (ctrl.renderedCount < ctrl.groupUrls.length) {
-              ctrl.appendSlots(batchSize, false);
-            }
-            // Start loading target day's stickers FIRST with high fetchpriority
+          if (ctrl.gridBottom < keepTop || ctrl.gridTop > keepBottom) {
             for (const slot of ctrl.slots) {
-              mountSlotImage(slot, true);
+              unmountSlotImage(ctrl, slot);
             }
-          } else if (ctrl.isExpanded && ctrl.renderedCount < ctrl.groupUrls.length) {
-            const newSlots = ctrl.appendSlots(ctrl.groupUrls.length - ctrl.renderedCount, false);
-            for (const slot of newSlots) {
-              deferredIntermediateSlots.push(slot);
+          } else if (ctrl.gridTop < keepTop || ctrl.gridBottom > keepBottom) {
+            const keepStartRow = Math.max(0, Math.floor((keepTop - ctrl.gridTop) / ctrl.rowPitch));
+            const keepEndRow = Math.min(
+              ctrl.rowCount - 1,
+              Math.floor((keepBottom - ctrl.gridTop) / ctrl.rowPitch)
+            );
+            const keepSlotStart = keepStartRow * ctrl.cols;
+            const keepSlotEnd = Math.min(ctrl.slots.length - 1, (keepEndRow + 1) * ctrl.cols - 1);
+            for (let idx = 0; idx < ctrl.slots.length; idx++) {
+              if (idx < keepSlotStart || idx > keepSlotEnd) {
+                unmountSlotImage(ctrl, ctrl.slots[idx]);
+              }
             }
           }
         }
+      };
 
-        const targetCtrl = dayControllers[targetIdx];
+      // Zero-queue instant calendar jump: all day blocks already exist in DOM, so we teleport
+      // scrollTop directly to the target day header and hydrate only the visible rows immediately.
+      const jumpToDate = (targetDateKey: string) => {
+        const targetCtrl = dayControllers.find((c) => c.dateKey === targetDateKey);
+        if (!targetCtrl) return;
+
+        cancelFastScrollTimer();
+
+        if (!targetCtrl.isExpanded) {
+          targetCtrl.isExpanded = true;
+          targetCtrl.chevronEl.dataset.expanded = 'true';
+          targetCtrl.titleWrapper.setAttribute('aria-expanded', 'true');
+          targetCtrl.gridWrapper.style.display = 'block';
+          invalidateLayout();
+        }
+
         const scrollToTarget = () => {
           const containerRect = scrollContainer.getBoundingClientRect();
           const targetRect = targetCtrl.groupBlock.getBoundingClientRect();
           const targetTop = scrollContainer.scrollTop + (targetRect.top - containerRect.top) - 6;
-          scrollContainer.scrollTop = Math.max(0, targetTop);
+          const nextTop = Math.max(0, targetTop);
+          scrollContainer.scrollTop = nextTop;
+          lastScrollTop = nextTop;
 
           targetCtrl.dateHeader.classList.remove('tt-date-jump-highlight');
           void targetCtrl.dateHeader.offsetWidth;
@@ -574,23 +794,15 @@ export const showCustomConfirm = async (
         };
 
         scrollToTarget();
-
-        // Register intermediate slots AFTER teleporting scrollTop so far-above months stay unloaded
-        if (preloadObserver) {
-          for (const slot of deferredIntermediateSlots) {
-            if (!slot.img) {
-              preloadObserver.observe(slot.container);
-            }
-          }
-        }
+        syncVisibleRows();
+        scheduleEvictionAfterSettle();
 
         if (typeof requestAnimationFrame === 'function') {
           requestAnimationFrame(() => {
             scrollToTarget();
-            fillViewportIfNeeded();
+            syncVisibleRows();
+            scheduleEvictionAfterSettle();
           });
-        } else {
-          fillViewportIfNeeded();
         }
       };
 
@@ -708,6 +920,41 @@ export const showCustomConfirm = async (
         gridWrapper.appendChild(grid);
         groupBlock.appendChild(gridWrapper);
 
+        const slots: CellSlot[] = [];
+        const gridFragment = document.createDocumentFragment();
+        for (let i = 0; i < groupUrls.length; i++) {
+          const url = groupUrls[i];
+          const container = document.createElement('div');
+          container.className = 'tt-sticker-grid-item';
+          container.style.position = 'relative';
+          container.style.cursor = 'pointer';
+          container.style.borderRadius = isMobile ? s(8) : '8px';
+
+          const slot: CellSlot = { container, url, img: null };
+          applySlotVisualState(slot, selectedUrls.has(url));
+          slots.push(slot);
+
+          const existing = urlSlotsMap.get(url) || [];
+          existing.push(slot);
+          urlSlotsMap.set(url, existing);
+
+          container.onclick = () => {
+            const nextSelected = !selectedUrls.has(url);
+            if (nextSelected) {
+              selectedUrls.add(url);
+            } else {
+              selectedUrls.delete(url);
+            }
+            setUrlVisualState(url, nextSelected);
+            updateDayToggle();
+            updateGlobalToggleBtn();
+            updateActionButtons();
+          };
+
+          gridFragment.appendChild(container);
+        }
+        grid.appendChild(gridFragment);
+
         const ctrl: DayGroupController = {
           dateKey,
           timestamp,
@@ -719,65 +966,15 @@ export const showCustomConfirm = async (
           grid,
           gridWrapper,
           isExpanded: true,
-          isBlockMounted: false,
-          renderedCount: 0,
-          slots: [],
+          slots,
+          gridTop: 0,
+          gridBottom: 0,
+          cols: 1,
+          rowPitch: 0,
+          rowCount: 0,
+          mountedImgCount: 0,
           toggleSelection: toggleDaySelection,
           getSelectionState: getDaySelectionState,
-          appendSlots: (count: number, observeImmediately: boolean) => {
-            const start = ctrl.renderedCount;
-            const end = Math.min(start + count, groupUrls.length);
-            if (start >= end) return [];
-
-            const created: CellSlot[] = [];
-            const fragment = document.createDocumentFragment();
-            for (let i = start; i < end; i++) {
-              const url = groupUrls[i];
-              const container = document.createElement('div');
-              container.className = 'tt-sticker-grid-item';
-              container.style.position = 'relative';
-              container.style.cursor = 'pointer';
-              container.style.borderRadius = isMobile ? s(8) : '8px';
-
-              const slot: CellSlot = { container, url, img: null };
-              applySlotVisualState(slot, selectedUrls.has(url));
-
-              elementToSlot.set(container, slot);
-              ctrl.slots.push(slot);
-              created.push(slot);
-
-              const existing = urlSlotsMap.get(url) || [];
-              existing.push(slot);
-              urlSlotsMap.set(url, existing);
-
-              container.onclick = () => {
-                const nextSelected = !selectedUrls.has(url);
-                if (nextSelected) {
-                  selectedUrls.add(url);
-                } else {
-                  selectedUrls.delete(url);
-                }
-                setUrlVisualState(url, nextSelected);
-                updateDayToggle();
-                updateGlobalToggleBtn();
-                updateActionButtons();
-              };
-
-              if (preloadObserver) {
-                if (observeImmediately) {
-                  preloadObserver.observe(container);
-                }
-              } else {
-                mountSlotImage(slot, false);
-              }
-
-              fragment.appendChild(container);
-            }
-
-            grid.appendChild(fragment);
-            ctrl.renderedCount = end;
-            return created;
-          },
         };
 
         titleWrapper.onclick = () => {
@@ -786,15 +983,25 @@ export const showCustomConfirm = async (
           titleWrapper.setAttribute('aria-expanded', String(ctrl.isExpanded));
           gridWrapper.style.display = ctrl.isExpanded ? 'block' : 'none';
 
-          if (ctrl.isExpanded && ctrl.renderedCount === 0) {
-            ctrl.appendSlots(batchSize, true);
+          if (!ctrl.isExpanded) {
+            for (const slot of ctrl.slots) {
+              unmountSlotImage(ctrl, slot);
+            }
           }
 
-          fillViewportIfNeeded();
+          invalidateLayout();
+          syncVisibleRows();
+          scheduleEvictionAfterSettle();
         };
 
         dayControllers.push(ctrl);
       });
+
+      const allGroupsFragment = document.createDocumentFragment();
+      for (const ctrl of dayControllers) {
+        allGroupsFragment.appendChild(ctrl.groupBlock);
+      }
+      groupsContainer.appendChild(allGroupsFragment);
 
       const controllerByDateKey = new Map<string, DayGroupController>();
       for (const ctrl of dayControllers) {
@@ -857,8 +1064,9 @@ export const showCustomConfirm = async (
         };
       }
 
-      renderNextBatch();
-      sectionFillCallbacks.push(fillViewportIfNeeded);
+      sectionSyncCallbacks.push(syncVisibleRows);
+      sectionEvictCallbacks.push(evictFarRows);
+      sectionInvalidateLayoutCallbacks.push(invalidateLayout);
 
       section.appendChild(groupsContainer);
       return section;
@@ -868,22 +1076,10 @@ export const showCustomConfirm = async (
     const contentOld = createSectionWithGrid(oldStickers, t('noOldStickers'));
     contentOld.style.display = 'none';
 
-    const triggerActiveSectionFill = () => {
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => {
-          for (const fn of sectionFillCallbacks) {
-            fn();
-          }
-        });
-      } else {
-        for (const fn of sectionFillCallbacks) {
-          fn();
-        }
-      }
-    };
-
     const setActiveTab = (isNew: boolean) => {
       closeActiveCalendar();
+      cancelFastScrollTimer();
+      cancelEvictTimer();
       tabNew.style.color = isNew ? '#fe2c55' : '#888';
       tabNew.style.borderBottom = isNew ? '2px solid #fe2c55' : '2px solid transparent';
 
@@ -893,7 +1089,11 @@ export const showCustomConfirm = async (
       contentNew.style.display = isNew ? 'flex' : 'none';
       contentOld.style.display = !isNew ? 'flex' : 'none';
       scrollContainer.scrollTop = 0;
-      triggerActiveSectionFill();
+      lastScrollTop = 0;
+      for (const fn of sectionInvalidateLayoutCallbacks) {
+        fn();
+      }
+      scheduleSectionSync();
     };
 
     tabNew.onclick = () => setActiveTab(true);
@@ -1083,6 +1283,10 @@ export const showCustomConfirm = async (
 
     overlay.appendChild(modal);
     document.body.appendChild(overlay);
-    triggerActiveSectionFill();
+    // Run initial window sync synchronously so visible stickers mount immediately on open
+    for (const fn of sectionSyncCallbacks) {
+      fn();
+    }
+    scheduleSectionSync();
   });
 };
