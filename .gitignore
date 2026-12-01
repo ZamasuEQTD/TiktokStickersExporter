@@ -13,3 +13,5 @@ source-code.zip
 versions
 chrome-auth.json
 get_refresh_token.js
+test-results
+playwright-report

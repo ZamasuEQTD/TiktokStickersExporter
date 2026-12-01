@@ -1,0 +1,286 @@
+import { test, expect } from '@playwright/test';
+import {
+  buildActiveChatInnerHtml,
+  buildHomeHtml,
+  buildInboxHtml,
+  buildMessagesHtml,
+  setupMockTikTokPage,
+  STICKER_URLS,
+} from './helpers/harness';
+
+const DESKTOP_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
+const MOBILE_UA =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36';
+
+test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
+  test.use({
+    viewport: { width: 1280, height: 800 },
+    userAgent: DESKTOP_UA,
+  });
+
+  test('renders base layout, unified header, avatars, buttons, modals, scan overlay and downloads', async ({
+    context,
+    page,
+  }) => {
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/messages',
+      html: buildMessagesHtml({ includeActiveChat: true }),
+      mobile: false,
+      preDownloadedUrls: [STICKER_URLS.s1],
+      lang: 'en',
+    });
+
+    // 1. Verify injected controls & computed styles
+    const viewBtn = page.locator('#tiktok-stickers-exporter-header-btns .btn-view');
+    await expect(viewBtn).toBeVisible();
+    await expect(viewBtn).toHaveText('View stickers (3)');
+
+    const settingsBtn = page.locator('#tiktok-stickers-exporter-settings-btn');
+    await expect(settingsBtn).toBeVisible();
+    await expect(settingsBtn).toHaveText('Settings');
+
+    const indivBtns = page.locator('.tiktok-sticker-indiv-btn');
+    await expect(indivBtns).toHaveCount(4);
+
+    // Check computed styles invariants: unified #121212 background, strictly 48x48 circular avatars, 28x28 desktop buttons
+    const styleAudit = await page.evaluate(() => {
+      const drawer = document.querySelector('.tiktok-DivMessageDrawerContainer') as HTMLElement;
+      const header = document.querySelector('.tiktok-DivHeaderContainer') as HTMLElement;
+      const avatar = document.querySelector('div[data-conversation-id] img') as HTMLElement;
+      const btn0 = document.querySelectorAll('.tiktok-sticker-indiv-btn')[0] as HTMLElement;
+      const btn1 = document.querySelectorAll('.tiktok-sticker-indiv-btn')[1] as HTMLElement;
+      return {
+        drawerBg: getComputedStyle(drawer).backgroundColor,
+        headerBg: getComputedStyle(header).backgroundColor,
+        avatarWidth: getComputedStyle(avatar).width,
+        avatarHeight: getComputedStyle(avatar).height,
+        avatarRadius: getComputedStyle(avatar).borderRadius,
+        btn0Width: getComputedStyle(btn0).width,
+        btn0Height: getComputedStyle(btn0).height,
+        btn0BorderColor: getComputedStyle(btn0).borderTopColor,
+        btn1BorderColor: getComputedStyle(btn1).borderTopColor,
+      };
+    });
+
+    expect(styleAudit.drawerBg).toBe('rgb(18, 18, 18)');
+    expect(styleAudit.headerBg).toBe('rgb(18, 18, 18)');
+    expect(styleAudit.avatarWidth).toBe('48px');
+    expect(styleAudit.avatarHeight).toBe('48px');
+    expect(styleAudit.avatarRadius).toBe('50%');
+    expect(styleAudit.btn0Width).toBe('28px');
+    expect(styleAudit.btn0Height).toBe('28px');
+    expect(styleAudit.btn0BorderColor).toBe('rgb(46, 213, 115)'); // #2ed573 downloaded
+    expect(styleAudit.btn1BorderColor).toBe('rgba(255, 255, 255, 0.35)');
+
+    // Baseline screenshot 1: Desktop /messages base view
+    await expect(page).toHaveScreenshot('desktop-01-messages-base.png');
+
+    // 2. Open Stickers Modal -> New tab
+    await viewBtn.click();
+    await expect(page.getByText('TikTok Stickers')).toBeVisible();
+    await expect(page.getByText('New (3)')).toBeVisible();
+    await expect(page.getByText('On device (1)')).toBeVisible();
+    await expect(page).toHaveScreenshot('desktop-02-stickers-modal-new.png');
+
+    // 3. Switch to "On device (1)" tab
+    await page.getByText('On device (1)').click();
+    await expect(page).toHaveScreenshot('desktop-03-stickers-modal-old.png');
+
+    // Close modal via close button (X)
+    await page.locator('button[title="Close"]').click();
+    await expect(page.getByText('TikTok Stickers')).toHaveCount(0);
+
+    // 4. Open Settings Modal + test live language switching
+    await settingsBtn.click();
+    await expect(page.locator('h3', { hasText: 'Settings' })).toBeVisible();
+    await expect(page).toHaveScreenshot('desktop-04-settings-modal.png');
+
+    // Live switch language to Spanish and back to English
+    await page.locator('select').selectOption('es');
+    await expect(page.locator('h3', { hasText: 'Configuración' })).toBeVisible();
+    await expect(page.locator('#tiktok-stickers-exporter-settings-btn')).toHaveText('Configuración');
+    await expect(page.locator('#tiktok-stickers-exporter-header-btns .btn-view')).toHaveText('Ver stickers (3)');
+
+    await page.locator('select').selectOption('en');
+    await expect(page.locator('h3', { hasText: 'Settings' })).toBeVisible();
+    await page.locator('button[title="Close"]').click();
+
+    // 5. Trigger Chat Scan -> check scan overlay constrained to chat container
+    await viewBtn.click();
+    await page.getByRole('button', { name: 'Scan chat' }).click();
+    const scanOverlay = page.locator('#tt-stickers-scanning-overlay');
+    await expect(scanOverlay).toBeVisible();
+
+    const overlayBounds = await page.evaluate(() => {
+      const ov = document.getElementById('tt-stickers-scanning-overlay')!.getBoundingClientRect();
+      const chat = document.getElementById('main-content-messages')!.getBoundingClientRect();
+      return {
+        ovLeft: Math.round(ov.left),
+        chatLeft: Math.round(chat.left),
+        ovWidth: Math.round(ov.width),
+        chatWidth: Math.round(chat.width),
+      };
+    });
+    expect(overlayBounds.ovLeft).toBe(overlayBounds.chatLeft);
+    expect(overlayBounds.ovWidth).toBe(overlayBounds.chatWidth);
+
+    await expect(page).toHaveScreenshot('desktop-05-scan-overlay.png');
+
+    // 6. Click another conversation while scanning -> Cancel Scan Dialog
+    await page.locator('div[data-conversation-id="bob_art"] .bob-switch-btn').click();
+    const cancelDialog = page.locator('#tt-cancel-scan-dialog');
+    await expect(cancelDialog).toBeVisible();
+    await expect(page).toHaveScreenshot('desktop-06-cancel-scan-dialog.png');
+
+    // Confirm cancel scan
+    await cancelDialog.getByRole('button', { name: 'Cancel scan' }).click();
+    await expect(scanOverlay).toHaveCount(0);
+    await page.waitForTimeout(200);
+
+    // 7. Individual sticker download updates visual state & localStorage
+    await indivBtns.nth(1).scrollIntoViewIfNeeded();
+    await indivBtns.nth(1).click();
+    await page.waitForTimeout(200);
+    const downloadsAfterIndiv = await page.evaluate(() => (window as any).__TRIGGERED_DOWNLOADS__.length);
+    expect(downloadsAfterIndiv).toBe(1);
+    await expect(viewBtn).toHaveText('View stickers (2)');
+
+    // 8. Sequential download -> capture Progress Modal, then cancel cleanly
+    await viewBtn.click();
+    await page.getByRole('button', { name: /Download \(2\)/ }).click();
+    await expect(page.getByText('Downloading stickers...')).toBeVisible();
+    await expect(page).toHaveScreenshot('desktop-07-progress-modal-seq.png');
+    await page.getByRole('button', { name: 'Cancel download' }).click();
+    await page.waitForTimeout(200);
+
+    // 9. ZIP download end-to-end -> triggers .zip download and completes
+    await viewBtn.click();
+    await page.getByRole('button', { name: /Download ZIP/ }).click();
+    await expect(page.getByText('Completed!')).toBeVisible({ timeout: 5000 });
+    const zipDownloads = await page.evaluate(() =>
+      (window as any).__TRIGGERED_DOWNLOADS__.filter((d: any) => d.filename.endsWith('.zip'))
+    );
+    expect(zipDownloads.length).toBe(1);
+  });
+});
+
+test.describe('Mobile — Visual & Functional Regression', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    userAgent: MOBILE_UA,
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test('renders mobile /messages list, active chat, modals, bottom sheets, and cancel scan', async ({
+    context,
+    page,
+  }) => {
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/messages',
+      html: buildMessagesHtml({ includeActiveChat: false }),
+      mobile: true,
+      preDownloadedUrls: [STICKER_URLS.s1],
+      lang: 'en',
+    });
+
+    // Verify viewport meta tag enforced on /messages
+    const viewportMeta = await page.evaluate(
+      () => document.querySelector('meta[name="viewport"]')?.getAttribute('content') || ''
+    );
+    expect(viewportMeta).toContain('user-scalable=no');
+
+    // Back-to-home chevron & Settings button present
+    await expect(page.locator('#tiktok-stickers-back-home-btn')).toBeVisible();
+    await expect(page.locator('#tiktok-stickers-exporter-settings-btn')).toBeVisible();
+
+    // Baseline screenshot 8: Mobile conversation list
+    await expect(page).toHaveScreenshot('mobile-01-conversation-list.png');
+
+    // Baseline screenshot 12: Mobile Settings bottom sheet
+    await page.locator('#tiktok-stickers-exporter-settings-btn').click();
+    await expect(page.locator('h3', { hasText: 'Settings' })).toBeVisible();
+    await expect(page).toHaveScreenshot('mobile-05-settings-bottom-sheet.png');
+    await page.locator('button[title="Close"]').click();
+
+    // Simulate clicking conversation card & React rendering active chat
+    const activeChatHtml = buildActiveChatInnerHtml();
+    await page.locator('div[data-conversation-id="alice_dev"]').click();
+    await page.evaluate((inner) => {
+      document.getElementById('main-content-messages')!.innerHTML = inner;
+    }, activeChatHtml);
+    await page.waitForTimeout(750);
+
+    // Verify active chat class, back button, 38px mobile sticker buttons
+    await expect(page.locator('body')).toHaveClass(/tt-chat-active/);
+    await expect(page.locator('.btn-mobile-back-to-list')).toBeVisible();
+    const mobileBtnSize = await page.evaluate(() => {
+      const b = document.querySelector('.tiktok-sticker-indiv-btn') as HTMLElement;
+      return { width: getComputedStyle(b).width, height: getComputedStyle(b).height };
+    });
+    expect(mobileBtnSize).toEqual({ width: '38px', height: '38px' });
+
+    // Baseline screenshot 9: Mobile active chat
+    await expect(page).toHaveScreenshot('mobile-02-active-chat.png');
+
+    // Baseline screenshot 10: Mobile Stickers Modal
+    await page.locator('#tiktok-stickers-exporter-header-btns .btn-view').click();
+    await expect(page.getByText('TikTok Stickers')).toBeVisible();
+    await expect(page).toHaveScreenshot('mobile-03-stickers-modal.png');
+
+    // Baseline screenshot 11: Mobile Download Options Bottom Sheet
+    await page.getByRole('button', { name: 'Download stickers (3)' }).click();
+    await expect(page.locator('#tt-download-options-overlay')).toBeVisible();
+    await expect(page).toHaveScreenshot('mobile-04-download-bottom-sheet.png');
+
+    // Dismiss bottom sheet, trigger scan, then test mobile cancel scan bottom sheet (via Android back / popstate)
+    await page.locator('#tt-download-options-overlay').getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Scan chat' }).click();
+    await expect(page.locator('#tt-stickers-scanning-overlay')).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new PopStateEvent('popstate')));
+    await expect(page.locator('#tt-cancel-scan-dialog')).toBeVisible();
+    await expect(page).toHaveScreenshot('mobile-06-cancel-scan-bottom-sheet.png');
+    await page.locator('#tt-cancel-scan-dialog').getByRole('button', { name: 'Cancel scan' }).click();
+  });
+
+  test('renders mobile /inbox Go to Messages banner', async ({ context, page }) => {
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/inbox',
+      html: buildInboxHtml(),
+      mobile: true,
+      lang: 'en',
+    });
+
+    const banner = page.locator('#tt-inbox-messages-banner');
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('Go to Messages');
+    await expect(page).toHaveScreenshot('mobile-07-inbox-banner.png');
+  });
+
+  test('renders mobile / redirect dialog when logged in and hides when logged out', async ({
+    context,
+    page,
+  }) => {
+    // Logged-out: must NEVER appear
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/',
+      html: buildHomeHtml(false),
+      mobile: true,
+      lang: 'en',
+    });
+    await expect(page.locator('#tt-stickers-redirect-dialog')).toHaveCount(0);
+
+    // Logged-in: must appear once with icon & CTA
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/',
+      html: buildHomeHtml(true),
+      mobile: true,
+      lang: 'en',
+    });
+    const dialog = page.locator('#tt-stickers-redirect-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Do you want to download stickers?');
+    await expect(page).toHaveScreenshot('mobile-08-redirect-dialog.png');
+  });
+});
