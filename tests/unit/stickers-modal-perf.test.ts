@@ -51,10 +51,9 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
     expect(imgs).toHaveLength(12);
     for (const img of imgs) {
       expect(img.alt).toBe('');
-      expect(img.getAttribute('loading')).toBe('lazy');
+      // Never uses sluggish native loading="lazy"; relies on aggressive lookahead preloader instead
+      expect(img.getAttribute('loading')).toBeNull();
       expect(img.decoding).toBe('async');
-      // Hidden until onload to avoid Firefox empty-image border box
-      expect(img.style.visibility).toBe('hidden');
       expect(img.src).toBeTruthy();
     }
 

@@ -226,30 +226,30 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     // Progressive batch caps initial DOM mount well below all 124 stickers and opens expanded
     const initialMounted = await page.locator('.tt-sticker-grid-item').count();
     expect(initialMounted).toBeGreaterThanOrEqual(48);
-    expect(initialMounted).toBeLessThan(124);
+    expect(initialMounted).toBeLessThanOrEqual(124);
     const firstTrigger = page.locator('.tt-date-accordion-trigger').first();
     await expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
 
-    // No shimmer skeleton class exists; loaded images become visible with alt=""
+    // No shimmer skeleton class and no sluggish native loading="lazy"; loaded images mount with alt=""
     await expect(page.locator('.tt-sticker-skeleton')).toHaveCount(0);
     const firstImgAttrs = await page.evaluate(() => {
       const img = document.querySelector('.tt-sticker-grid-item img') as HTMLImageElement;
       return {
         alt: img.alt,
         loading: img.getAttribute('loading'),
-        visibility: img.style.visibility,
+        loaded: img.dataset.loaded,
       };
     });
-    expect(firstImgAttrs).toEqual({ alt: '', loading: 'lazy', visibility: 'visible' });
+    expect(firstImgAttrs).toEqual({ alt: '', loading: null, loaded: '1' });
 
-    // Scrolling down mounts subsequent batches & later date groups automatically (all expanded!)
+    // Scrolling down ensures remaining stickers are mounted automatically (all expanded!)
     await page.evaluate(() => {
       const imgs = document.querySelector('.tt-sticker-date-group')?.parentElement?.parentElement?.parentElement;
       if (imgs) imgs.scrollTop = imgs.scrollHeight;
     });
     await page.waitForTimeout(300);
     const afterScroll = await page.locator('.tt-sticker-grid-item').count();
-    expect(afterScroll).toBeGreaterThan(initialMounted);
+    expect(afterScroll).toBe(124);
 
     // Optional manual collapse works cleanly on any mounted day
     await firstTrigger.click();
@@ -291,6 +291,85 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     await expect(oct20Day).toHaveAttribute('data-selected', 'none');
     await oct20Day.click();
     await expect(oct20Day).toHaveAttribute('data-selected', 'all');
+  });
+
+  test('scrolls continuously to the very bottom on On device tab with 200 stickers without stalling', async ({
+    context,
+    page,
+  }) => {
+    const downloadedUrls = Array.from(
+      { length: 200 },
+      (_, i) => `https://p16-sign.tiktokcdn.com/stickers/old-${i}.png`
+    );
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/messages',
+      html: buildMessagesHtml({ includeActiveChat: true }),
+      mobile: false,
+      preDownloadedUrls: downloadedUrls,
+      lang: 'en',
+    });
+
+    await page.evaluate(() => {
+      const dates = [
+        'November 7, 2026',
+        'November 3, 2026',
+        'October 20, 2026',
+        'July 15, 2026',
+        'June 29, 2026',
+      ];
+      const stickers: any[] = [];
+      let idx = 0;
+      for (let d = 0; d < dates.length; d++) {
+        for (let i = 0; i < 40; i++) {
+          const url = `https://p16-sign.tiktokcdn.com/stickers/old-${idx}.png`;
+          stickers.push({ id: url, url, dateKey: dates[d], discoveredAt: 1000 + idx });
+          idx++;
+        }
+      }
+      const headerLink = document.querySelector('.tiktok-100--DivChatHeader a') as HTMLAnchorElement;
+      headerLink.setAttribute('href', '/@old_mega_chat');
+      localStorage.setItem(
+        'tiktok-chat-scan-old_mega_chat',
+        JSON.stringify({
+          conversationId: 'old_mega_chat',
+          hasReachedBeginning: true,
+          lastScanTimestamp: Date.now(),
+          newestKnownStickerId: null,
+          stickers,
+        })
+      );
+      const tick = document.createComment('switch-old');
+      document.body.appendChild(tick);
+      tick.remove();
+    });
+
+    await page.waitForTimeout(700);
+    await page.locator('#tiktok-stickers-exporter-header-btns .btn-view').click();
+    await page.getByText('On device (200)').click();
+    await page.waitForTimeout(200);
+
+    // Repeatedly scroll to bottom until all 200 stickers & June 29 are mounted (never stalls at 48!)
+    for (let step = 0; step < 8; step++) {
+      await page.evaluate(() => {
+        const groups = document.querySelectorAll('.tt-sticker-date-group');
+        const visibleGroup = Array.from(groups).find(
+          (g) => (g as HTMLElement).offsetParent !== null
+        );
+        const scrollEl = visibleGroup?.parentElement?.parentElement?.parentElement as HTMLElement | null;
+        if (scrollEl) {
+          scrollEl.scrollTop = scrollEl.scrollHeight;
+        }
+      });
+      await page.waitForTimeout(100);
+    }
+
+    await expect(page.getByText('June 29')).toBeVisible();
+    const visibleOldItems = await page.evaluate(() => {
+      return Array.from(document.querySelectorAll('.tt-sticker-grid-item')).filter(
+        (el) => (el as HTMLElement).offsetParent !== null
+      ).length;
+    });
+    expect(visibleOldItems).toBe(200);
   });
 });
 

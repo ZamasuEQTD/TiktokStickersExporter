@@ -29,6 +29,12 @@ export interface StickersModalCallbacks {
   onRequestScan: () => void;
 }
 
+interface CellSlot {
+  container: HTMLDivElement;
+  url: string;
+  img: HTMLImageElement | null;
+}
+
 interface DayGroupController {
   dateKey: string;
   timestamp: number;
@@ -42,7 +48,8 @@ interface DayGroupController {
   isExpanded: boolean;
   isBlockMounted: boolean;
   renderedCount: number;
-  appendItems: (count: number) => number;
+  slots: CellSlot[];
+  appendSlots: (count: number, observeImmediately: boolean) => CellSlot[];
   toggleSelection: () => void;
   getSelectionState: () => DaySelectionState;
 }
@@ -73,8 +80,9 @@ export const showCustomConfirm = async (
     ensureModalAnimationsStyle();
 
     const selectedUrls = new Set<string>([...newStickers]);
-    const imageElements = new Map<string, HTMLImageElement[]>();
+    const urlSlotsMap = new Map<string, CellSlot[]>();
     const activeObservers: IntersectionObserver[] = [];
+    const scrollListeners: (() => void)[] = [];
     let activeCalendarPopover: DateCalendarPopoverHandle | null = null;
 
     const closeActiveCalendar = () => {
@@ -90,7 +98,11 @@ export const showCustomConfirm = async (
         obs.disconnect();
       }
       activeObservers.length = 0;
-      imageElements.clear();
+      for (const cleanupListener of scrollListeners) {
+        cleanupListener();
+      }
+      scrollListeners.length = 0;
+      urlSlotsMap.clear();
       if (overlay.parentElement) {
         overlay.parentElement.removeChild(overlay);
       }
@@ -184,47 +196,118 @@ export const showCustomConfirm = async (
     scrollContainer.style.display = 'flex';
     scrollContainer.style.flexDirection = 'column';
 
-    const applyImageSelectionStyle = (img: HTMLImageElement, isSelected: boolean) => {
-      const isLoaded = img.dataset.loaded === '1';
-      if (img.parentElement) {
-        img.parentElement.style.backgroundColor = isLoaded ? 'transparent' : '#181818';
+    const applySlotVisualState = (slot: CellSlot, isSelected: boolean) => {
+      const { container, img } = slot;
+      if (!img) {
+        container.style.backgroundColor = '#181818';
+        container.style.opacity = isSelected ? '1' : '0.45';
+        return;
       }
-      img.style.visibility = isLoaded ? 'visible' : 'hidden';
-      img.style.opacity = isLoaded ? (isSelected ? '1' : '0.3') : '0';
+
+      const isLoaded = img.dataset.loaded === '1';
+      container.style.opacity = '1';
+      container.style.backgroundColor = isLoaded ? 'transparent' : '#181818';
+      img.style.opacity = isSelected ? '1' : '0.3';
       img.style.transform = isSelected ? 'scale(1)' : 'scale(0.9)';
       img.style.filter = isSelected ? 'none' : 'grayscale(100%)';
     };
 
     const setUrlVisualState = (url: string, isSelected: boolean) => {
-      const imgs = imageElements.get(url);
-      if (!imgs) return;
-      for (const img of imgs) {
-        applyImageSelectionStyle(img, isSelected);
+      const slots = urlSlotsMap.get(url);
+      if (!slots) return;
+      for (const slot of slots) {
+        applySlotVisualState(slot, isSelected);
       }
     };
 
     const hasIntersectionObserver = typeof IntersectionObserver !== 'undefined';
-    const sentinelHandlers = new WeakMap<Element, () => void>();
-    const batchObserver = hasIntersectionObserver
+    const elementToSlot = new WeakMap<Element, CellSlot>();
+
+    // Mounts the real <img> once inside a cell (never unloaded again -> zero re-flash on scroll,
+    // and never created without a src -> zero Firefox white empty-image border).
+    const mountSlotImage = (slot: CellSlot, highPriority = false) => {
+      if (slot.img) return;
+      if (preloadObserver) {
+        preloadObserver.unobserve(slot.container);
+      }
+
+      const img = document.createElement('img');
+      img.alt = '';
+      img.decoding = 'async';
+      if (highPriority) {
+        img.setAttribute('fetchpriority', 'high');
+      }
+      img.style.width = '100%';
+      img.style.height = '100%';
+      img.style.aspectRatio = '1/1';
+      img.style.objectFit = 'cover';
+      img.style.borderRadius = isMobile ? s(8) : '8px';
+      img.style.backgroundColor = '#181818';
+      img.style.display = 'block';
+      img.style.transition = 'opacity 0.16s ease, transform 0.2s, filter 0.2s';
+      img.dataset.loaded = '0';
+
+      slot.img = img;
+      slot.container.appendChild(img);
+      applySlotVisualState(slot, selectedUrls.has(slot.url));
+
+      const markLoaded = () => {
+        img.dataset.loaded = '1';
+        applySlotVisualState(slot, selectedUrls.has(slot.url));
+      };
+      img.onload = markLoaded;
+      img.onerror = markLoaded;
+      img.src = slot.url;
+
+      if (img.complete && img.naturalWidth > 0) {
+        markLoaded();
+      }
+    };
+
+    // Aggressive lookahead preloader: starts fetching ~3 full screens ahead of scroll (no sluggish native loading="lazy")
+    const preloadObserver = hasIntersectionObserver
       ? new IntersectionObserver(
           (entries) => {
             for (const entry of entries) {
               if (!entry.isIntersecting) continue;
-              const handler = sentinelHandlers.get(entry.target);
-              if (handler) handler();
+              const slot = elementToSlot.get(entry.target);
+              if (slot) {
+                mountSlotImage(slot, false);
+              }
             }
           },
           {
             root: scrollContainer,
-            rootMargin: '500px 0px',
+            rootMargin: isMobile ? '1200px 0px' : '1800px 0px',
             threshold: 0,
           }
         )
       : null;
 
-    if (batchObserver) {
-      activeObservers.push(batchObserver);
+    if (preloadObserver) {
+      activeObservers.push(preloadObserver);
     }
+
+    const sectionFillCallbacks: (() => void)[] = [];
+
+    let scrollRafPending = false;
+    const handleContainerScroll = () => {
+      if (scrollRafPending) return;
+      scrollRafPending = true;
+      const run = () => {
+        scrollRafPending = false;
+        for (const fn of sectionFillCallbacks) {
+          fn();
+        }
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(run);
+      } else {
+        run();
+      }
+    };
+    scrollContainer.addEventListener('scroll', handleContainerScroll, { passive: true });
+    scrollListeners.push(() => scrollContainer.removeEventListener('scroll', handleContainerScroll));
 
     const btnSeq = document.createElement('button');
     const btnZip = document.createElement('button');
@@ -385,46 +468,74 @@ export const showCustomConfirm = async (
 
       const dayControllers: DayGroupController[] = [];
 
-      const sentinel = document.createElement('div');
-      sentinel.style.height = '1px';
-      sentinel.style.width = '100%';
-
       const hasMorePending = () =>
         dayControllers.some(
-          (ctrl) => !ctrl.isBlockMounted || (ctrl.isExpanded && ctrl.renderedCount < ctrl.groupUrls.length)
+          (ctrl) =>
+            !ctrl.isBlockMounted || (ctrl.isExpanded && ctrl.renderedCount < ctrl.groupUrls.length)
         );
 
-      const renderNextBatch = () => {
+      const renderNextBatch = (): number => {
         let remainingBudget = hasIntersectionObserver ? batchSize : Number.MAX_SAFE_INTEGER;
+        let totalAdded = 0;
 
         for (const ctrl of dayControllers) {
           if (remainingBudget <= 0) break;
 
           if (!ctrl.isBlockMounted) {
-            groupsContainer.insertBefore(ctrl.groupBlock, sentinel);
+            groupsContainer.appendChild(ctrl.groupBlock);
             ctrl.isBlockMounted = true;
+            totalAdded++;
           }
 
           if (ctrl.isExpanded && ctrl.renderedCount < ctrl.groupUrls.length) {
-            const added = ctrl.appendItems(remainingBudget);
-            remainingBudget -= added;
+            const addedSlots = ctrl.appendSlots(remainingBudget, true);
+            remainingBudget -= addedSlots.length;
+            totalAdded += addedSlots.length;
           }
         }
 
-        if (!hasMorePending() && batchObserver) {
-          batchObserver.unobserve(sentinel);
-          sentinel.style.display = 'none';
+        return totalAdded;
+      };
+
+      // Always guarantees at least `lookaheadPx` of mounted buffer below the scroll viewport
+      // (immune to IntersectionObserver true->true stalls on both New and On device tabs).
+      const fillViewportIfNeeded = () => {
+        if (section.style.display === 'none') return;
+        if (!hasMorePending()) return;
+
+        // If layout hasn't been measured yet (e.g. jsdom), render at least the first batch
+        if (scrollContainer.clientHeight === 0) {
+          renderNextBatch();
+          return;
+        }
+
+        const lookaheadPx = isMobile ? 1000 : 1400;
+        let guard = 0;
+        while (
+          hasMorePending() &&
+          guard < 20 &&
+          scrollContainer.scrollHeight - (scrollContainer.scrollTop + scrollContainer.clientHeight) <
+            lookaheadPx
+        ) {
+          const added = renderNextBatch();
+          if (added === 0) break;
+          guard++;
         }
       };
 
+      // Zero-queue instant calendar jump: mounts intermediate days as empty CSS-sized slots first,
+      // prioritizes target day's images with fetchpriority="high", teleports scrollTop directly,
+      // and only THEN registers skipped slots with preloadObserver so skipped months trigger 0 network fetches.
       const jumpToDate = (targetDateKey: string) => {
         const targetIdx = dayControllers.findIndex((c) => c.dateKey === targetDateKey);
         if (targetIdx === -1) return;
 
+        const deferredIntermediateSlots: CellSlot[] = [];
+
         for (let i = 0; i <= targetIdx; i++) {
           const ctrl = dayControllers[i];
           if (!ctrl.isBlockMounted) {
-            groupsContainer.insertBefore(ctrl.groupBlock, sentinel);
+            groupsContainer.appendChild(ctrl.groupBlock);
             ctrl.isBlockMounted = true;
           }
 
@@ -436,20 +547,18 @@ export const showCustomConfirm = async (
               ctrl.gridWrapper.style.display = 'block';
             }
             if (ctrl.renderedCount < ctrl.groupUrls.length) {
-              ctrl.appendItems(batchSize);
+              ctrl.appendSlots(batchSize, false);
+            }
+            // Start loading target day's stickers FIRST with high fetchpriority
+            for (const slot of ctrl.slots) {
+              mountSlotImage(slot, true);
             }
           } else if (ctrl.isExpanded && ctrl.renderedCount < ctrl.groupUrls.length) {
-            // Intermediate days stay loading="lazy", so mounting them incurs zero off-screen fetches
-            ctrl.appendItems(ctrl.groupUrls.length - ctrl.renderedCount);
+            const newSlots = ctrl.appendSlots(ctrl.groupUrls.length - ctrl.renderedCount, false);
+            for (const slot of newSlots) {
+              deferredIntermediateSlots.push(slot);
+            }
           }
-        }
-
-        if (!hasMorePending() && batchObserver) {
-          batchObserver.unobserve(sentinel);
-          sentinel.style.display = 'none';
-        } else if (batchObserver) {
-          sentinel.style.display = 'block';
-          batchObserver.observe(sentinel);
         }
 
         const targetCtrl = dayControllers[targetIdx];
@@ -457,7 +566,6 @@ export const showCustomConfirm = async (
           const containerRect = scrollContainer.getBoundingClientRect();
           const targetRect = targetCtrl.groupBlock.getBoundingClientRect();
           const targetTop = scrollContainer.scrollTop + (targetRect.top - containerRect.top) - 6;
-          // Instant jump lands pixel-accurately without dragging loading="lazy" over intermediate months
           scrollContainer.scrollTop = Math.max(0, targetTop);
 
           targetCtrl.dateHeader.classList.remove('tt-date-jump-highlight');
@@ -466,8 +574,23 @@ export const showCustomConfirm = async (
         };
 
         scrollToTarget();
+
+        // Register intermediate slots AFTER teleporting scrollTop so far-above months stay unloaded
+        if (preloadObserver) {
+          for (const slot of deferredIntermediateSlots) {
+            if (!slot.img) {
+              preloadObserver.observe(slot.container);
+            }
+          }
+        }
+
         if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(scrollToTarget);
+          requestAnimationFrame(() => {
+            scrollToTarget();
+            fillViewportIfNeeded();
+          });
+        } else {
+          fillViewportIfNeeded();
         }
       };
 
@@ -598,13 +721,15 @@ export const showCustomConfirm = async (
           isExpanded: true,
           isBlockMounted: false,
           renderedCount: 0,
+          slots: [],
           toggleSelection: toggleDaySelection,
           getSelectionState: getDaySelectionState,
-          appendItems: (count: number) => {
+          appendSlots: (count: number, observeImmediately: boolean) => {
             const start = ctrl.renderedCount;
             const end = Math.min(start + count, groupUrls.length);
-            if (start >= end) return 0;
+            if (start >= end) return [];
 
+            const created: CellSlot[] = [];
             const fragment = document.createDocumentFragment();
             for (let i = start; i < end; i++) {
               const url = groupUrls[i];
@@ -614,40 +739,16 @@ export const showCustomConfirm = async (
               container.style.cursor = 'pointer';
               container.style.borderRadius = isMobile ? s(8) : '8px';
 
-              const img = document.createElement('img');
-              img.alt = '';
-              img.decoding = 'async';
-              img.setAttribute('loading', 'lazy');
-              img.style.width = '100%';
-              img.style.height = '100%';
-              img.style.aspectRatio = '1/1';
-              img.style.objectFit = 'cover';
-              img.style.borderRadius = isMobile ? s(8) : '8px';
-              img.style.backgroundColor = '#181818';
-              img.style.display = 'block';
-              img.style.transition = 'opacity 0.18s ease, transform 0.2s, filter 0.2s';
+              const slot: CellSlot = { container, url, img: null };
+              applySlotVisualState(slot, selectedUrls.has(url));
 
-              // Keep image hidden until loaded to prevent Firefox's white empty-image border box
-              img.dataset.loaded = '0';
-              applyImageSelectionStyle(img, selectedUrls.has(url));
+              elementToSlot.set(container, slot);
+              ctrl.slots.push(slot);
+              created.push(slot);
 
-              const markLoaded = () => {
-                img.dataset.loaded = '1';
-                applyImageSelectionStyle(img, selectedUrls.has(url));
-              };
-              img.onload = markLoaded;
-              img.onerror = markLoaded;
-              img.src = url;
-              if (img.complete && img.naturalWidth > 0) {
-                markLoaded();
-              }
-
-              container.appendChild(img);
-              fragment.appendChild(container);
-
-              const existing = imageElements.get(url) || [];
-              existing.push(img);
-              imageElements.set(url, existing);
+              const existing = urlSlotsMap.get(url) || [];
+              existing.push(slot);
+              urlSlotsMap.set(url, existing);
 
               container.onclick = () => {
                 const nextSelected = !selectedUrls.has(url);
@@ -661,11 +762,21 @@ export const showCustomConfirm = async (
                 updateGlobalToggleBtn();
                 updateActionButtons();
               };
+
+              if (preloadObserver) {
+                if (observeImmediately) {
+                  preloadObserver.observe(container);
+                }
+              } else {
+                mountSlotImage(slot, false);
+              }
+
+              fragment.appendChild(container);
             }
 
             grid.appendChild(fragment);
             ctrl.renderedCount = end;
-            return end - start;
+            return created;
           },
         };
 
@@ -676,16 +787,10 @@ export const showCustomConfirm = async (
           gridWrapper.style.display = ctrl.isExpanded ? 'block' : 'none';
 
           if (ctrl.isExpanded && ctrl.renderedCount === 0) {
-            ctrl.appendItems(batchSize);
+            ctrl.appendSlots(batchSize, true);
           }
 
-          if (hasMorePending()) {
-            sentinel.style.display = 'block';
-            if (batchObserver) batchObserver.observe(sentinel);
-            if (!ctrl.isExpanded) {
-              renderNextBatch();
-            }
-          }
+          fillViewportIfNeeded();
         };
 
         dayControllers.push(ctrl);
@@ -752,15 +857,8 @@ export const showCustomConfirm = async (
         };
       }
 
-      groupsContainer.appendChild(sentinel);
       renderNextBatch();
-
-      if (batchObserver && hasMorePending()) {
-        sentinelHandlers.set(sentinel, renderNextBatch);
-        batchObserver.observe(sentinel);
-      } else {
-        sentinel.style.display = 'none';
-      }
+      sectionFillCallbacks.push(fillViewportIfNeeded);
 
       section.appendChild(groupsContainer);
       return section;
@@ -769,6 +867,20 @@ export const showCustomConfirm = async (
     const contentNew = createSectionWithGrid(newStickers, t('noNewStickers'));
     const contentOld = createSectionWithGrid(oldStickers, t('noOldStickers'));
     contentOld.style.display = 'none';
+
+    const triggerActiveSectionFill = () => {
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          for (const fn of sectionFillCallbacks) {
+            fn();
+          }
+        });
+      } else {
+        for (const fn of sectionFillCallbacks) {
+          fn();
+        }
+      }
+    };
 
     const setActiveTab = (isNew: boolean) => {
       closeActiveCalendar();
@@ -781,6 +893,7 @@ export const showCustomConfirm = async (
       contentNew.style.display = isNew ? 'flex' : 'none';
       contentOld.style.display = !isNew ? 'flex' : 'none';
       scrollContainer.scrollTop = 0;
+      triggerActiveSectionFill();
     };
 
     tabNew.onclick = () => setActiveTab(true);
@@ -970,5 +1083,6 @@ export const showCustomConfirm = async (
 
     overlay.appendChild(modal);
     document.body.appendChild(overlay);
+    triggerActiveSectionFill();
   });
 };
