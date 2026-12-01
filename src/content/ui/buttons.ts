@@ -239,8 +239,8 @@ export const addSettingsButton = (onOpenSettings: () => void): void => {
     if (!document.getElementById(ELEMENT_IDS.backHomeButton)) {
       const btnHome = document.createElement('button');
       btnHome.id = ELEMENT_IDS.backHomeButton;
-      btnHome.setAttribute('aria-label', 'Volver a TikTok');
-      btnHome.title = 'Volver a TikTok';
+      btnHome.setAttribute('aria-label', t('backToTikTok'));
+      btnHome.title = t('backToTikTok');
       setElementSvg(btnHome, SVG_CHEVRON_LEFT);
       btnHome.style.background = 'none';
       btnHome.style.border = 'none';
@@ -317,6 +317,17 @@ export const updateAllUITranslations = (onOpenStickersModal: () => void): void =
   const settingsBtn = document.getElementById(ELEMENT_IDS.settingsButton);
   if (settingsBtn) {
     settingsBtn.innerText = t('settings');
+  }
+
+  const backHomeBtn = document.getElementById(ELEMENT_IDS.backHomeButton);
+  if (backHomeBtn) {
+    backHomeBtn.setAttribute('aria-label', t('backToTikTok'));
+    backHomeBtn.title = t('backToTikTok');
+  }
+
+  const backChatsBtn = document.querySelector(`.${CSS_CLASSES.mobileBackToList}`) as HTMLElement | null;
+  if (backChatsBtn) {
+    backChatsBtn.title = t('backToChats');
   }
 
   const headerBtns = document.getElementById(ELEMENT_IDS.headerButtons);

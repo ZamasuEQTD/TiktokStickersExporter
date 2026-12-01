@@ -72,7 +72,8 @@ export const executeDownload = async (
   const isZip = action === 'zip';
   const progressModal = showProgressModal(
     isZip ? t('compressingTitle') : t('downloadingTitle'),
-    selectedUrls.length
+    selectedUrls.length,
+    action
   );
 
   try {

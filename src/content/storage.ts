@@ -2,9 +2,11 @@ import { STORAGE_KEYS } from './selectors';
 import type { ConversationScanState } from './types';
 
 let downloadedIdsSet: Set<string> | null = null;
+const scanStateCache = new Map<string, ConversationScanState>();
 
 export const resetStorageCache = (): void => {
   downloadedIdsSet = null;
+  scanStateCache.clear();
 };
 
 export const getStickerId = (url: string): string => {
@@ -109,27 +111,36 @@ export const getChatScanStorageKey = (convId: string): string =>
   `${STORAGE_KEYS.chatScanPrefix}${convId}`;
 
 export const loadConversationScanState = (convId: string): ConversationScanState => {
+  const cached = scanStateCache.get(convId);
+  if (cached) {
+    return cached;
+  }
+
   try {
     const raw = localStorage.getItem(getChatScanStorageKey(convId));
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.stickers)) {
+        scanStateCache.set(convId, parsed);
         return parsed;
       }
     }
   } catch (e) {
     console.error('Error al cargar estado del escaneo del chat:', e);
   }
-  return {
+  const initial: ConversationScanState = {
     conversationId: convId,
     hasReachedBeginning: false,
     lastScanTimestamp: 0,
     newestKnownStickerId: null,
     stickers: [],
   };
+  scanStateCache.set(convId, initial);
+  return initial;
 };
 
 export const saveConversationScanState = (state: ConversationScanState): void => {
+  scanStateCache.set(state.conversationId, state);
   try {
     localStorage.setItem(getChatScanStorageKey(state.conversationId), JSON.stringify(state));
   } catch (e) {
@@ -142,6 +153,7 @@ export const clearDownloadHistoryStorage = (): void => {
     downloadedIdsSet.clear();
   }
   downloadedIdsSet = new Set<string>();
+  scanStateCache.clear();
   localStorage.removeItem(STORAGE_KEYS.downloadedIds);
 
   try {
@@ -165,6 +177,7 @@ export const clearAllAppStorage = (): void => {
     downloadedIdsSet.clear();
   }
   downloadedIdsSet = new Set<string>();
+  scanStateCache.clear();
 
   localStorage.removeItem(STORAGE_KEYS.downloadedIds);
   localStorage.removeItem(STORAGE_KEYS.delay);

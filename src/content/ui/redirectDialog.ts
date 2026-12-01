@@ -163,10 +163,13 @@ export const checkAndShowMessagesRedirectDialog = (): void => {
     btnGo.style.transform = 'scale(1)';
   });
   setButtonIconAndLabel(btnGo, SVG_ARROW_RIGHT, t('goToMessages'), 'right');
-  btnGo.onclick = () => {
+  btnGo.onclick = (e) => {
     dismissDialog();
     try {
-      browser.runtime.sendMessage({ action: 'openMessagesTab' });
+      if (typeof browser !== 'undefined' && browser.runtime?.sendMessage) {
+        e.preventDefault();
+        void browser.runtime.sendMessage({ action: 'openMessagesTab' });
+      }
     } catch {
       // Fallback to native link navigation
     }

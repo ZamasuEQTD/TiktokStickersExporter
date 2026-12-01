@@ -1,12 +1,13 @@
 import { createResponsiveScaler, isMobileDevice } from '../device';
 import { t } from '../i18n';
 import { ensureModalAnimationsStyle } from '../styles';
-import type { ProgressModalController } from '../types';
+import type { DownloadAction, ProgressModalController } from '../types';
 import { createCloseButton, createDragHandle } from './primitives';
 
 export const showProgressModal = (
   title: string,
   total: number,
+  mode: DownloadAction,
   onCancel?: () => void
 ): ProgressModalController => {
   const isMobile = isMobileDevice();
@@ -93,15 +94,15 @@ export const showProgressModal = (
   modal.appendChild(btnX);
 
   const header = document.createElement('h3');
-  header.innerText = title;
+  header.textContent = title;
   header.style.margin = '0';
   header.style.fontSize = isMobile ? s(18) : '18px';
   header.style.fontWeight = 'bold';
   header.style.textAlign = 'center';
 
-  const isZipMode = title.includes('ZIP') || title.includes('omprim');
+  const isZipMode = mode === 'zip';
   const statusEl = document.createElement('div');
-  statusEl.innerText = isZipMode
+  statusEl.textContent = isZipMode
     ? t('compressingProgress', { current: 1, total })
     : t('downloadingProgress', { current: 1, total });
   statusEl.style.fontSize = isMobile ? s(14) : '14px';
@@ -124,13 +125,13 @@ export const showProgressModal = (
   barContainer.appendChild(barFill);
 
   const percentEl = document.createElement('div');
-  percentEl.innerText = '0%';
+  percentEl.textContent = '0%';
   percentEl.style.fontSize = isMobile ? s(13) : '13px';
   percentEl.style.color = '#888';
   percentEl.style.fontWeight = 'bold';
 
   const btnCancel = document.createElement('button');
-  btnCancel.innerText = isZipMode ? t('cancelZip') : t('cancelSeq');
+  btnCancel.textContent = isZipMode ? t('cancelZip') : t('cancelSeq');
   btnCancel.style.marginTop = isMobile ? s(10) : '10px';
   btnCancel.style.padding = isMobile ? `${s(9)} ${s(22)}` : '9px 22px';
   btnCancel.style.borderRadius = isMobile ? s(8) : '8px';
@@ -152,7 +153,7 @@ export const showProgressModal = (
   btnCancel.onclick = cancel;
 
   const btnClose = document.createElement('button');
-  btnClose.innerText = t('close');
+  btnClose.textContent = t('close');
   btnClose.style.marginTop = isMobile ? s(10) : '10px';
   btnClose.style.padding = isMobile ? `${s(10)} ${s(24)}` : '10px 24px';
   btnClose.style.borderRadius = isMobile ? s(8) : '8px';
@@ -182,32 +183,32 @@ export const showProgressModal = (
       if (isClosed) return;
       const pct = Math.round((current / totalCount) * 100);
       barFill.style.width = `${pct}%`;
-      percentEl.innerText = `${pct}%`;
-      statusEl.innerText = isZipMode
+      percentEl.textContent = `${pct}%`;
+      statusEl.textContent = isZipMode
         ? t('compressingProgress', { current, total: totalCount })
         : t('downloadingProgress', { current, total: totalCount });
     },
     setStatus: (statusText: string) => {
       if (isClosed) return;
-      statusEl.innerText = statusText;
+      statusEl.textContent = statusText;
     },
     complete: (message: string) => {
       if (isClosed) return;
       barFill.style.width = '100%';
-      percentEl.innerText = '100%';
-      header.innerText = t('completedTitle');
-      statusEl.innerText = message;
+      percentEl.textContent = '100%';
+      header.textContent = t('completedTitle');
+      statusEl.textContent = message;
       statusEl.style.color = '#2ed573';
 
       btnCancel.style.display = 'none';
       let secondsLeft = 5;
       btnClose.style.display = 'block';
-      btnClose.innerText = `${t('close')} (${secondsLeft}s)`;
+      btnClose.textContent = `${t('close')} (${secondsLeft}s)`;
 
       countdownTimer = setInterval(() => {
         secondsLeft--;
         if (secondsLeft > 0) {
-          btnClose.innerText = `${t('close')} (${secondsLeft}s)`;
+          btnClose.textContent = `${t('close')} (${secondsLeft}s)`;
         } else {
           close();
         }

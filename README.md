@@ -4,7 +4,7 @@
   <p><strong>Effortlessly save, manage, and bulk-export stickers from TikTok directly in your browser.</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-1.8.20-blue.svg" alt="Version 1.8.20" />
+    <img src="https://img.shields.io/badge/version-1.8.25-blue.svg" alt="Version 1.8.25" />
     <img src="https://img.shields.io/badge/Manifest-V3-success.svg" alt="Manifest V3" />
     <img src="https://img.shields.io/badge/Chrome-Supported-4285F4?logo=googlechrome&logoColor=white" alt="Chrome" />
     <img src="https://img.shields.io/badge/Firefox-Desktop_%26_Android-FF7139?logo=firefoxbrowser&logoColor=white" alt="Firefox" />
@@ -29,11 +29,11 @@ Whether you want to grab a single animated sticker or archive your entire favori
 - **Sequential Bulk Download:** Prefer individual files over a ZIP? Download multiple stickers sequentially with a customizable delay between downloads to prevent browser or network throttling.
 - **Smart Download History & Duplicate Prevention:**
   - Automatically remembers which stickers you have already saved.
-  - Organizes stickers into **"New"** and **"On device"** tabs inside the selection modal so you never download duplicates by mistake.
+  - Organizes stickers into **"New"** and **"On device"** tabs inside the selection modal grouped by date so you never download duplicates by mistake.
   - Visual badges indicate already-downloaded stickers (with the option to re-download anytime).
-- **High-Performance Multimedia Engine:** Supports static and animated WebP stickers, with built-in WebWorker conversion utilities (PNG, JPEG, GIF, WebM) optimized for low memory usage.
+- **Smart Chat History Scanner:** Automatically scrolls and indexes chat stickers with date-boundary optimization on rescans and restores your scroll position when finished.
 - **Responsive Desktop & Mobile UI:** Automatically scales and adapts to both desktop screens and mobile viewports (fully compatible with Firefox for Android).
-- **Multi-Language Support (i18n):** Built-in support for **English** and **Spanish (Español)** with automatic browser language detection and manual override in Settings.
+- **Multi-Language Support (i18n):** Built-in support for **9 languages** (English, Español, Português, Français, Deutsch, Italiano, 日本語, 한국어, 中文) with automatic browser language detection and live manual override in Settings.
 - **100% Privacy-First:** Runs entirely on your device. No analytics, no telemetry, and no external servers.
 
 ---
@@ -134,9 +134,8 @@ Because TikTok's web version only renders stickers inside active chat histories,
 ## Permissions Explained
 
 To function properly while respecting your privacy, the extension requests only the minimum required permissions:
-- `activeTab` & `scripting` / `host_permissions (*://*.tiktok.com/*)`: Required to detect sticker elements on TikTok pages and render the download button overlays and selection modal.
-- `downloads`: Required to save individual sticker files and generated `.zip` archives to your device.
-- `storage`: Used locally to store user preferences (such as download delay and language settings).
+- `host_permissions (*://*.tiktok.com/*)`: Required to detect sticker elements on TikTok pages and render the download button overlays and selection modal.
+- `webRequest` & `webRequestBlocking` *(Firefox only)*: Required on Firefox for Android to apply a desktop User-Agent exclusively on `/messages` so TikTok serves the full messaging interface.
 
 ---
 

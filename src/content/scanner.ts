@@ -1,4 +1,4 @@
-import { isPureTime, parseDateToTimestamp } from './dates';
+import { isPureTime, isTodayLabel, parseDateToTimestamp } from './dates';
 import { isMobileDevice } from './device';
 import {
   findChatScrollable,
@@ -284,8 +284,7 @@ export const executeChatScan = async (callbacks: ChatScanCallbacks): Promise<voi
           const rawText = sep.textContent?.trim() || '';
           if (!rawText || isPureTime(rawText)) continue;
 
-          const lower = rawText.toLowerCase();
-          if (lower.startsWith('hoy') || lower.startsWith('today')) continue;
+          if (isTodayLabel(rawText)) continue;
 
           const sepTs = parseDateToTimestamp(rawText);
           if (sepTs > 0) {

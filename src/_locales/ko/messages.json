@@ -156,7 +156,7 @@
     "message": "다시 스캔"
   },
   "chatFullyScannedTooltip": {
-    "message": "새로운 스티커를 감지하기 위해 채팅을 다시 스캔합니다。"
+    "message": "새로운 스티커를 감지하기 위해 채팅을 다시 스캔합니다."
   },
   "viewStickers": {
     "message": "스티커 보기 ({count})"
@@ -250,5 +250,11 @@
   },
   "cancelSeq": {
     "message": "다운로드 취소"
+  },
+  "backToTikTok": {
+    "message": "TikTok으로 돌아가기"
+  },
+  "backToChats": {
+    "message": "채팅 목록으로 돌아가기"
   }
 }

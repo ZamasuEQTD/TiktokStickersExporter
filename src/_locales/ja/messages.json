@@ -250,5 +250,11 @@
   },
   "cancelSeq": {
     "message": "ダウンロードをキャンセル"
+  },
+  "backToTikTok": {
+    "message": "TikTokに戻る"
+  },
+  "backToChats": {
+    "message": "チャット一覧に戻る"
   }
 }

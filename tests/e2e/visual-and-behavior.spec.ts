@@ -256,9 +256,20 @@ test.describe('Mobile — Visual & Functional Regression', () => {
     await expect(banner).toBeVisible();
     await expect(banner).toContainText('Go to Messages');
     await expect(page).toHaveScreenshot('mobile-07-inbox-banner.png');
+
+    // Verify clicking Go to Messages sends openMessagesTab cleanly without native navigation
+    const defaultPrevented = await page.evaluate(() => {
+      const link = document.querySelector('#tt-inbox-messages-banner a') as HTMLAnchorElement;
+      const evt = new MouseEvent('click', { bubbles: true, cancelable: true });
+      link.dispatchEvent(evt);
+      return evt.defaultPrevented;
+    });
+    expect(defaultPrevented).toBe(true);
+    const sentMsgs = await page.evaluate(() => (window as any).__EXT_SENT_MESSAGES__);
+    expect(sentMsgs).toContainEqual({ action: 'openMessagesTab' });
   });
 
-  test('renders mobile / redirect dialog when logged in and hides when logged out', async ({
+  test('renders mobile / redirect dialog when logged in, hides when logged out, and never blocks non-/messages inputs', async ({
     context,
     page,
   }) => {
@@ -270,6 +281,14 @@ test.describe('Mobile — Visual & Functional Regression', () => {
       lang: 'en',
     });
     await expect(page.locator('#tt-stickers-redirect-dialog')).toHaveCount(0);
+
+    // Search input outside /messages must be focusable (regression test for over-broad focusin blocker)
+    const searchActiveId = await page.evaluate(() => {
+      const input = document.getElementById('home-search-input') as HTMLInputElement;
+      input.focus();
+      return document.activeElement?.id || '';
+    });
+    expect(searchActiveId).toBe('home-search-input');
 
     // Logged-in: must appear once with icon & CTA
     await setupMockTikTokPage(context, page, {

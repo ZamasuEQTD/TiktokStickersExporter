@@ -235,6 +235,78 @@ export const triggerScrollToTop = (container: HTMLElement): void => {
   }
 };
 
+let cachedUniversalEl: Element | null = null;
+let cachedUniversalResult: boolean | null = null;
+let cachedSigiEl: Element | null = null;
+let cachedSigiResult: boolean | null = null;
+
+export const resetSessionDetectionCache = (): void => {
+  cachedUniversalEl = null;
+  cachedUniversalResult = null;
+  cachedSigiEl = null;
+  cachedSigiResult = null;
+};
+
+const evaluateUniversalHydrationLogin = (): boolean | null => {
+  const universalScript = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');
+  if (!universalScript) {
+    cachedUniversalEl = null;
+    cachedUniversalResult = null;
+    return null;
+  }
+  if (universalScript === cachedUniversalEl) {
+    return cachedUniversalResult;
+  }
+
+  cachedUniversalEl = universalScript;
+  cachedUniversalResult = null;
+  try {
+    if (universalScript.textContent) {
+      const data = JSON.parse(universalScript.textContent);
+      const scope = data?.['__DEFAULT_SCOPE__'] || {};
+      const userObj = scope['webapp.user-info'] || scope['webapp.app-context']?.user;
+      if (userObj && (userObj.id || userObj.secUid || userObj.uniqueId || userObj.uid)) {
+        cachedUniversalResult = true;
+      } else {
+        const appCtx = scope['webapp.app-context'];
+        if (appCtx && !userObj && appCtx.isLoggedIn === false) {
+          cachedUniversalResult = false;
+        }
+      }
+    }
+  } catch {
+    // Ignore malformed SSR payload
+  }
+  return cachedUniversalResult;
+};
+
+const evaluateSigiStateLogin = (): boolean | null => {
+  const sigiScript = document.getElementById('SIGI_STATE');
+  if (!sigiScript) {
+    cachedSigiEl = null;
+    cachedSigiResult = null;
+    return null;
+  }
+  if (sigiScript === cachedSigiEl) {
+    return cachedSigiResult;
+  }
+
+  cachedSigiEl = sigiScript;
+  cachedSigiResult = null;
+  try {
+    if (sigiScript.textContent) {
+      const data = JSON.parse(sigiScript.textContent);
+      const user = data?.AppContext?.user || data?.UserModule?.currentUser;
+      if (user && (user.secUid || user.id || user.uid || user.uniqueId)) {
+        cachedSigiResult = true;
+      }
+    }
+  } catch {
+    // Ignore malformed SIGI payload
+  }
+  return cachedSigiResult;
+};
+
 export const isTikTokUserLoggedIn = (): boolean => {
   if (isMobileDevice()) {
     const mobileProfileTab = document.querySelector(TIKTOK_SELECTORS.mobileProfileTab);
@@ -268,39 +340,18 @@ export const isTikTokUserLoggedIn = (): boolean => {
     }
   }
 
-  try {
-    const universalScript = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');
-    if (universalScript && universalScript.textContent) {
-      const data = JSON.parse(universalScript.textContent);
-      const scope = data?.['__DEFAULT_SCOPE__'] || {};
-      const userObj = scope['webapp.user-info'] || scope['webapp.app-context']?.user;
-      if (userObj && (userObj.id || userObj.secUid || userObj.uniqueId || userObj.uid)) {
-        return true;
-      }
-      const appCtx = scope['webapp.app-context'];
-      if (appCtx && !userObj && appCtx.isLoggedIn === false) {
-        return false;
-      }
-    }
-  } catch {
-    // Ignore malformed SSR payload
+  const universalLogin = evaluateUniversalHydrationLogin();
+  if (universalLogin !== null) {
+    return universalLogin;
   }
 
-  try {
-    const sigiScript = document.getElementById('SIGI_STATE');
-    if (sigiScript && sigiScript.textContent) {
-      const data = JSON.parse(sigiScript.textContent);
-      const user = data?.AppContext?.user || data?.UserModule?.currentUser;
-      if (user && (user.secUid || user.id || user.uid || user.uniqueId)) {
-        return true;
-      }
-    }
-  } catch {
-    // Ignore malformed SIGI payload
+  const sigiLogin = evaluateSigiStateLogin();
+  if (sigiLogin !== null) {
+    return sigiLogin;
   }
 
   if (typeof document !== 'undefined' && document.cookie) {
-    if (/(?:^|;\s*)(?:sessionid|sid_tt|login_status=1) /.test(document.cookie)) {
+    if (/(?:^|;\s*)(?:sessionid=|sid_tt=|login_status=1(?:;|$))/.test(document.cookie)) {
       return true;
     }
   }

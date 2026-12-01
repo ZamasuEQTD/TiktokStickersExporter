@@ -250,5 +250,11 @@
   },
   "cancelSeq": {
     "message": "取消下载"
+  },
+  "backToTikTok": {
+    "message": "返回 TikTok"
+  },
+  "backToChats": {
+    "message": "返回聊天列表"
   }
 }

@@ -306,8 +306,10 @@ export const attachMobileFocusGuards = (): void => {
     'focusin',
     (e) => {
       if (!isMobileDevice()) return;
+      if (!window.location.pathname.startsWith('/messages')) return;
       const target = e.target as HTMLElement | null;
       if (!target) return;
+      if (target.closest('[data-tt-exporter-modal="true"]')) return;
 
       const isEditor =
         target.getAttribute('contenteditable') === 'true' ||
@@ -365,7 +367,7 @@ export const updateMobileLayout = (): void => {
       btnBack.style.display = 'inline-flex';
       btnBack.style.alignItems = 'center';
       btnBack.style.justifyContent = 'center';
-      btnBack.title = 'Volver a chats';
+      btnBack.title = t('backToChats');
       btnBack.onclick = (e) => {
         e.stopPropagation();
         runtimeState.userClosedChatMobile = true;
@@ -442,10 +444,11 @@ export const syncInboxMobileMessagesBanner = (): void => {
     createSvgElement(SVG_CHEVRON_RIGHT)
   );
 
-  btn.onclick = () => {
+  btn.onclick = (e) => {
     try {
-      if (typeof browser !== 'undefined' && browser.runtime) {
-        browser.runtime.sendMessage({ action: 'openMessagesTab' });
+      if (typeof browser !== 'undefined' && browser.runtime?.sendMessage) {
+        e.preventDefault();
+        void browser.runtime.sendMessage({ action: 'openMessagesTab' });
       }
     } catch {
       // Fallback to native link navigation

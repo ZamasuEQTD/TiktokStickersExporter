@@ -17,6 +17,7 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
   const s = createResponsiveScaler(isMobile);
 
   const overlay = document.createElement('div');
+  overlay.dataset.ttExporterModal = 'true';
   overlay.style.position = 'fixed';
   overlay.style.top = '0';
   overlay.style.left = '0';

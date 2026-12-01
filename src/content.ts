@@ -33,7 +33,11 @@ export type { SupportedLang } from './content/types';
 
 console.log('Sticky: TikTok Stickers Exporter content script loaded!');
 
+const isMessagesRoute = (): boolean => window.location.pathname.startsWith('/messages');
+const isInboxRoute = (): boolean => window.location.pathname.startsWith('/inbox');
+
 const refreshDownloadUI = (): void => {
+  if (!isMessagesRoute()) return;
   addDownloadAllButton(openStickersModal);
   addIndividualDownloadButtons(() => addDownloadAllButton(openStickersModal));
 };
@@ -85,15 +89,35 @@ const openStickersModal = async (): Promise<void> => {
 };
 
 const syncResponsiveMode = (): void => {
-  ensureGlobalMessagesLayoutStyles();
-  syncHeaderAndConversationCards();
+  const onMessages = isMessagesRoute();
+  const onInbox = isInboxRoute();
+
+  if (onMessages) {
+    ensureGlobalMessagesLayoutStyles();
+    syncHeaderAndConversationCards();
+  }
+
   if (isMobileDevice()) {
-    enforceDesktopViewport();
-    setupMobileEnhancements();
-    checkAndShowMessagesRedirectDialog();
-    syncInboxMobileMessagesBanner();
-    updateMobileLayout();
-  } else {
+    if (onMessages) {
+      enforceDesktopViewport();
+      setupMobileEnhancements();
+      updateMobileLayout();
+    } else {
+      setupMobileEnhancements();
+      updateMobileLayout();
+      if (onInbox) {
+        syncInboxMobileMessagesBanner();
+      } else {
+        syncInboxMobileMessagesBanner();
+        checkAndShowMessagesRedirectDialog();
+      }
+    }
+  } else if (
+    document.getElementById(ELEMENT_IDS.mobileEnhancementStyles) ||
+    document.body.classList.contains(CSS_CLASSES.chatActiveBody) ||
+    document.getElementById(ELEMENT_IDS.inboxMessagesBanner) ||
+    document.getElementById(ELEMENT_IDS.redirectDialog)
+  ) {
     cleanupMobileEnhancements();
   }
 };
@@ -101,8 +125,6 @@ const syncResponsiveMode = (): void => {
 cleanupLegacyRedirectLocks();
 attachMobileFocusGuards();
 
-ensureGlobalMessagesLayoutStyles();
-syncHeaderAndConversationCards();
 syncResponsiveMode();
 setTimeout(syncResponsiveMode, 300);
 setTimeout(syncResponsiveMode, 800);
@@ -112,33 +134,35 @@ if (typeof window !== 'undefined') {
   window.addEventListener('resize', syncResponsiveMode);
 }
 
-const observer = new MutationObserver(() => {
-  ensureGlobalMessagesLayoutStyles();
-  syncHeaderAndConversationCards();
-  if (isMobileDevice()) {
-    enforceDesktopViewport();
-    setupMobileEnhancements();
-    checkAndShowMessagesRedirectDialog();
-    syncInboxMobileMessagesBanner();
-    updateMobileLayout();
-  } else {
-    if (
-      document.getElementById(ELEMENT_IDS.mobileEnhancementStyles) ||
-      document.body.classList.contains(CSS_CLASSES.chatActiveBody)
-    ) {
-      cleanupMobileEnhancements();
-    }
-  }
+let rafScheduled = false;
 
-  if (runtimeState.isObserverProcessing) return;
+const scheduleResponsiveSync = (): void => {
+  if (rafScheduled) return;
+  rafScheduled = true;
+  const run = () => {
+    rafScheduled = false;
+    syncResponsiveMode();
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(run);
+  } else {
+    setTimeout(run, 16);
+  }
+};
+
+const observer = new MutationObserver(() => {
+  scheduleResponsiveSync();
+
+  if (!isMessagesRoute() || runtimeState.isObserverProcessing) return;
   runtimeState.isObserverProcessing = true;
 
   setTimeout(() => {
+    runtimeState.isObserverProcessing = false;
+    if (!isMessagesRoute()) return;
     ensureGlobalMessagesLayoutStyles();
     syncHeaderAndConversationCards();
     refreshDownloadUI();
     addSettingsButton(openSettings);
-    runtimeState.isObserverProcessing = false;
   }, 500);
 });
 

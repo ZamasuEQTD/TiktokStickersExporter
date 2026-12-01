@@ -250,5 +250,11 @@
   },
   "cancelSeq": {
     "message": "Download abbrechen"
+  },
+  "backToTikTok": {
+    "message": "Zurück zu TikTok"
+  },
+  "backToChats": {
+    "message": "Zurück zu den Chats"
   }
 }
