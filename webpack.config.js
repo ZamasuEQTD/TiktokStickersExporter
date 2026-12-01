@@ -11,7 +11,6 @@ module.exports = (env = {}) => {
     entry: {
       background: './src/background.ts',
       content: './src/content.ts',
-      'converter.worker': './src/converter.worker.ts'
     },
     module: {
       rules: [
@@ -35,16 +34,19 @@ module.exports = (env = {}) => {
         patterns: [
           {
             from: path.resolve(__dirname, `src/manifest.${browser}.json`),
-            to: 'manifest.json'
+            to: 'manifest.json',
           },
           {
             from: path.resolve(__dirname, 'src/icons'),
-            to: 'icons'
+            to: 'icons',
+            globOptions: {
+              ignore: ['**/icon-512.png'],
+            },
           },
           {
             from: path.resolve(__dirname, 'src/_locales'),
-            to: '_locales'
-          }
+            to: '_locales',
+          },
         ],
       }),
     ],

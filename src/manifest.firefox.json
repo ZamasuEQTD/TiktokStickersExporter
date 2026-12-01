@@ -16,7 +16,6 @@
     }
   },
   "permissions": [
-    "downloads",
     "webRequest",
     "webRequestBlocking"
   ],
@@ -41,7 +40,6 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "converter.worker.js",
         "icons/*"
       ],
       "matches": [

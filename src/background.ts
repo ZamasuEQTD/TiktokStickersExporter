@@ -1,14 +1,39 @@
 import browser from 'webextension-polyfill';
 
+interface HttpHeader {
+  name: string;
+  value?: string;
+}
+
+interface BeforeSendHeadersDetails {
+  url?: string;
+  requestHeaders?: HttpHeader[];
+}
+
+interface WebRequestApi {
+  onBeforeSendHeaders?: {
+    addListener: (
+      callback: (details: BeforeSendHeadersDetails) => { requestHeaders?: HttpHeader[] },
+      filter: { urls: string[] },
+      extraInfoSpec: string[]
+    ) => void;
+  };
+}
+
+interface RuntimeMessage {
+  action?: string;
+}
+
 // Listen for installation
 browser.runtime.onInstalled.addListener(() => {
-  console.log("Sticky: TikTok Stickers Exporter installed.");
+  console.log('Sticky: TikTok Stickers Exporter installed.');
 });
 
-// User-Agent de escritorio para simular Modo PC exclusivamente en /messages
-const DESKTOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0';
+// Desktop User-Agent to force desktop layout exclusively on /messages (Firefox Android)
+const DESKTOP_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0';
 
-const shouldApplyDesktopUA = (details: any): boolean => {
+export const shouldApplyDesktopUA = (details: BeforeSendHeadersDetails): boolean => {
   const url = details.url || '';
   if (url.includes('/messages')) {
     return true;
@@ -23,10 +48,10 @@ const shouldApplyDesktopUA = (details: any): boolean => {
 };
 
 try {
-  const anyBrowser = browser as any;
-  if (anyBrowser.webRequest && anyBrowser.webRequest.onBeforeSendHeaders) {
-    anyBrowser.webRequest.onBeforeSendHeaders.addListener(
-      (details: any) => {
+  const webRequest = (browser as unknown as { webRequest?: WebRequestApi }).webRequest;
+  if (webRequest?.onBeforeSendHeaders) {
+    webRequest.onBeforeSendHeaders.addListener(
+      (details: BeforeSendHeadersDetails) => {
         if (!shouldApplyDesktopUA(details)) {
           return {};
         }
@@ -49,24 +74,16 @@ try {
     );
   }
 } catch (e) {
-  console.error("Error al configurar simulación de User-Agent de escritorio:", e);
+  console.error('Error al configurar simulación de User-Agent de escritorio:', e);
 }
 
-browser.runtime.onMessage.addListener((message: any) => {
-  if (message.action === "openMessagesTab") {
+browser.runtime.onMessage.addListener((rawMessage: unknown) => {
+  const message = rawMessage as RuntimeMessage | null | undefined;
+  if (message?.action === 'openMessagesTab') {
     try {
-      browser.tabs.create({ url: "https://www.tiktok.com/messages", active: true });
+      void browser.tabs.create({ url: 'https://www.tiktok.com/messages', active: true });
     } catch (e) {
-      console.error("Error creating tab:", e);
+      console.error('Error creating tab:', e);
     }
-    return;
-  }
-
-  if (message.action === "download") {
-    browser.downloads.download({
-      url: message.url,
-      filename: message.filename,
-      saveAs: false
-    }).catch(err => console.error("Error downloading:", err));
   }
 });

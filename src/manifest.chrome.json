@@ -5,9 +5,6 @@
   "version": "1.8.25",
   "description": "__MSG_appDesc__",
   "minimum_chrome_version": "94",
-  "permissions": [
-    "downloads"
-  ],
   "host_permissions": [
     "*://*.tiktok.com/*"
   ],
@@ -27,7 +24,6 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "converter.worker.js",
         "icons/*"
       ],
       "matches": [
