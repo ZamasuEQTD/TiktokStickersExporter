@@ -2,7 +2,7 @@ import { createResponsiveScaler, isMobileDevice } from '../device';
 import { t } from '../i18n';
 import { ensureModalAnimationsStyle } from '../styles';
 import type { DownloadAction, ProgressModalController } from '../types';
-import { createCloseButton, createDragHandle } from './primitives';
+import { applyFixedViewportOverlay, createCloseButton, createDragHandle } from './primitives';
 
 export const showProgressModal = (
   title: string,
@@ -16,11 +16,7 @@ export const showProgressModal = (
   ensureModalAnimationsStyle();
 
   const overlay = document.createElement('div');
-  overlay.style.position = 'fixed';
-  overlay.style.top = '0';
-  overlay.style.left = '0';
-  overlay.style.width = '100vw';
-  overlay.style.height = '100vh';
+  applyFixedViewportOverlay(overlay);
   overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.85)';
   overlay.style.zIndex = '9999999';
   overlay.style.display = 'flex';
@@ -61,6 +57,11 @@ export const showProgressModal = (
   modal.style.backgroundColor = '#252525';
   modal.style.borderRadius = isMobile ? '20px 20px 0 0' : '16px';
   modal.style.padding = isMobile ? `${s(16)} ${s(24)} ${s(28)} ${s(24)}` : '30px 26px 26px 26px';
+  if (isMobile) {
+    modal.style.paddingBottom = `calc(${s(28)} + env(safe-area-inset-bottom, 0px))`;
+    modal.style.maxHeight = '90%';
+    modal.style.overflowY = 'auto';
+  }
   modal.style.width = isMobile ? '100%' : '440px';
   modal.style.maxWidth = isMobile ? '100%' : '480px';
   modal.style.display = 'flex';

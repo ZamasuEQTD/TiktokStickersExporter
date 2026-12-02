@@ -262,5 +262,41 @@
   },
   "selectDates": {
     "message": "날짜 선택"
+  },
+  "formatStaticLabel": {
+    "message": "정적 이미지:"
+  },
+  "formatAnimatedLabel": {
+    "message": "움직이는 스티커:"
+  },
+  "formatStaticShort": {
+    "message": "이미지"
+  },
+  "formatAnimatedShort": {
+    "message": "애니메이션"
+  },
+  "formatWebp": {
+    "message": "WebP"
+  },
+  "formatPng": {
+    "message": "PNG"
+  },
+  "formatJpg": {
+    "message": "JPG"
+  },
+  "formatGif": {
+    "message": "GIF"
+  },
+  "downloadFormatTitle": {
+    "message": "다른 형식으로 저장"
+  },
+  "downloadThisHint": {
+    "message": "다운로드 (우클릭으로 형식 선택)"
+  },
+  "scanChatShort": {
+    "message": "스캔"
+  },
+  "chatScannedShort": {
+    "message": "스캔 완료"
   }
 }

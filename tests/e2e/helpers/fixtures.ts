@@ -60,8 +60,25 @@ export const STICKER_URLS = {
   s2: 'https://p16-sign.tiktokcdn.com/stickers/sticker-2.png?x-expires=999999',
   s3: 'https://p16-sign.tiktokcdn.com/stickers/sticker-3.png?x-expires=999999',
   s4: 'https://p16-sign.tiktokcdn.com/stickers/sticker-4.png?x-expires=999999',
+  staticWebp: 'https://p16-sign.tiktokcdn.com/stickers/static-sample.webp?x-expires=999999',
+  animatedWebp: 'https://p16-sign.tiktokcdn.com/stickers/animated-sample.webp?x-expires=999999',
   avatarAlice: 'https://p16-sign.tiktokcdn.com/avatars/alice.png',
   avatarBob: 'https://p16-sign.tiktokcdn.com/avatars/bob.png',
+};
+
+export const STATIC_WEBP_BUFFER = Buffer.from(
+  'UklGRpwAAABXRUJQVlA4TJAAAAAvT8ATEBcgEEjyJxh0GIFAksz+VHsIBJL8IUacYf4D7h0wjm0rDcOSUugHIiVQBU1k71om8n5cNxH9Z+S2jSNO23ZdPYJd4rAzGCI2w8HBueAYjQKjm6N7jajw1roTHiKQY0Wg1JiSwZeUOaAI03KG0vH/yGb//rJuLOvLsg4t69Wyri3q37JOLuvpsu5ezWA=',
+  'base64'
+);
+
+export const ANIMATED_WEBP_BUFFER = Buffer.from(
+  'UklGRiQCAABXRUJQVlA4WAoAAAASAAAATwAATwAAQU5JTQYAAAAAAAAAAABBTk1GpgAAAAQAAAQAADgAADgAAGQAAANWUDhMjgAAAC84AA4QFyAQSALaX2Q5AUli/z+HQCBJcskp5z+gewPb2LaivCGkFPsB1BKsgibM9+116fafhmYR/Vfktm2jdI+b9QkgkyRJegAA+WwOt9metiaEEEIIYea1j+HZ6JDP2Zg8cm3RenTH3moFthPrAlsw2TXnT/Oj+/t8jKjMs0y7dEGaIj1SlkkHXxiq/AVBTk1GnAAAAAYAAAQAADgAADgAAGQAAAFWUDhMgwAAAC84AA4QFyAQSALbfsn5n//5D7gJbGPbivKGkFLsB1BLsAqaMN+316XbfxqaRfRfkdu2jdI9btYngEySJOkBAOSzOdxme9qaEEIIIYSZ1z6GZ6NDPmdj8si1RevRHXurFdhOrAtswWTXnD/Nj+7v8zGiMs8y7dIFaYr0SFkmHXxhqPIXAEFOTUamAAAACAAABAAAOAAAOAAAZAAAAFZQOEyOAAAALzgADhAXIBBIAt1uaYFAkvQSUwsJEqr/v5rnP6B/AdvYtqK8IaQU+wHUEqyCJsz37XXp9p+GZhH9V+S2baN0j5v1CSCTJEl6AAD5bA632Z62JoQQQghh5rWP4dnokM/ZmDxybdF6dMfeagW2E+sCWzDZNedP86P7+3yMqMyzTLt0QZoiPVKWSQdfGKr8BQ==',
+  'base64'
+);
+
+export const STICKER_WEBPS: Record<string, Buffer> = {
+  '/stickers/static-sample.webp': STATIC_WEBP_BUFFER,
+  '/stickers/animated-sample.webp': ANIMATED_WEBP_BUFFER,
 };
 
 export const STICKER_PNGS: Record<string, Buffer> = {

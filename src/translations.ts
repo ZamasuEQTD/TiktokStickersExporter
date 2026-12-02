@@ -89,7 +89,19 @@ export const translations: Record<string, Record<string, string>> = {
     "backToTikTok": "Back to TikTok",
     "backToChats": "Back to chats",
     "goToDate": "Go to date",
-    "selectDates": "Select dates"
+    "selectDates": "Select dates",
+    "formatStaticLabel": "Static images:",
+    "formatAnimatedLabel": "Animated stickers:",
+    "formatStaticShort": "Images",
+    "formatAnimatedShort": "Animated",
+    "formatWebp": "WebP",
+    "formatPng": "PNG",
+    "formatJpg": "JPG",
+    "formatGif": "GIF",
+    "downloadFormatTitle": "Download as",
+    "downloadThisHint": "Download sticker (right-click for format)",
+    "scanChatShort": "Scan",
+    "chatScannedShort": "Scanned"
   },
   "es": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -179,7 +191,19 @@ export const translations: Record<string, Record<string, string>> = {
     "backToTikTok": "Volver a TikTok",
     "backToChats": "Volver a chats",
     "goToDate": "Ir a fecha",
-    "selectDates": "Seleccionar fechas"
+    "selectDates": "Seleccionar fechas",
+    "formatStaticLabel": "Imágenes estáticas:",
+    "formatAnimatedLabel": "Stickers animados:",
+    "formatStaticShort": "Imágenes",
+    "formatAnimatedShort": "Animados",
+    "formatWebp": "WebP",
+    "formatPng": "PNG",
+    "formatJpg": "JPG",
+    "formatGif": "GIF",
+    "downloadFormatTitle": "Descargar como",
+    "downloadThisHint": "Descargar sticker (clic derecho para formato)",
+    "scanChatShort": "Escanear",
+    "chatScannedShort": "Escaneado"
   },
   "pt_BR": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -269,7 +293,19 @@ export const translations: Record<string, Record<string, string>> = {
     "backToTikTok": "Voltar ao TikTok",
     "backToChats": "Voltar aos chats",
     "goToDate": "Ir para data",
-    "selectDates": "Selecionar datas"
+    "selectDates": "Selecionar datas",
+    "formatStaticLabel": "Imagens estáticas:",
+    "formatAnimatedLabel": "Stickers animados:",
+    "formatStaticShort": "Imagens",
+    "formatAnimatedShort": "Animados",
+    "formatWebp": "WebP",
+    "formatPng": "PNG",
+    "formatJpg": "JPG",
+    "formatGif": "GIF",
+    "downloadFormatTitle": "Baixar como",
+    "downloadThisHint": "Baixar sticker (botão direito para formato)",
+    "scanChatShort": "Escanear",
+    "chatScannedShort": "Escaneado"
   },
   "fr": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -359,7 +395,19 @@ export const translations: Record<string, Record<string, string>> = {
     "backToTikTok": "Retour à TikTok",
     "backToChats": "Retour aux discussions",
     "goToDate": "Aller à la date",
-    "selectDates": "Choisir des dates"
+    "selectDates": "Choisir des dates",
+    "formatStaticLabel": "Images fixes :",
+    "formatAnimatedLabel": "Stickers animés :",
+    "formatStaticShort": "Images",
+    "formatAnimatedShort": "Animés",
+    "formatWebp": "WebP",
+    "formatPng": "PNG",
+    "formatJpg": "JPG",
+    "formatGif": "GIF",
+    "downloadFormatTitle": "Télécharger en",
+    "downloadThisHint": "Télécharger (clic droit pour le format)",
+    "scanChatShort": "Scanner",
+    "chatScannedShort": "Scanné"
   },
   "de": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -449,7 +497,19 @@ export const translations: Record<string, Record<string, string>> = {
     "backToTikTok": "Zurück zu TikTok",
     "backToChats": "Zurück zu den Chats",
     "goToDate": "Zum Datum",
-    "selectDates": "Daten wählen"
+    "selectDates": "Daten wählen",
+    "formatStaticLabel": "Statische Bilder:",
+    "formatAnimatedLabel": "Animierte Sticker:",
+    "formatStaticShort": "Bilder",
+    "formatAnimatedShort": "Animiert",
+    "formatWebp": "WebP",
+    "formatPng": "PNG",
+    "formatJpg": "JPG",
+    "formatGif": "GIF",
+    "downloadFormatTitle": "Herunterladen als",
+    "downloadThisHint": "Herunterladen (Rechtsklick für Format)",
+    "scanChatShort": "Scannen",
+    "chatScannedShort": "Gescannt"
   },
   "it": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -539,7 +599,19 @@ export const translations: Record<string, Record<string, string>> = {
     "backToTikTok": "Torna a TikTok",
     "backToChats": "Torna alle chat",
     "goToDate": "Vai alla data",
-    "selectDates": "Seleziona date"
+    "selectDates": "Seleziona date",
+    "formatStaticLabel": "Immagini statiche:",
+    "formatAnimatedLabel": "Sticker animati:",
+    "formatStaticShort": "Immagini",
+    "formatAnimatedShort": "Animati",
+    "formatWebp": "WebP",
+    "formatPng": "PNG",
+    "formatJpg": "JPG",
+    "formatGif": "GIF",
+    "downloadFormatTitle": "Scarica come",
+    "downloadThisHint": "Scarica sticker (tasto destro per formato)",
+    "scanChatShort": "Scansiona",
+    "chatScannedShort": "Scansionato"
   },
   "ja": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -629,7 +701,19 @@ export const translations: Record<string, Record<string, string>> = {
     "backToTikTok": "TikTokに戻る",
     "backToChats": "チャット一覧に戻る",
     "goToDate": "日付へ移動",
-    "selectDates": "日付を選択"
+    "selectDates": "日付を選択",
+    "formatStaticLabel": "静止画スタンプ:",
+    "formatAnimatedLabel": "アニメスタンプ:",
+    "formatStaticShort": "静止画",
+    "formatAnimatedShort": "アニメ",
+    "formatWebp": "WebP",
+    "formatPng": "PNG",
+    "formatJpg": "JPG",
+    "formatGif": "GIF",
+    "downloadFormatTitle": "形式で保存",
+    "downloadThisHint": "ダウンロード（右クリックで形式選択）",
+    "scanChatShort": "スキャン",
+    "chatScannedShort": "スキャン済"
   },
   "ko": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -719,7 +803,19 @@ export const translations: Record<string, Record<string, string>> = {
     "backToTikTok": "TikTok으로 돌아가기",
     "backToChats": "채팅 목록으로 돌아가기",
     "goToDate": "날짜로 이동",
-    "selectDates": "날짜 선택"
+    "selectDates": "날짜 선택",
+    "formatStaticLabel": "정적 이미지:",
+    "formatAnimatedLabel": "움직이는 스티커:",
+    "formatStaticShort": "이미지",
+    "formatAnimatedShort": "애니메이션",
+    "formatWebp": "WebP",
+    "formatPng": "PNG",
+    "formatJpg": "JPG",
+    "formatGif": "GIF",
+    "downloadFormatTitle": "다른 형식으로 저장",
+    "downloadThisHint": "다운로드 (우클릭으로 형식 선택)",
+    "scanChatShort": "스캔",
+    "chatScannedShort": "스캔 완료"
   },
   "zh_CN": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -809,6 +905,18 @@ export const translations: Record<string, Record<string, string>> = {
     "backToTikTok": "返回 TikTok",
     "backToChats": "返回聊天列表",
     "goToDate": "跳转到日期",
-    "selectDates": "选择日期"
+    "selectDates": "选择日期",
+    "formatStaticLabel": "静态图片:",
+    "formatAnimatedLabel": "动态贴纸:",
+    "formatStaticShort": "静态图",
+    "formatAnimatedShort": "动图",
+    "formatWebp": "WebP",
+    "formatPng": "PNG",
+    "formatJpg": "JPG",
+    "formatGif": "GIF",
+    "downloadFormatTitle": "保存为",
+    "downloadThisHint": "下载贴纸（右键选择格式）",
+    "scanChatShort": "扫描",
+    "chatScannedShort": "已扫描"
   }
 };

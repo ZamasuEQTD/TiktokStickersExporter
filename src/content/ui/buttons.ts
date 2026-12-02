@@ -1,12 +1,20 @@
+import { convertStickerBlob } from '../converter';
 import { isMobileDevice } from '../device';
 import { getActiveConversationId, registerStickersFromDOM } from '../dom';
-import { getExtension, triggerBlobDownload } from '../downloader';
+import { fetchStickerWithCacheFallback, getExtension, triggerBlobDownload } from '../downloader';
 import { t } from '../i18n';
 import { CSS_CLASSES, ELEMENT_IDS, TIKTOK_SELECTORS } from '../selectors';
 import { runtimeState } from '../state';
-import { deduplicateStickerUrls, isDownloaded, markAsDownloaded } from '../storage';
+import {
+  deduplicateStickerUrls,
+  getDefaultDownloadFormatConfig,
+  isDownloaded,
+  markAsDownloaded,
+} from '../storage';
 import { findMessagesHeading, syncHeaderAndConversationCards } from '../styles';
+import type { DownloadFormatConfig } from '../types';
 import { getCheckmarkSvg, getDownloadIconSvg, setElementSvg, SVG_CHEVRON_LEFT } from './icons';
+import { openSingleFormatPopover } from './singleFormatPopover';
 
 export const updateIndivButtonVisual = (btn: HTMLElement, isDone: boolean): void => {
   const isMobile = isMobileDevice();
@@ -15,7 +23,11 @@ export const updateIndivButtonVisual = (btn: HTMLElement, isDone: boolean): void
 
   btn.style.backgroundColor = isDone ? 'rgba(18, 18, 18, 0.78)' : 'rgba(18, 18, 18, 0.72)';
   btn.style.border = isDone ? '1.5px solid #2ed573' : '1.5px solid rgba(255, 255, 255, 0.35)';
-  btn.title = isDone ? t('alreadyDownloadedTooltip') : t('downloadThis');
+  btn.title = isDone
+    ? t('alreadyDownloadedTooltip')
+    : isMobile
+      ? t('downloadThis')
+      : t('downloadThisHint');
 
   if (isDone) {
     setElementSvg(btn, getCheckmarkSvg(iconSize, strokeWidth));
@@ -191,30 +203,27 @@ export const addIndividualDownloadButtons = (onAfterDownload: () => void): void 
       updateIndivButtonVisual(btn, isDownloaded(htmlImg.src));
     });
 
-    btn.addEventListener(
-      'touchstart',
-      () => {
-        btn.style.transform = 'scale(0.92)';
-      },
-      { passive: true }
-    );
-    btn.addEventListener(
-      'touchend',
-      () => {
-        btn.style.transform = 'scale(1)';
-      },
-      { passive: true }
-    );
-
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-
+    let isBusy = false;
+    const downloadSingleSticker = async (
+      formatConfig: DownloadFormatConfig,
+      prefetched?: { blob: Blob; ext: string }
+    ) => {
+      if (isBusy) return;
+      isBusy = true;
+      btn.style.opacity = '0.55';
       const stickerUrl = htmlImg.src;
       try {
-        const res = await fetch(stickerUrl);
-        const ext = getExtension(res);
-        const blob = await res.blob();
+        let rawBlob: Blob;
+        let origExt: string;
+        if (prefetched) {
+          rawBlob = prefetched.blob;
+          origExt = prefetched.ext;
+        } else {
+          const res = await fetchStickerWithCacheFallback(stickerUrl);
+          origExt = getExtension(res);
+          rawBlob = await res.blob();
+        }
+        const { blob, ext } = await convertStickerBlob(rawBlob, origExt, formatConfig);
         triggerBlobDownload(blob, `tiktok-sticker-${Date.now()}.${ext}`);
 
         markAsDownloaded(stickerUrl);
@@ -222,7 +231,104 @@ export const addIndividualDownloadButtons = (onAfterDownload: () => void): void 
         onAfterDownload();
       } catch {
         console.error('Error al descargar el sticker:', stickerUrl);
+      } finally {
+        isBusy = false;
+        btn.style.opacity = '1';
       }
+    };
+
+    let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+    let longPressTriggered = false;
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    const clearLongPress = () => {
+      if (longPressTimer !== null) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    };
+
+    btn.addEventListener(
+      'touchstart',
+      (e: TouchEvent) => {
+        btn.style.transform = 'scale(0.92)';
+        longPressTriggered = false;
+        const touch = e.touches[0];
+        if (touch) {
+          touchStartX = touch.clientX;
+          touchStartY = touch.clientY;
+        }
+        clearLongPress();
+        longPressTimer = setTimeout(() => {
+          longPressTimer = null;
+          longPressTriggered = true;
+          btn.style.transform = 'scale(1)';
+          openSingleFormatPopover({
+            anchor: btn,
+            stickerUrl: htmlImg.src,
+            isMobile: true,
+            onSelect: (cfg, prefetched) => {
+              void downloadSingleSticker(cfg, prefetched);
+            },
+          });
+        }, 400);
+      },
+      { passive: true }
+    );
+    btn.addEventListener(
+      'touchmove',
+      (e: TouchEvent) => {
+        if (longPressTimer === null) return;
+        const touch = e.touches[0];
+        if (
+          touch &&
+          (Math.abs(touch.clientX - touchStartX) > 10 ||
+            Math.abs(touch.clientY - touchStartY) > 10)
+        ) {
+          clearLongPress();
+        }
+      },
+      { passive: true }
+    );
+    btn.addEventListener(
+      'touchend',
+      () => {
+        clearLongPress();
+        btn.style.transform = 'scale(1)';
+      },
+      { passive: true }
+    );
+    btn.addEventListener(
+      'touchcancel',
+      () => {
+        clearLongPress();
+        btn.style.transform = 'scale(1)';
+      },
+      { passive: true }
+    );
+
+    btn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openSingleFormatPopover({
+        anchor: btn,
+        stickerUrl: htmlImg.src,
+        isMobile: isMobileDevice(),
+        onSelect: (cfg, prefetched) => {
+          void downloadSingleSticker(cfg, prefetched);
+        },
+      });
+    });
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (longPressTriggered) {
+        longPressTriggered = false;
+        return;
+      }
+      void downloadSingleSticker(getDefaultDownloadFormatConfig());
     });
 
     parent.appendChild(btn);
@@ -339,8 +445,13 @@ export const updateAllUITranslations = (onOpenStickersModal: () => void): void =
   const indivBtns = document.querySelectorAll(
     `.${CSS_CLASSES.indivButton}`
   ) as NodeListOf<HTMLElement>;
+  const isMobile = isMobileDevice();
   indivBtns.forEach((btn) => {
     const isDone = btn.style.border.includes('2ed573');
-    btn.title = isDone ? t('alreadyDownloadedTooltip') : t('downloadThis');
+    btn.title = isDone
+      ? t('alreadyDownloadedTooltip')
+      : isMobile
+        ? t('downloadThis')
+        : t('downloadThisHint');
   });
 };

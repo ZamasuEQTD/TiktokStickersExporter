@@ -40,6 +40,7 @@
     "webpack-cli": "^5.1.4"
   },
   "dependencies": {
+    "gifenc": "^1.0.3",
     "jszip": "^3.10.2",
     "webextension-polyfill": "^0.12.0"
   }

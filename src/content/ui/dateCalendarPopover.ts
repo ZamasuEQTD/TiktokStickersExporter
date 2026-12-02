@@ -1,7 +1,9 @@
 import { getDisplayDateTitle } from '../dates';
 import { getLang, t } from '../i18n';
+import { ensureModalAnimationsStyle } from '../styles';
 import type { SupportedLang } from '../types';
 import { createSvgElement, setElementSvg, SVG_CAL_NEXT, SVG_CAL_PREV, SVG_DAY_CHECK } from './icons';
+import { applyFixedViewportOverlay, createDragHandle } from './primitives';
 
 export type DaySelectionState = 'none' | 'partial' | 'all';
 
@@ -111,43 +113,110 @@ export const openDateCalendarPopover = (options: {
   const now = new Date();
   const todayKey = makeDayKey(now.getFullYear(), now.getMonth(), now.getDate());
 
-  const popover = document.createElement('div');
-  popover.id = POPOVER_ID;
-  popover.dataset.mode = mode;
-  popover.dataset.ttExporterModal = 'true';
-  popover.style.position = 'fixed';
-  popover.style.zIndex = '10000010';
-  popover.style.backgroundColor = '#1c1c1c';
-  popover.style.border = '1px solid rgba(255, 255, 255, 0.14)';
-  popover.style.borderRadius = '12px';
-  popover.style.padding = '12px';
-  popover.style.boxShadow = '0 12px 36px rgba(0, 0, 0, 0.75)';
-  popover.style.color = '#ffffff';
-  popover.style.fontFamily = 'sans-serif';
-  popover.style.boxSizing = 'border-box';
+  let rootEl: HTMLDivElement;
+  let contentContainer: HTMLDivElement;
+  let mobileSheet: HTMLDivElement | null = null;
 
-  const popoverWidth = isMobile ? Math.min(300, Math.max(260, window.innerWidth - 36)) : 284;
-  popover.style.width = `${popoverWidth}px`;
-
-  const rect = anchor.getBoundingClientRect();
-  const approxHeight = mode === 'select' ? 340 : 310;
-  const preferredTop = rect.bottom + 8;
-  const clampedTop =
-    preferredTop + approxHeight > window.innerHeight
-      ? Math.max(12, rect.top - approxHeight - 8)
-      : preferredTop;
-
-  popover.style.top = `${clampedTop}px`;
   if (isMobile) {
-    popover.style.left = '50%';
-    popover.style.transform = 'translateX(-50%)';
+    ensureModalAnimationsStyle();
+
+    const overlay = document.createElement('div');
+    overlay.id = POPOVER_ID;
+    overlay.dataset.mode = mode;
+    overlay.dataset.ttExporterModal = 'true';
+    overlay.dataset.layout = 'bottom-sheet';
+    applyFixedViewportOverlay(overlay);
+    overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.7)';
+    overlay.style.zIndex = '10000010';
+    overlay.style.display = 'flex';
+    overlay.style.alignItems = 'flex-end';
+    overlay.style.justifyContent = 'center';
+    overlay.style.padding = '0';
+    overlay.style.boxSizing = 'border-box';
+
+    const sheet = document.createElement('div');
+    sheet.className = 'tt-calendar-bottom-sheet';
+    sheet.style.position = 'relative';
+    sheet.style.backgroundColor = '#1a1a1a';
+    sheet.style.borderRadius = '20px 20px 0 0';
+    sheet.style.padding = '12px 16px 20px 16px';
+    sheet.style.paddingBottom = 'calc(20px + env(safe-area-inset-bottom, 0px))';
+    sheet.style.width = '100%';
+    sheet.style.maxWidth = '100%';
+    sheet.style.maxHeight = '88%';
+    sheet.style.overflowY = 'auto';
+    sheet.style.boxSizing = 'border-box';
+    sheet.style.color = '#ffffff';
+    sheet.style.fontFamily =
+      "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+    sheet.style.animation = 'ttSlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1)';
+    sheet.style.boxShadow = '0 -4px 30px rgba(0, 0, 0, 0.8)';
+
+    sheet.appendChild(
+      createDragHandle({
+        width: '36px',
+        backgroundColor: 'rgba(255, 255, 255, 0.25)',
+        margin: '0 auto 12px auto',
+      })
+    );
+
+    const sheetTitle = document.createElement('div');
+    sheetTitle.textContent = mode === 'select' ? t('selectDates') : t('goToDate');
+    sheetTitle.style.textAlign = 'center';
+    sheetTitle.style.fontSize = '16px';
+    sheetTitle.style.fontWeight = '700';
+    sheetTitle.style.color = '#ffffff';
+    sheetTitle.style.marginBottom = '12px';
+    sheet.appendChild(sheetTitle);
+
+    const calendarCard = document.createElement('div');
+    calendarCard.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+    calendarCard.style.borderRadius = '14px';
+    calendarCard.style.padding = '14px 12px';
+    calendarCard.style.marginBottom = '10px';
+    sheet.appendChild(calendarCard);
+
+    overlay.appendChild(sheet);
+    rootEl = overlay;
+    mobileSheet = sheet;
+    contentContainer = calendarCard;
   } else {
+    const popover = document.createElement('div');
+    popover.id = POPOVER_ID;
+    popover.dataset.mode = mode;
+    popover.dataset.ttExporterModal = 'true';
+    popover.style.position = 'fixed';
+    popover.style.zIndex = '10000010';
+    popover.style.backgroundColor = '#1c1c1c';
+    popover.style.border = '1px solid rgba(255, 255, 255, 0.14)';
+    popover.style.borderRadius = '12px';
+    popover.style.padding = '12px';
+    popover.style.boxShadow = '0 12px 36px rgba(0, 0, 0, 0.75)';
+    popover.style.color = '#ffffff';
+    popover.style.fontFamily = 'sans-serif';
+    popover.style.boxSizing = 'border-box';
+
+    const popoverWidth = 284;
+    popover.style.width = `${popoverWidth}px`;
+
+    const rect = anchor.getBoundingClientRect();
+    const approxHeight = mode === 'select' ? 340 : 310;
+    const preferredTop = rect.bottom + 8;
+    const clampedTop =
+      preferredTop + approxHeight > window.innerHeight
+        ? Math.max(12, rect.top - approxHeight - 8)
+        : preferredTop;
+
+    popover.style.top = `${clampedTop}px`;
     const preferredLeft = mode === 'select' ? rect.right - popoverWidth : rect.left;
     const clampedLeft = Math.max(
       12,
       Math.min(preferredLeft, window.innerWidth - popoverWidth - 12)
     );
     popover.style.left = `${clampedLeft}px`;
+
+    rootEl = popover;
+    contentContainer = popover;
   }
 
   // Header row: prev month | Month Year | next month
@@ -155,15 +224,15 @@ export const openDateCalendarPopover = (options: {
   navRow.style.display = 'flex';
   navRow.style.alignItems = 'center';
   navRow.style.justifyContent = 'space-between';
-  navRow.style.marginBottom = '10px';
+  navRow.style.marginBottom = isMobile ? '12px' : '10px';
 
   const createNavBtn = (svg: string) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     setElementSvg(btn, svg);
-    btn.style.width = '28px';
-    btn.style.height = '28px';
-    btn.style.borderRadius = '8px';
+    btn.style.width = isMobile ? '36px' : '28px';
+    btn.style.height = isMobile ? '36px' : '28px';
+    btn.style.borderRadius = isMobile ? '10px' : '8px';
     btn.style.border = 'none';
     btn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
     btn.style.color = '#ffffff';
@@ -180,47 +249,47 @@ export const openDateCalendarPopover = (options: {
 
   const monthLabel = document.createElement('div');
   monthLabel.style.fontWeight = '700';
-  monthLabel.style.fontSize = '14px';
+  monthLabel.style.fontSize = isMobile ? '15px' : '14px';
   monthLabel.style.color = '#ffffff';
   monthLabel.style.textAlign = 'center';
 
   navRow.appendChild(btnPrev);
   navRow.appendChild(monthLabel);
   navRow.appendChild(btnNext);
-  popover.appendChild(navRow);
+  contentContainer.appendChild(navRow);
 
   // Weekday headers (Mon..Sun)
   const weekdaysRow = document.createElement('div');
   weekdaysRow.style.display = 'grid';
   weekdaysRow.style.gridTemplateColumns = 'repeat(7, 1fr)';
-  weekdaysRow.style.gap = '2px';
-  weekdaysRow.style.marginBottom = '6px';
+  weekdaysRow.style.gap = isMobile ? '6px' : '2px';
+  weekdaysRow.style.marginBottom = isMobile ? '8px' : '6px';
 
   for (const wd of getWeekdayLabels(intlLocale)) {
     const cell = document.createElement('div');
     cell.textContent = wd;
     cell.style.textAlign = 'center';
-    cell.style.fontSize = '11px';
+    cell.style.fontSize = isMobile ? '12px' : '11px';
     cell.style.fontWeight = '600';
     cell.style.color = 'rgba(255, 255, 255, 0.45)';
     cell.style.padding = '2px 0';
     weekdaysRow.appendChild(cell);
   }
-  popover.appendChild(weekdaysRow);
+  contentContainer.appendChild(weekdaysRow);
 
   // Calendar day grid
   const daysGrid = document.createElement('div');
   daysGrid.style.display = 'grid';
   daysGrid.style.gridTemplateColumns = 'repeat(7, 1fr)';
-  daysGrid.style.gap = '4px';
-  popover.appendChild(daysGrid);
+  daysGrid.style.gap = isMobile ? '6px' : '4px';
+  contentContainer.appendChild(daysGrid);
 
   let isClosed = false;
 
   const handleOutsideClick = (e: MouseEvent) => {
     const target = e.target as Node | null;
     if (!target) return;
-    if (popover.contains(target) || anchor.contains(target)) return;
+    if (rootEl.contains(target) || anchor.contains(target)) return;
     close();
   };
 
@@ -236,11 +305,19 @@ export const openDateCalendarPopover = (options: {
     isClosed = true;
     document.removeEventListener('mousedown', handleOutsideClick, true);
     document.removeEventListener('keydown', handleKeyDown, true);
-    if (popover.parentElement) {
-      popover.remove();
+    if (rootEl.parentElement) {
+      rootEl.remove();
     }
     if (onClose) onClose();
   };
+
+  if (isMobile) {
+    rootEl.onclick = (e) => {
+      if (e.target === rootEl) {
+        close();
+      }
+    };
+  }
 
   const applySelectDayStyle = (
     cellBtn: HTMLButtonElement,
@@ -300,15 +377,21 @@ export const openDateCalendarPopover = (options: {
 
       const cellBtn = document.createElement('button');
       cellBtn.type = 'button';
-      cellBtn.style.height = mode === 'select' ? '38px' : '34px';
-      cellBtn.style.borderRadius = '8px';
+      cellBtn.style.height = isMobile
+        ? mode === 'select'
+          ? '44px'
+          : '42px'
+        : mode === 'select'
+          ? '38px'
+          : '34px';
+      cellBtn.style.borderRadius = isMobile ? '10px' : '8px';
       cellBtn.style.display = 'flex';
       cellBtn.style.flexDirection = 'column';
       cellBtn.style.alignItems = 'center';
       cellBtn.style.justifyContent = 'center';
       cellBtn.style.gap = mode === 'select' ? '2px' : '3px';
       cellBtn.style.padding = '0';
-      cellBtn.style.fontSize = '12px';
+      cellBtn.style.fontSize = isMobile ? '14px' : '12px';
       cellBtn.style.boxSizing = 'border-box';
 
       const numSpan = document.createElement('span');
@@ -402,9 +485,9 @@ export const openDateCalendarPopover = (options: {
     const btnOther = document.createElement('button');
     btnOther.type = 'button';
     btnOther.style.width = '100%';
-    btnOther.style.padding = '7px 10px';
-    btnOther.style.borderRadius = '8px';
-    btnOther.style.fontSize = '12px';
+    btnOther.style.padding = isMobile ? '11px 12px' : '7px 10px';
+    btnOther.style.borderRadius = isMobile ? '10px' : '8px';
+    btnOther.style.fontSize = isMobile ? '13px' : '12px';
     btnOther.style.fontWeight = '600';
     btnOther.style.cursor = 'pointer';
     btnOther.style.display = 'flex';
@@ -441,11 +524,31 @@ export const openDateCalendarPopover = (options: {
     }
 
     footer.appendChild(btnOther);
-    popover.appendChild(footer);
+    contentContainer.appendChild(footer);
   }
 
-  document.body.appendChild(popover);
-  document.addEventListener('mousedown', handleOutsideClick, true);
+  if (mobileSheet) {
+    const btnCloseSheet = document.createElement('button');
+    btnCloseSheet.type = 'button';
+    btnCloseSheet.textContent = mode === 'select' ? t('close') : t('cancel');
+    btnCloseSheet.style.width = '100%';
+    btnCloseSheet.style.padding = '14px';
+    btnCloseSheet.style.borderRadius = '14px';
+    btnCloseSheet.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+    btnCloseSheet.style.color = '#ffffff';
+    btnCloseSheet.style.border = 'none';
+    btnCloseSheet.style.fontSize = '15px';
+    btnCloseSheet.style.fontWeight = '600';
+    btnCloseSheet.style.cursor = 'pointer';
+    btnCloseSheet.style.transition = 'background-color 0.15s';
+    btnCloseSheet.onclick = () => close();
+    mobileSheet.appendChild(btnCloseSheet);
+  }
+
+  document.body.appendChild(rootEl);
+  if (!isMobile) {
+    document.addEventListener('mousedown', handleOutsideClick, true);
+  }
   document.addEventListener('keydown', handleKeyDown, true);
 
   return { mode, close };

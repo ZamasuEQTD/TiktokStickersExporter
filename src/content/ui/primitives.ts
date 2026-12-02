@@ -50,6 +50,16 @@ export interface DragHandleOptions {
   margin: string;
 }
 
+export function applyFixedViewportOverlay(el: HTMLElement): void {
+  el.style.position = 'fixed';
+  el.style.top = '0';
+  el.style.right = '0';
+  el.style.bottom = '0';
+  el.style.left = '0';
+  el.style.width = 'auto';
+  el.style.height = 'auto';
+}
+
 export function createDragHandle(options: DragHandleOptions): HTMLDivElement {
   const handle = document.createElement('div');
   handle.style.width = options.width;

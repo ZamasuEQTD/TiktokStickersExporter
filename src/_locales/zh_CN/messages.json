@@ -262,5 +262,41 @@
   },
   "selectDates": {
     "message": "选择日期"
+  },
+  "formatStaticLabel": {
+    "message": "静态图片:"
+  },
+  "formatAnimatedLabel": {
+    "message": "动态贴纸:"
+  },
+  "formatStaticShort": {
+    "message": "静态图"
+  },
+  "formatAnimatedShort": {
+    "message": "动图"
+  },
+  "formatWebp": {
+    "message": "WebP"
+  },
+  "formatPng": {
+    "message": "PNG"
+  },
+  "formatJpg": {
+    "message": "JPG"
+  },
+  "formatGif": {
+    "message": "GIF"
+  },
+  "downloadFormatTitle": {
+    "message": "保存为"
+  },
+  "downloadThisHint": {
+    "message": "下载贴纸（右键选择格式）"
+  },
+  "scanChatShort": {
+    "message": "扫描"
+  },
+  "chatScannedShort": {
+    "message": "已扫描"
   }
 }

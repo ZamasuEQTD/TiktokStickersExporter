@@ -8,6 +8,7 @@ import {
   buildMessagesHtml,
   STICKER_PNGS,
   STICKER_URLS,
+  STICKER_WEBPS,
 } from './fixtures';
 
 const ROOT_DIR = path.resolve(__dirname, '../../..');
@@ -47,6 +48,14 @@ export async function setupMockTikTokPage(
 
   await page.route('https://p16-sign.tiktokcdn.com/**', async (route) => {
     const reqUrl = new URL(route.request().url());
+    if (STICKER_WEBPS[reqUrl.pathname]) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/webp',
+        body: STICKER_WEBPS[reqUrl.pathname],
+      });
+      return;
+    }
     const buf = STICKER_PNGS[reqUrl.pathname] || STICKER_PNGS['/stickers/sticker-1.png'];
     await route.fulfill({
       status: 200,

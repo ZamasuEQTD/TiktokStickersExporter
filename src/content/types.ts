@@ -2,9 +2,19 @@ export type SupportedLang = 'en' | 'es' | 'pt_BR' | 'fr' | 'de' | 'it' | 'ja' | 
 
 export type DownloadAction = 'zip' | 'seq';
 
+export type StaticFormat = 'original' | 'png' | 'jpeg';
+
+export type AnimatedFormat = 'original' | 'gif';
+
+export interface DownloadFormatConfig {
+  staticFormat: StaticFormat;
+  animatedFormat: AnimatedFormat;
+}
+
 export interface CustomConfirmResult {
   action: DownloadAction;
   urls: string[];
+  formatConfig: DownloadFormatConfig;
 }
 
 export interface ScannedStickerRecord {

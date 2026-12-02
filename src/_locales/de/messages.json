@@ -262,5 +262,41 @@
   },
   "selectDates": {
     "message": "Daten wählen"
+  },
+  "formatStaticLabel": {
+    "message": "Statische Bilder:"
+  },
+  "formatAnimatedLabel": {
+    "message": "Animierte Sticker:"
+  },
+  "formatStaticShort": {
+    "message": "Bilder"
+  },
+  "formatAnimatedShort": {
+    "message": "Animiert"
+  },
+  "formatWebp": {
+    "message": "WebP"
+  },
+  "formatPng": {
+    "message": "PNG"
+  },
+  "formatJpg": {
+    "message": "JPG"
+  },
+  "formatGif": {
+    "message": "GIF"
+  },
+  "downloadFormatTitle": {
+    "message": "Herunterladen als"
+  },
+  "downloadThisHint": {
+    "message": "Herunterladen (Rechtsklick für Format)"
+  },
+  "scanChatShort": {
+    "message": "Scannen"
+  },
+  "chatScannedShort": {
+    "message": "Gescannt"
   }
 }

@@ -83,9 +83,14 @@ const openStickersModal = async (): Promise<void> => {
   });
   if (!result || !result.urls || result.urls.length === 0) return;
 
-  await executeDownload(result.action, result.urls, {
-    onRefreshUI: refreshDownloadUI,
-  });
+  await executeDownload(
+    result.action,
+    result.urls,
+    {
+      onRefreshUI: refreshDownloadUI,
+    },
+    result.formatConfig
+  );
 };
 
 const syncResponsiveMode = (): void => {

@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { test, expect } from '@playwright/test';
 import {
   buildActiveChatInnerHtml,
@@ -97,12 +98,12 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     await expect(page).toHaveScreenshot('desktop-04-settings-modal.png');
 
     // Live switch language to Spanish and back to English
-    await page.locator('select').selectOption('es');
+    await page.locator('select').first().selectOption('es');
     await expect(page.locator('h3', { hasText: 'Configuración' })).toBeVisible();
     await expect(page.locator('#tiktok-stickers-exporter-settings-btn')).toHaveText('Configuración');
     await expect(page.locator('#tiktok-stickers-exporter-header-btns .btn-view')).toHaveText('Ver stickers (3)');
 
-    await page.locator('select').selectOption('en');
+    await page.locator('select').first().selectOption('en');
     await expect(page.locator('h3', { hasText: 'Settings' })).toBeVisible();
     await page.locator('button[title="Close"]').click();
 
@@ -528,6 +529,104 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     expect(settledTop.topGroupImgs).toBeGreaterThan(0);
     expect(settledTop.bottomGroupImgs).toBe(0);
   });
+
+  test('converts static WebP to PNG/JPG and animated WebP to GIF via single right-click popover and bulk format bar', async ({
+    context,
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    const customHtml = buildMessagesHtml({ includeActiveChat: true })
+      .replace(STICKER_URLS.s1, STICKER_URLS.staticWebp)
+      .replace(STICKER_URLS.s2, STICKER_URLS.animatedWebp);
+
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/messages',
+      html: customHtml,
+      mobile: false,
+      preDownloadedUrls: [],
+      lang: 'en',
+    });
+
+    const readLatestDownloadBytes = async () => {
+      return await page.evaluate(async () => {
+        const list = (window as any).__TRIGGERED_DOWNLOADS__ as {
+          filename: string;
+          href: string;
+        }[];
+        const latest = list[list.length - 1];
+        const res = await fetch(latest.href);
+        const buf = new Uint8Array(await res.arrayBuffer());
+        return { filename: latest.filename, bytes: Array.from(buf), count: list.length };
+      });
+    };
+
+    // 1) Bulk ZIP download using Desktop format bar (Images: PNG + Animated: GIF)
+    await page.locator('#tiktok-stickers-exporter-header-btns .btn-view').click();
+    await expect(page.locator('.tt-section-toolbar .tt-modal-scan-btn').first()).toBeVisible();
+
+    await page
+      .locator('.tt-desktop-format-bar .tt-format-pill[data-format-group="static"][data-format-value="png"]')
+      .click();
+    await page
+      .locator('.tt-desktop-format-bar .tt-format-pill[data-format-group="animated"][data-format-value="gif"]')
+      .click();
+
+    await page.getByRole('button', { name: /Download ZIP/ }).click();
+    await expect(
+      page.getByText('ZIP file generated and downloaded successfully.')
+    ).toBeVisible({ timeout: 10000 });
+    await page.locator('button[title="Close"]').first().click();
+
+    const zipDl = await readLatestDownloadBytes();
+    expect(zipDl.filename).toMatch(/\.zip$/);
+    const zip = await JSZip.loadAsync(Uint8Array.from(zipDl.bytes));
+    const names = Object.keys(zip.files);
+    const gifName = names.find((n) => n.endsWith('.gif'));
+    const pngName = names.find((n) => n.endsWith('.png'));
+    expect(gifName).toBeTruthy();
+    expect(pngName).toBeTruthy();
+
+    const gifInside = await zip.file(gifName!)!.async('uint8array');
+    expect(String.fromCharCode(...gifInside.slice(0, 6))).toBe('GIF89a');
+    const pngInside = await zip.file(pngName!)!.async('uint8array');
+    expect(Array.from(pngInside.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+
+    // 2) Right-click static WebP button -> popover shows static options (Original, PNG, JPG)
+    const indivBtns = page.locator('.tiktok-sticker-indiv-btn');
+    await indivBtns.nth(0).click({ button: 'right' });
+    const staticPopover = page.locator('#tt-sticker-format-popover[data-sticker-kind="static"]');
+    await expect(staticPopover).toBeVisible();
+    await expect(staticPopover.locator('.tt-format-option-btn')).toHaveCount(3);
+    await staticPopover.locator('.tt-format-option-btn[data-format="jpeg"]').click();
+    await expect(staticPopover).toHaveCount(0);
+
+    await page.waitForFunction(() => (window as any).__TRIGGERED_DOWNLOADS__.length === 2);
+    const jpgDl = await readLatestDownloadBytes();
+    expect(jpgDl.filename).toMatch(/\.jpg$/);
+    // Real JPEG magic header: FF D8 FF
+    expect(jpgDl.bytes.slice(0, 3)).toEqual([0xff, 0xd8, 0xff]);
+
+    // 3) Right-click animated WebP button -> popover detects animated and shows ONLY Original & GIF
+    await indivBtns.nth(1).click({ button: 'right' });
+    const animPopover = page.locator('#tt-sticker-format-popover[data-sticker-kind="animated"]');
+    await expect(animPopover).toBeVisible();
+    await expect(animPopover.locator('.tt-format-option-btn')).toHaveCount(2);
+    await animPopover.locator('.tt-format-option-btn[data-format="gif"]').click();
+    await expect(animPopover).toHaveCount(0);
+
+    await page.waitForFunction(() => (window as any).__TRIGGERED_DOWNLOADS__.length === 3);
+    const gifDl = await readLatestDownloadBytes();
+    expect(gifDl.filename).toMatch(/\.gif$/);
+    // Real GIF89a magic header: G I F 8 9 a
+    expect(String.fromCharCode(...gifDl.bytes.slice(0, 6))).toBe('GIF89a');
+
+    expect(consoleErrors).toEqual([]);
+  });
 });
 
 test.describe('Mobile — Visual & Functional Regression', () => {
@@ -666,5 +765,82 @@ test.describe('Mobile — Visual & Functional Regression', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('Do you want to download stickers?');
     await expect(page).toHaveScreenshot('mobile-08-redirect-dialog.png');
+  });
+
+  test('supports mobile long-press format popover and Bottom Sheet format selectors (JPG + GIF)', async ({
+    context,
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    const customHtml = buildMessagesHtml({ includeActiveChat: true })
+      .replace(STICKER_URLS.s1, STICKER_URLS.staticWebp)
+      .replace(STICKER_URLS.s2, STICKER_URLS.animatedWebp);
+
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/messages',
+      html: customHtml,
+      mobile: true,
+      preDownloadedUrls: [],
+      lang: 'en',
+    });
+
+    // 1) Open mobile Stickers Modal -> Scan button is in the toolbar next to Go to date, Bottom Sheet has format pills
+    await page.locator('#tiktok-stickers-exporter-header-btns .btn-view').click();
+    await expect(page.locator('.tt-section-toolbar .tt-modal-scan-btn').first()).toBeVisible();
+    await page.getByRole('button', { name: /Download stickers/ }).click();
+
+    const formatCard = page.locator('.tt-mobile-format-card');
+    await expect(formatCard).toBeVisible();
+    await formatCard.locator('button[data-format-value="jpeg"]').click();
+    await formatCard.locator('button[data-format-value="gif"]').click();
+
+    await page.getByText('ZIP File (.zip)').click();
+    await expect(
+      page.getByText('ZIP file generated and downloaded successfully.')
+    ).toBeVisible({ timeout: 10000 });
+    await page.locator('button[title="Close"]').first().click();
+
+    const zipBytes = await page.evaluate(async () => {
+      const list = (window as any).__TRIGGERED_DOWNLOADS__ as { filename: string; href: string }[];
+      const latest = list[list.length - 1];
+      const res = await fetch(latest.href);
+      return Array.from(new Uint8Array(await res.arrayBuffer()));
+    });
+    const zip = await JSZip.loadAsync(Uint8Array.from(zipBytes));
+    const names = Object.keys(zip.files);
+    expect(names.some((n) => n.endsWith('.jpg'))).toBe(true);
+    expect(names.some((n) => n.endsWith('.gif'))).toBe(true);
+
+    // 2) Simulate mobile long-press (450ms) on the animated WebP sticker button
+    await page.evaluate(() => {
+      const btn = document.querySelectorAll('.tiktok-sticker-indiv-btn')[1] as HTMLElement;
+      const touch = new Touch({
+        identifier: 1,
+        target: btn,
+        clientX: 100,
+        clientY: 200,
+      });
+      btn.dispatchEvent(
+        new TouchEvent('touchstart', { touches: [touch], targetTouches: [touch], bubbles: true })
+      );
+    });
+    await page.waitForTimeout(480);
+    await page.evaluate(() => {
+      const btn = document.querySelectorAll('.tiktok-sticker-indiv-btn')[1] as HTMLElement;
+      btn.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
+    });
+
+    const animPopover = page.locator('#tt-sticker-format-popover[data-sticker-kind="animated"]');
+    await expect(animPopover).toBeVisible();
+    await expect(animPopover.locator('.tt-format-option-btn')).toHaveCount(2);
+    await animPopover.locator('.tt-format-option-btn[data-format="gif"]').click();
+    await page.waitForFunction(() => (window as any).__TRIGGERED_DOWNLOADS__.length === 2);
+
+    expect(consoleErrors).toEqual([]);
   });
 });

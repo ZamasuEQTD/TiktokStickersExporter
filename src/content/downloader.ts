@@ -1,8 +1,9 @@
 import JSZip from 'jszip';
+import { convertStickerBlob } from './converter';
 import { t } from './i18n';
 import { runtimeState } from './state';
-import { getDelay, markAsDownloaded } from './storage';
-import type { DownloadAction } from './types';
+import { getDefaultDownloadFormatConfig, getDelay, markAsDownloaded } from './storage';
+import type { DownloadAction, DownloadFormatConfig } from './types';
 import { showProgressModal } from './ui/progressModal';
 
 export const getExtension = (res: Response): string => {
@@ -64,11 +65,13 @@ export interface ExecuteDownloadCallbacks {
 export const executeDownload = async (
   action: DownloadAction,
   selectedUrls: string[],
-  callbacks: ExecuteDownloadCallbacks
+  callbacks: ExecuteDownloadCallbacks,
+  formatConfig?: DownloadFormatConfig
 ): Promise<void> => {
   if (runtimeState.isProcessingBatch || selectedUrls.length === 0) return;
   runtimeState.isProcessingBatch = true;
 
+  const effectiveFormat = formatConfig ?? getDefaultDownloadFormatConfig();
   const isZip = action === 'zip';
   const progressModal = showProgressModal(
     isZip ? t('compressingTitle') : t('downloadingTitle'),
@@ -82,7 +85,8 @@ export const executeDownload = async (
       let completedCount = 0;
       let successCount = 0;
       let activeIndex = 0;
-      const CONCURRENCY = 6;
+      // Lower concurrency when encoding animated GIFs to avoid RAM spikes on Firefox Android
+      const CONCURRENCY = effectiveFormat.animatedFormat === 'gif' ? 2 : 6;
 
       const fetchWorker = async () => {
         while (activeIndex < selectedUrls.length) {
@@ -94,8 +98,11 @@ export const executeDownload = async (
           try {
             const res = await fetchStickerWithCacheFallback(stickerUrl);
             if (progressModal.isCancelled()) return;
-            const ext = getExtension(res);
-            const blob = await res.blob();
+            const origExt = getExtension(res);
+            const rawBlob = await res.blob();
+            if (progressModal.isCancelled()) return;
+
+            const { blob, ext } = await convertStickerBlob(rawBlob, origExt, effectiveFormat);
             if (progressModal.isCancelled()) return;
 
             const base64 = await blobToBase64(blob);
@@ -155,8 +162,11 @@ export const executeDownload = async (
           progressModal.update(index, selectedUrls.length);
           const res = await fetchStickerWithCacheFallback(stickerUrl);
           if (progressModal.isCancelled()) break;
-          const ext = getExtension(res);
-          const blob = await res.blob();
+          const origExt = getExtension(res);
+          const rawBlob = await res.blob();
+          if (progressModal.isCancelled()) break;
+
+          const { blob, ext } = await convertStickerBlob(rawBlob, origExt, effectiveFormat);
           if (progressModal.isCancelled()) break;
 
           triggerBlobDownload(blob, `tiktok-sticker-${Date.now()}-${index}.${ext}`);

@@ -13,6 +13,7 @@ import { getStickerId, saveConversationScanState } from './storage';
 import { ensureScannerSpinStyle } from './styles';
 import { showCancelScanConfirmationDialog } from './ui/cancelScanDialog';
 import { setElementSvg, SVG_SPINNER } from './ui/icons';
+import { applyFixedViewportOverlay } from './ui/primitives';
 
 export interface ChatScanCallbacks {
   onRefreshUI: () => void;
@@ -185,6 +186,8 @@ export const executeChatScan = async (callbacks: ChatScanCallbacks): Promise<voi
         scanOverlay.style.position = 'fixed';
         scanOverlay.style.top = `${rect.top}px`;
         scanOverlay.style.left = `${rect.left}px`;
+        scanOverlay.style.right = '';
+        scanOverlay.style.bottom = '';
         scanOverlay.style.width = `${rect.width}px`;
         scanOverlay.style.height = `${rect.height}px`;
         scanOverlay.style.borderLeft = isMobileDevice()
@@ -193,11 +196,7 @@ export const executeChatScan = async (callbacks: ChatScanCallbacks): Promise<voi
         return;
       }
     }
-    scanOverlay.style.position = 'fixed';
-    scanOverlay.style.top = '0';
-    scanOverlay.style.left = '0';
-    scanOverlay.style.width = '100vw';
-    scanOverlay.style.height = '100vh';
+    applyFixedViewportOverlay(scanOverlay);
   };
 
   updateScanOverlayBounds();

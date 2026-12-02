@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { ELEMENT_IDS } from '../selectors';
 import { ensureModalAnimationsStyle } from '../styles';
 import { setElementSvg, SVG_ALERT_CIRCLE } from './icons';
-import { createDragHandle } from './primitives';
+import { applyFixedViewportOverlay, createDragHandle } from './primitives';
 
 export const showCancelScanConfirmationDialog = (
   onConfirmCancel: () => void,
@@ -16,11 +16,7 @@ export const showCancelScanConfirmationDialog = (
   const isMobile = isMobileDevice();
   const overlay = document.createElement('div');
   overlay.id = ELEMENT_IDS.cancelScanDialog;
-  overlay.style.position = 'fixed';
-  overlay.style.top = '0';
-  overlay.style.left = '0';
-  overlay.style.width = '100vw';
-  overlay.style.height = '100vh';
+  applyFixedViewportOverlay(overlay);
   overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.7)';
   overlay.style.zIndex = '100000005';
   overlay.style.display = 'flex';
@@ -36,6 +32,11 @@ export const showCancelScanConfirmationDialog = (
   card.style.backgroundColor = '#1a1a1a';
   card.style.borderRadius = isMobile ? '16px 16px 0 0' : '16px';
   card.style.padding = isMobile ? '12px 16px 20px 16px' : '24px 22px 20px 22px';
+  if (isMobile) {
+    card.style.paddingBottom = 'calc(20px + env(safe-area-inset-bottom, 0px))';
+    card.style.maxHeight = '90%';
+    card.style.overflowY = 'auto';
+  }
   card.style.width = isMobile ? '100%' : '380px';
   card.style.maxWidth = isMobile ? '100%' : '380px';
   card.style.boxSizing = 'border-box';

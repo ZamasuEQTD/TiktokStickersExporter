@@ -262,5 +262,41 @@
   },
   "selectDates": {
     "message": "日付を選択"
+  },
+  "formatStaticLabel": {
+    "message": "静止画スタンプ:"
+  },
+  "formatAnimatedLabel": {
+    "message": "アニメスタンプ:"
+  },
+  "formatStaticShort": {
+    "message": "静止画"
+  },
+  "formatAnimatedShort": {
+    "message": "アニメ"
+  },
+  "formatWebp": {
+    "message": "WebP"
+  },
+  "formatPng": {
+    "message": "PNG"
+  },
+  "formatJpg": {
+    "message": "JPG"
+  },
+  "formatGif": {
+    "message": "GIF"
+  },
+  "downloadFormatTitle": {
+    "message": "形式で保存"
+  },
+  "downloadThisHint": {
+    "message": "ダウンロード（右クリックで形式選択）"
+  },
+  "scanChatShort": {
+    "message": "スキャン"
+  },
+  "chatScannedShort": {
+    "message": "スキャン済"
   }
 }

@@ -6,7 +6,7 @@ import { ELEMENT_IDS, STORAGE_KEYS } from '../selectors';
 import { runtimeState } from '../state';
 import { ensureModalAnimationsStyle } from '../styles';
 import { setButtonIconAndLabel, SVG_ARROW_RIGHT } from './icons';
-import { createCloseButton, createDragHandle } from './primitives';
+import { applyFixedViewportOverlay, createCloseButton, createDragHandle } from './primitives';
 
 export const cleanupLegacyRedirectLocks = (): void => {
   try {
@@ -46,11 +46,7 @@ export const checkAndShowMessagesRedirectDialog = (): void => {
 
   const overlay = document.createElement('div');
   overlay.id = ELEMENT_IDS.redirectDialog;
-  overlay.style.position = 'fixed';
-  overlay.style.top = '0';
-  overlay.style.left = '0';
-  overlay.style.width = '100vw';
-  overlay.style.height = '100vh';
+  applyFixedViewportOverlay(overlay);
   overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.85)';
   overlay.style.zIndex = '9999999';
   overlay.style.display = 'flex';
@@ -71,6 +67,11 @@ export const checkAndShowMessagesRedirectDialog = (): void => {
   card.style.backgroundColor = '#252525';
   card.style.borderRadius = isMobile ? '20px 20px 0 0' : '16px';
   card.style.padding = isMobile ? '16px 20px 28px 20px' : '30px 24px 22px 24px';
+  if (isMobile) {
+    card.style.paddingBottom = 'calc(28px + env(safe-area-inset-bottom, 0px))';
+    card.style.maxHeight = '90%';
+    card.style.overflowY = 'auto';
+  }
   card.style.maxWidth = isMobile ? '100%' : '380px';
   card.style.width = isMobile ? '100%' : '90%';
   card.style.textAlign = 'center';

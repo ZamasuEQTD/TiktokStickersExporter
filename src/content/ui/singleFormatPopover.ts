@@ -1,0 +1,246 @@
+import { isAnimatedStickerBlob } from '../converter';
+import { fetchStickerWithCacheFallback, getExtension } from '../downloader';
+import { t } from '../i18n';
+import { ELEMENT_IDS } from '../selectors';
+import { getDefaultDownloadFormatConfig } from '../storage';
+import type { DownloadFormatConfig } from '../types';
+
+export interface SingleFormatPopoverOptions {
+  anchor: HTMLElement;
+  stickerUrl: string;
+  isMobile: boolean;
+  onSelect: (
+    formatConfig: DownloadFormatConfig,
+    prefetched?: { blob: Blob; ext: string }
+  ) => void;
+}
+
+let activeCloseFn: (() => void) | null = null;
+
+export const closeSingleFormatPopover = (): void => {
+  if (activeCloseFn) {
+    activeCloseFn();
+    activeCloseFn = null;
+  }
+};
+
+export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): void => {
+  closeSingleFormatPopover();
+
+  const { anchor, stickerUrl, isMobile, onSelect } = options;
+  const defaults = getDefaultDownloadFormatConfig();
+
+  const popover = document.createElement('div');
+  popover.id = ELEMENT_IDS.formatPopover;
+  popover.dataset.ttExporterModal = 'true';
+  popover.style.position = 'fixed';
+  popover.style.zIndex = '10000010';
+  popover.style.backgroundColor = '#1e1e1e';
+  popover.style.border = '1px solid rgba(255, 255, 255, 0.16)';
+  popover.style.borderRadius = '10px';
+  popover.style.padding = isMobile ? '8px' : '6px';
+  popover.style.minWidth = isMobile ? '176px' : '156px';
+  popover.style.boxShadow = '0 10px 30px rgba(0, 0, 0, 0.78)';
+  popover.style.color = '#ffffff';
+  popover.style.fontFamily =
+    "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+  popover.style.display = 'flex';
+  popover.style.flexDirection = 'column';
+  popover.style.gap = '3px';
+  popover.style.boxSizing = 'border-box';
+  popover.onclick = (e) => e.stopPropagation();
+  popover.oncontextmenu = (e) => e.preventDefault();
+
+  const titleEl = document.createElement('div');
+  titleEl.textContent = t('downloadFormatTitle');
+  titleEl.style.fontSize = isMobile ? '12px' : '11px';
+  titleEl.style.fontWeight = '700';
+  titleEl.style.color = '#aaa';
+  titleEl.style.padding = isMobile ? '4px 8px 6px' : '3px 8px 5px';
+  titleEl.style.borderBottom = '1px solid rgba(255, 255, 255, 0.08)';
+  titleEl.style.marginBottom = '2px';
+  popover.appendChild(titleEl);
+
+  const listEl = document.createElement('div');
+  listEl.style.display = 'flex';
+  listEl.style.flexDirection = 'column';
+  listEl.style.gap = '2px';
+  popover.appendChild(listEl);
+
+  let closed = false;
+
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('pointerdown', onOutsidePointer, true);
+    document.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('resize', close);
+    if (popover.parentElement) {
+      popover.remove();
+    }
+    if (activeCloseFn === close) {
+      activeCloseFn = null;
+    }
+  };
+
+  const onOutsidePointer = (e: Event) => {
+    const target = e.target as Node | null;
+    if (target && !popover.contains(target) && !anchor.contains(target)) {
+      close();
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close();
+    }
+  };
+
+  activeCloseFn = close;
+
+  const positionPopover = () => {
+    const aRect = anchor.getBoundingClientRect();
+    const pRect = popover.getBoundingClientRect();
+    const pad = 8;
+
+    let left = aRect.right - pRect.width;
+    if (left < pad) left = Math.max(pad, aRect.left);
+    if (left + pRect.width > window.innerWidth - pad) {
+      left = Math.max(pad, window.innerWidth - pRect.width - pad);
+    }
+
+    let top = aRect.top - pRect.height - 6;
+    if (top < pad) {
+      top = aRect.bottom + 6;
+    }
+    if (top + pRect.height > window.innerHeight - pad) {
+      top = Math.max(pad, window.innerHeight - pRect.height - pad);
+    }
+
+    popover.style.left = `${Math.round(left)}px`;
+    popover.style.top = `${Math.round(top)}px`;
+  };
+
+  const renderOptions = (
+    isAnimated: boolean,
+    prefetched?: { blob: Blob; ext: string }
+  ) => {
+    if (closed) return;
+    listEl.textContent = '';
+
+    const items: { label: string; badge?: string; isDefault: boolean; config: DownloadFormatConfig }[] =
+      isAnimated
+        ? [
+            {
+              label: t('formatWebp'),
+              isDefault: defaults.animatedFormat === 'original',
+              config: { staticFormat: 'original', animatedFormat: 'original' },
+            },
+            {
+              label: t('formatGif'),
+              isDefault: defaults.animatedFormat === 'gif',
+              config: { staticFormat: 'original', animatedFormat: 'gif' },
+            },
+          ]
+        : [
+            {
+              label: t('formatWebp'),
+              isDefault: defaults.staticFormat === 'original',
+              config: { staticFormat: 'original', animatedFormat: 'original' },
+            },
+            {
+              label: t('formatPng'),
+              isDefault: defaults.staticFormat === 'png',
+              config: { staticFormat: 'png', animatedFormat: 'original' },
+            },
+            {
+              label: t('formatJpg'),
+              isDefault: defaults.staticFormat === 'jpeg',
+              config: { staticFormat: 'jpeg', animatedFormat: 'original' },
+            },
+          ];
+
+    popover.dataset.stickerKind = isAnimated ? 'animated' : 'static';
+
+    for (const item of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tt-format-option-btn';
+      btn.dataset.format = isAnimated ? item.config.animatedFormat : item.config.staticFormat;
+      btn.style.display = 'flex';
+      btn.style.alignItems = 'center';
+      btn.style.justifyContent = 'space-between';
+      btn.style.gap = '10px';
+      btn.style.width = '100%';
+      btn.style.padding = isMobile ? '10px 12px' : '7px 10px';
+      btn.style.borderRadius = '7px';
+      btn.style.border = 'none';
+      btn.style.backgroundColor = item.isDefault ? 'rgba(254, 44, 85, 0.14)' : 'transparent';
+      btn.style.color = item.isDefault ? '#ff6b86' : '#f1f1f1';
+      btn.style.fontSize = isMobile ? '14px' : '13px';
+      btn.style.fontWeight = item.isDefault ? '700' : '500';
+      btn.style.cursor = 'pointer';
+      btn.style.textAlign = 'left';
+      btn.style.transition = 'background-color 0.14s, color 0.14s';
+
+      const textSpan = document.createElement('span');
+      textSpan.textContent = item.label;
+      btn.appendChild(textSpan);
+
+      if (item.isDefault) {
+        const dot = document.createElement('span');
+        dot.style.width = '6px';
+        dot.style.height = '6px';
+        dot.style.borderRadius = '50%';
+        dot.style.backgroundColor = '#fe2c55';
+        dot.style.flexShrink = '0';
+        btn.appendChild(dot);
+      }
+
+      btn.addEventListener('mouseenter', () => {
+        btn.style.backgroundColor = 'rgba(254, 44, 85, 0.24)';
+        btn.style.color = '#ffffff';
+      });
+      btn.addEventListener('mouseleave', () => {
+        btn.style.backgroundColor = item.isDefault ? 'rgba(254, 44, 85, 0.14)' : 'transparent';
+        btn.style.color = item.isDefault ? '#ff6b86' : '#f1f1f1';
+      });
+
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        close();
+        onSelect(item.config, prefetched);
+      };
+
+      listEl.appendChild(btn);
+    }
+
+    positionPopover();
+  };
+
+  document.body.appendChild(popover);
+  // Render static options temporarily while 32-byte header inspection resolves (~2ms from cache)
+  renderOptions(false);
+
+  // Attach outside listeners after current event turn so opening tap doesn't dismiss immediately
+  setTimeout(() => {
+    if (closed) return;
+    document.addEventListener('pointerdown', onOutsidePointer, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', close);
+  }, 0);
+
+  void (async () => {
+    try {
+      const res = await fetchStickerWithCacheFallback(stickerUrl);
+      const ext = getExtension(res);
+      const blob = await res.blob();
+      if (closed) return;
+      const animated = await isAnimatedStickerBlob(blob, ext);
+      renderOptions(animated, { blob, ext });
+    } catch {
+      // Keep fallback static options on network error
+    }
+  })();
+};

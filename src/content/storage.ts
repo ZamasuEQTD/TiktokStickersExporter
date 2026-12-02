@@ -1,5 +1,10 @@
 import { STORAGE_KEYS } from './selectors';
-import type { ConversationScanState } from './types';
+import type {
+  AnimatedFormat,
+  ConversationScanState,
+  DownloadFormatConfig,
+  StaticFormat,
+} from './types';
 
 let downloadedIdsSet: Set<string> | null = null;
 const scanStateCache = new Map<string, ConversationScanState>();
@@ -107,6 +112,43 @@ export const getDelay = (): number => {
   return stored ? parseFloat(stored) : 1.5;
 };
 
+export const getStaticFormat = (): StaticFormat => {
+  const stored = localStorage.getItem(STORAGE_KEYS.staticFormat);
+  if (stored === 'png' || stored === 'jpeg' || stored === 'original') {
+    return stored;
+  }
+  return 'original';
+};
+
+export const setStaticFormat = (format: StaticFormat): void => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.staticFormat, format);
+  } catch (e) {
+    console.warn('Error saving static format preference', e);
+  }
+};
+
+export const getAnimatedFormat = (): AnimatedFormat => {
+  const stored = localStorage.getItem(STORAGE_KEYS.animatedFormat);
+  if (stored === 'gif' || stored === 'original') {
+    return stored;
+  }
+  return 'original';
+};
+
+export const setAnimatedFormat = (format: AnimatedFormat): void => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.animatedFormat, format);
+  } catch (e) {
+    console.warn('Error saving animated format preference', e);
+  }
+};
+
+export const getDefaultDownloadFormatConfig = (): DownloadFormatConfig => ({
+  staticFormat: getStaticFormat(),
+  animatedFormat: getAnimatedFormat(),
+});
+
 export const getChatScanStorageKey = (convId: string): string =>
   `${STORAGE_KEYS.chatScanPrefix}${convId}`;
 
@@ -182,6 +224,8 @@ export const clearAllAppStorage = (): void => {
   localStorage.removeItem(STORAGE_KEYS.downloadedIds);
   localStorage.removeItem(STORAGE_KEYS.delay);
   localStorage.removeItem(STORAGE_KEYS.language);
+  localStorage.removeItem(STORAGE_KEYS.staticFormat);
+  localStorage.removeItem(STORAGE_KEYS.animatedFormat);
 
   const shouldRemoveKey = (key: string): boolean => {
     const lower = key.toLowerCase();

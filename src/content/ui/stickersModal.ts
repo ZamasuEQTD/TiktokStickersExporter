@@ -2,9 +2,20 @@ import { getDisplayDateTitle, normalizeDateKey, parseDateToTimestamp } from '../
 import { createResponsiveScaler, isMobileDevice } from '../device';
 import { getActiveConversationId } from '../dom';
 import { getLang, t } from '../i18n';
-import { deduplicateStickerUrls, getStickerId, loadConversationScanState } from '../storage';
+import {
+  deduplicateStickerUrls,
+  getDefaultDownloadFormatConfig,
+  getStickerId,
+  loadConversationScanState,
+} from '../storage';
 import { ensureModalAnimationsStyle } from '../styles';
-import type { CustomConfirmResult, ScannedStickerRecord } from '../types';
+import type {
+  AnimatedFormat,
+  CustomConfirmResult,
+  DownloadFormatConfig,
+  ScannedStickerRecord,
+  StaticFormat,
+} from '../types';
 import {
   openDateCalendarPopover,
   type CalendarDateEntry,
@@ -18,12 +29,11 @@ import {
   SVG_CALENDAR_CHECK,
   SVG_CHEVRON_ACCORDION,
   SVG_DOWNLOAD_MODAL,
-  SVG_REFRESH_MODAL,
   SVG_SEARCH_MODAL,
   SVG_ZIP_MODAL,
 } from './icons';
 import { showMobileDownloadOptionsBottomSheet } from './mobileDownloadSheet';
-import { createCloseButton } from './primitives';
+import { applyFixedViewportOverlay, createCloseButton } from './primitives';
 
 export interface StickersModalCallbacks {
   onRequestScan: () => void;
@@ -121,11 +131,7 @@ export const showCustomConfirm = async (
         closeModal(null);
       }
     };
-    overlay.style.position = 'fixed';
-    overlay.style.top = '0';
-    overlay.style.left = '0';
-    overlay.style.width = '100vw';
-    overlay.style.height = '100vh';
+    applyFixedViewportOverlay(overlay);
     overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.85)';
     overlay.style.zIndex = '999999';
     overlay.style.display = 'flex';
@@ -136,56 +142,142 @@ export const showCustomConfirm = async (
     modal.style.position = 'relative';
     modal.style.backgroundColor = '#252525';
     modal.style.borderRadius = isMobile ? s(16) : '16px';
-    modal.style.padding = isMobile ? s(20) : '24px 28px';
-    modal.style.width = isMobile ? '92%' : '820px';
+    modal.style.padding = isMobile ? s(18) : '22px 26px';
+    modal.style.width = isMobile ? '92%' : 'min(820px, 94vw)';
     modal.style.maxWidth = isMobile ? s(460) : '920px';
-    modal.style.maxHeight = isMobile ? '85vh' : '82vh';
+    modal.style.maxHeight = isMobile ? '85%' : '84%';
+    modal.style.boxSizing = 'border-box';
     modal.style.display = 'flex';
     modal.style.flexDirection = 'column';
     modal.style.boxShadow = `0 ${s(10)} ${s(40)} rgba(0,0,0,0.6)`;
     modal.style.color = 'white';
     modal.style.fontFamily = 'sans-serif';
 
-    const btnX = createCloseButton({
-      title: t('close'),
-      top: isMobile ? s(12) : '16px',
-      right: isMobile ? s(12) : '16px',
-      size: isMobile ? s(36) : '36px',
-      onClick: () => closeModal(null),
-    });
-    modal.appendChild(btnX);
+    const setCompactToolbarIcon = (btn: HTMLButtonElement, svgMarkup: string) => {
+      setElementSvg(btn, svgMarkup);
+      const svg = btn.querySelector('svg');
+      if (svg) {
+        svg.setAttribute('width', '17');
+        svg.setAttribute('height', '17');
+        svg.style.verticalAlign = '0';
+        svg.style.display = 'block';
+      }
+    };
+
+    const createScanButton = (iconOnly = false) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tt-modal-scan-btn';
+      btn.style.display = 'inline-flex';
+      btn.style.alignItems = 'center';
+      btn.style.justifyContent = 'center';
+      btn.style.gap = iconOnly ? '0' : '6px';
+      btn.style.padding = iconOnly ? '0' : isMobile ? `0 ${s(12)}` : '6px 12px';
+      if (iconOnly) {
+        btn.style.width = s(36);
+        btn.style.height = s(36);
+        btn.style.flexShrink = '0';
+      } else if (isMobile) {
+        btn.style.height = s(36);
+      }
+      btn.style.borderRadius = isMobile ? s(8) : '6px';
+      btn.style.outline = 'none';
+      btn.style.fontWeight = '600';
+      btn.style.fontSize = isMobile ? s(12) : '13px';
+      btn.style.whiteSpace = 'nowrap';
+      btn.style.cursor = 'pointer';
+      btn.style.transition = 'all 0.18s';
+      btn.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+      btn.style.border = '1px solid rgba(255, 255, 255, 0.22)';
+      btn.style.color = '#e6e6e6';
+
+      if (iconOnly) {
+        setCompactToolbarIcon(btn, SVG_SEARCH_MODAL);
+      } else {
+        setButtonIconAndLabel(btn, SVG_SEARCH_MODAL, t('scanChat'));
+      }
+      btn.setAttribute('aria-label', t('scanChat'));
+      btn.title = t('scanChat');
+      btn.addEventListener('mouseenter', () => {
+        btn.style.borderColor = '#fe2c55';
+        btn.style.color = '#ffffff';
+        btn.style.backgroundColor = 'rgba(254, 44, 85, 0.12)';
+      });
+      btn.addEventListener('mouseleave', () => {
+        btn.style.borderColor = 'rgba(255, 255, 255, 0.22)';
+        btn.style.color = '#e6e6e6';
+        btn.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+      });
+
+      btn.onclick = () => {
+        closeModal(null);
+        callbacks.onRequestScan();
+      };
+      return btn;
+    };
+
+    const modalHeaderRow = document.createElement('div');
+    modalHeaderRow.className = 'tt-modal-header-row';
+    modalHeaderRow.style.display = 'grid';
+    modalHeaderRow.style.gridTemplateColumns = '1fr auto 1fr';
+    modalHeaderRow.style.alignItems = 'center';
+    modalHeaderRow.style.gap = isMobile ? s(6) : '12px';
+    modalHeaderRow.style.marginBottom = isMobile ? s(12) : '14px';
+
+    const headerLeftSpacer = document.createElement('div');
+    headerLeftSpacer.style.width = isMobile ? s(34) : '34px';
 
     const header = document.createElement('h2');
     header.innerText = t('viewStickersTitle');
-    header.style.marginTop = '0';
+    header.style.margin = '0';
     header.style.textAlign = 'center';
     header.style.fontSize = isMobile ? s(18) : '20px';
-    header.style.marginBottom = isMobile ? s(15) : '18px';
-    modal.appendChild(header);
+    header.style.whiteSpace = 'nowrap';
+    header.style.minWidth = '0';
+    header.style.overflow = 'hidden';
+    header.style.textOverflow = 'ellipsis';
+    header.style.justifySelf = 'center';
+
+    const btnX = createCloseButton({
+      title: t('close'),
+      top: '0',
+      right: '0',
+      size: isMobile ? s(34) : '34px',
+      onClick: () => closeModal(null),
+    });
+    btnX.style.position = 'static';
+    btnX.style.justifySelf = 'end';
+
+    modalHeaderRow.appendChild(headerLeftSpacer);
+    modalHeaderRow.appendChild(header);
+    modalHeaderRow.appendChild(btnX);
+    modal.appendChild(modalHeaderRow);
 
     const tabsContainer = document.createElement('div');
     tabsContainer.style.display = 'flex';
     tabsContainer.style.borderBottom = '1px solid #444';
-    tabsContainer.style.marginBottom = isMobile ? s(15) : '16px';
+    tabsContainer.style.marginBottom = isMobile ? s(12) : '16px';
 
     const tabNew = document.createElement('div');
     tabNew.innerText = t('newStickers', { count: newStickers.length });
     tabNew.style.flex = '1';
     tabNew.style.textAlign = 'center';
-    tabNew.style.padding = isMobile ? s(10) : '10px';
+    tabNew.style.padding = isMobile ? `${s(9)} ${s(4)}` : '10px';
     tabNew.style.cursor = 'pointer';
     tabNew.style.fontWeight = 'bold';
-    tabNew.style.fontSize = isMobile ? s(14) : '15px';
+    tabNew.style.fontSize = isMobile ? s(13) : '15px';
+    tabNew.style.whiteSpace = 'nowrap';
     tabNew.style.transition = 'color 0.2s, border-bottom 0.2s';
 
     const tabOld = document.createElement('div');
     tabOld.innerText = t('oldStickers', { count: oldStickers.length });
     tabOld.style.flex = '1';
     tabOld.style.textAlign = 'center';
-    tabOld.style.padding = isMobile ? s(10) : '10px';
+    tabOld.style.padding = isMobile ? `${s(9)} ${s(4)}` : '10px';
     tabOld.style.cursor = 'pointer';
     tabOld.style.fontWeight = 'bold';
-    tabOld.style.fontSize = isMobile ? s(14) : '15px';
+    tabOld.style.fontSize = isMobile ? s(13) : '15px';
+    tabOld.style.whiteSpace = 'nowrap';
     tabOld.style.transition = 'color 0.2s, border-bottom 0.2s';
 
     tabsContainer.appendChild(tabNew);
@@ -431,7 +523,28 @@ export const showCustomConfirm = async (
       section.style.display = 'flex';
       section.style.flexDirection = 'column';
 
+      const sectionHeader = document.createElement('div');
+      sectionHeader.className = 'tt-section-toolbar';
+      sectionHeader.style.display = 'flex';
+      sectionHeader.style.flexWrap = isMobile ? 'nowrap' : 'wrap';
+      sectionHeader.style.justifyContent = 'space-between';
+      sectionHeader.style.alignItems = 'center';
+      sectionHeader.style.gap = isMobile ? s(8) : '10px';
+      sectionHeader.style.marginBottom = isMobile ? s(12) : '14px';
+      sectionHeader.style.paddingBottom = isMobile ? s(10) : '10px';
+      sectionHeader.style.borderBottom = '1px solid rgba(255, 255, 255, 0.08)';
+
+      const leftControls = document.createElement('div');
+      leftControls.style.display = 'flex';
+      leftControls.style.alignItems = 'center';
+      leftControls.style.gap = isMobile ? s(8) : '8px';
+      leftControls.style.flexShrink = '0';
+
       if (urls.length === 0) {
+        leftControls.appendChild(createScanButton(false));
+        sectionHeader.appendChild(leftControls);
+        section.appendChild(sectionHeader);
+
         const emptyEl = document.createElement('div');
         emptyEl.innerText = emptyText;
         emptyEl.style.textAlign = 'center';
@@ -442,6 +555,8 @@ export const showCustomConfirm = async (
         return section;
       }
 
+      leftControls.appendChild(createScanButton(isMobile));
+
       const dateGroups = new Map<string, string[]>();
       for (const url of urls) {
         const id = getStickerId(url);
@@ -451,25 +566,26 @@ export const showCustomConfirm = async (
         dateGroups.get(key)!.push(url);
       }
 
-      const sectionHeader = document.createElement('div');
-      sectionHeader.style.display = 'flex';
-      sectionHeader.style.flexWrap = 'wrap';
-      sectionHeader.style.justifyContent = 'space-between';
-      sectionHeader.style.alignItems = 'center';
-      sectionHeader.style.gap = isMobile ? s(6) : '10px';
-      sectionHeader.style.marginBottom = isMobile ? s(12) : '14px';
-      sectionHeader.style.paddingBottom = isMobile ? s(8) : '10px';
-      sectionHeader.style.borderBottom = '1px solid rgba(255, 255, 255, 0.08)';
-
-      const createToolbarBtn = (className: string, iconSvg: string, label: string) => {
+      const createToolbarBtn = (
+        className: string,
+        iconSvg: string,
+        label: string,
+        iconOnly = false
+      ) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = className;
         btn.style.display = 'inline-flex';
         btn.style.alignItems = 'center';
-        btn.style.gap = '6px';
-        btn.style.padding = isMobile ? `${s(5)} ${s(10)}` : '6px 12px';
-        btn.style.borderRadius = isMobile ? s(6) : '6px';
+        btn.style.justifyContent = 'center';
+        btn.style.gap = iconOnly ? '0' : '6px';
+        btn.style.padding = iconOnly ? '0' : '6px 12px';
+        if (iconOnly) {
+          btn.style.width = s(36);
+          btn.style.height = s(36);
+          btn.style.flexShrink = '0';
+        }
+        btn.style.borderRadius = isMobile ? s(8) : '6px';
         btn.style.border = '1px solid rgba(255, 255, 255, 0.22)';
         btn.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
         btn.style.color = '#e6e6e6';
@@ -477,7 +593,13 @@ export const showCustomConfirm = async (
         btn.style.fontSize = isMobile ? s(12) : '13px';
         btn.style.fontWeight = '600';
         btn.style.transition = 'all 0.18s';
-        setButtonIconAndLabel(btn, iconSvg, label);
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+        if (iconOnly) {
+          setCompactToolbarIcon(btn, iconSvg);
+        } else {
+          setButtonIconAndLabel(btn, iconSvg, label);
+        }
         btn.addEventListener('mouseenter', () => {
           btn.style.borderColor = '#fe2c55';
           btn.style.color = '#ffffff';
@@ -491,11 +613,17 @@ export const showCustomConfirm = async (
         return btn;
       };
 
-      const btnCalendar = createToolbarBtn('tt-calendar-jump-btn', SVG_CALENDAR, t('goToDate'));
+      const btnCalendar = createToolbarBtn(
+        'tt-calendar-jump-btn',
+        SVG_CALENDAR,
+        t('goToDate'),
+        isMobile
+      );
       const btnSelectDates = createToolbarBtn(
         'tt-calendar-select-btn',
         SVG_CALENDAR_CHECK,
-        t('selectDates')
+        t('selectDates'),
+        isMobile
       );
 
       const rightControls = document.createElement('div');
@@ -503,13 +631,22 @@ export const showCustomConfirm = async (
       rightControls.style.alignItems = 'center';
       rightControls.style.gap = isMobile ? s(6) : '8px';
       rightControls.style.marginLeft = 'auto';
+      rightControls.style.minWidth = '0';
 
       const btnToggleGlobal = document.createElement('button');
-      btnToggleGlobal.style.padding = isMobile ? `${s(5)} ${s(12)}` : '6px 14px';
-      btnToggleGlobal.style.borderRadius = isMobile ? s(6) : '6px';
+      btnToggleGlobal.type = 'button';
+      btnToggleGlobal.style.display = 'inline-flex';
+      btnToggleGlobal.style.alignItems = 'center';
+      btnToggleGlobal.style.justifyContent = 'center';
+      btnToggleGlobal.style.padding = isMobile ? `0 ${s(12)}` : '6px 14px';
+      if (isMobile) {
+        btnToggleGlobal.style.height = s(36);
+      }
+      btnToggleGlobal.style.borderRadius = isMobile ? s(8) : '6px';
       btnToggleGlobal.style.cursor = 'pointer';
       btnToggleGlobal.style.fontSize = isMobile ? s(12) : '13px';
       btnToggleGlobal.style.fontWeight = 'bold';
+      btnToggleGlobal.style.whiteSpace = 'nowrap';
       btnToggleGlobal.style.transition = 'all 0.2s';
 
       const isAllSelected = () => urls.every((u) => selectedUrls.has(u));
@@ -541,9 +678,14 @@ export const showCustomConfirm = async (
         updateActionButtons();
       };
 
-      rightControls.appendChild(btnSelectDates);
+      leftControls.appendChild(btnCalendar);
+      if (isMobile) {
+        leftControls.appendChild(btnSelectDates);
+      } else {
+        rightControls.appendChild(btnSelectDates);
+      }
       rightControls.appendChild(btnToggleGlobal);
-      sectionHeader.appendChild(btnCalendar);
+      sectionHeader.appendChild(leftControls);
       sectionHeader.appendChild(rightControls);
       section.appendChild(sectionHeader);
 
@@ -854,7 +996,7 @@ export const showCustomConfirm = async (
         titleWrapper.appendChild(countBadge);
 
         const btnDayToggle = document.createElement('button');
-        btnDayToggle.style.padding = isMobile ? `${s(3)} ${s(8)}` : '3px 10px';
+        btnDayToggle.style.padding = isMobile ? `${s(5)} ${s(10)}` : '3px 10px';
         btnDayToggle.style.borderRadius = isMobile ? s(4) : '4px';
         btnDayToggle.style.cursor = 'pointer';
         btnDayToggle.style.fontSize = isMobile ? s(11) : '12px';
@@ -1105,67 +1247,15 @@ export const showCustomConfirm = async (
     scrollContainer.appendChild(contentOld);
     modal.appendChild(scrollContainer);
 
+    const selectedFormatConfig: DownloadFormatConfig = getDefaultDownloadFormatConfig();
+
     const downloadBtnsRow = document.createElement('div');
     downloadBtnsRow.style.display = 'flex';
     downloadBtnsRow.style.flexDirection = 'row';
     downloadBtnsRow.style.alignItems = 'center';
     downloadBtnsRow.style.gap = isMobile ? s(10) : '12px';
-    downloadBtnsRow.style.marginTop = isMobile ? s(12) : '14px';
+    downloadBtnsRow.style.marginTop = isMobile ? s(10) : '10px';
     downloadBtnsRow.style.width = '100%';
-
-    const currentConvId = convId || getActiveConversationId();
-    const scanStateInModal = loadConversationScanState(currentConvId);
-    const isAlreadyAtBeginning = scanStateInModal.hasReachedBeginning;
-
-    const btnScanInModal = document.createElement('button');
-    btnScanInModal.style.width = '100%';
-    btnScanInModal.style.marginTop = isMobile ? s(10) : '12px';
-    btnScanInModal.style.padding = isMobile ? s(12) : '12px 18px';
-    btnScanInModal.style.borderRadius = isMobile ? s(10) : '10px';
-    btnScanInModal.style.border = 'none';
-    btnScanInModal.style.outline = 'none';
-    btnScanInModal.style.fontWeight = '600';
-    btnScanInModal.style.fontSize = isMobile ? s(14) : '14px';
-    btnScanInModal.style.textAlign = 'center';
-    btnScanInModal.style.display = 'flex';
-    btnScanInModal.style.alignItems = 'center';
-    btnScanInModal.style.justifyContent = 'center';
-    btnScanInModal.style.gap = '8px';
-    btnScanInModal.style.boxSizing = 'border-box';
-    btnScanInModal.style.transition = 'background-color 0.2s, transform 0.15s, opacity 0.2s';
-
-    if (isAlreadyAtBeginning) {
-      btnScanInModal.disabled = false;
-      setButtonIconAndLabel(btnScanInModal, SVG_REFRESH_MODAL, t('chatFullyScanned'));
-      btnScanInModal.title = t('chatFullyScannedTooltip');
-      btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
-      btnScanInModal.style.color = 'rgba(255, 255, 255, 0.75)';
-      btnScanInModal.style.cursor = 'pointer';
-      btnScanInModal.addEventListener('mouseenter', () => {
-        btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.15)';
-      });
-      btnScanInModal.addEventListener('mouseleave', () => {
-        btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
-      });
-    } else {
-      btnScanInModal.disabled = false;
-      setButtonIconAndLabel(btnScanInModal, SVG_SEARCH_MODAL, t('scanChat'));
-      btnScanInModal.title = t('scanChat');
-      btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.12)';
-      btnScanInModal.style.color = '#ffffff';
-      btnScanInModal.style.cursor = 'pointer';
-      btnScanInModal.addEventListener('mouseenter', () => {
-        btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.2)';
-      });
-      btnScanInModal.addEventListener('mouseleave', () => {
-        btnScanInModal.style.backgroundColor = 'rgba(255, 255, 255, 0.12)';
-      });
-    }
-
-    btnScanInModal.onclick = () => {
-      closeModal(null);
-      callbacks.onRequestScan();
-    };
 
     if (isMobile) {
       const btnDownloadMobile = document.createElement('button');
@@ -1203,9 +1293,13 @@ export const showCustomConfirm = async (
 
       btnDownloadMobile.onclick = () => {
         if (selectedUrls.size === 0) return;
-        showMobileDownloadOptionsBottomSheet(selectedUrls.size, (action) => {
-          closeModal({ action, urls: Array.from(selectedUrls) });
-        });
+        showMobileDownloadOptionsBottomSheet(
+          selectedUrls.size,
+          selectedFormatConfig,
+          (action, formatConfig) => {
+            closeModal({ action, urls: Array.from(selectedUrls), formatConfig });
+          }
+        );
       };
 
       const origUpdateActionButtons = updateActionButtons;
@@ -1216,6 +1310,122 @@ export const showCustomConfirm = async (
 
       downloadBtnsRow.appendChild(btnDownloadMobile);
     } else {
+      // Compact 1-row format bar on Desktop (Images: Original/PNG/JPG · Animated: Original/GIF)
+      const formatBar = document.createElement('div');
+      formatBar.className = 'tt-desktop-format-bar';
+      formatBar.style.display = 'flex';
+      formatBar.style.flexWrap = 'wrap';
+      formatBar.style.alignItems = 'center';
+      formatBar.style.justifyContent = 'space-between';
+      formatBar.style.gap = '10px 16px';
+      formatBar.style.padding = '8px 12px';
+      formatBar.style.borderRadius = '8px';
+      formatBar.style.backgroundColor = 'rgba(255, 255, 255, 0.04)';
+      formatBar.style.border = '1px solid rgba(255, 255, 255, 0.08)';
+      formatBar.style.marginTop = '4px';
+
+      const createSegmentedGroup = <T extends string>(
+        groupKind: 'static' | 'animated',
+        labelText: string,
+        options: { value: T; label: string }[],
+        initialValue: T,
+        onChange: (next: T) => void
+      ) => {
+        const wrap = document.createElement('div');
+        wrap.style.display = 'inline-flex';
+        wrap.style.alignItems = 'center';
+        wrap.style.gap = '8px';
+
+        const label = document.createElement('span');
+        label.textContent = `${labelText}:`;
+        label.style.fontSize = '12px';
+        label.style.fontWeight = '600';
+        label.style.color = '#bbbbbb';
+        label.style.whiteSpace = 'nowrap';
+
+        const pills = document.createElement('div');
+        pills.style.display = 'inline-flex';
+        pills.style.alignItems = 'center';
+        pills.style.gap = '3px';
+        pills.style.backgroundColor = 'rgba(0, 0, 0, 0.35)';
+        pills.style.padding = '3px';
+        pills.style.borderRadius = '7px';
+
+        let activeVal = initialValue;
+        const buttons: { value: T; btn: HTMLButtonElement }[] = [];
+
+        const refresh = () => {
+          for (const item of buttons) {
+            const active = item.value === activeVal;
+            item.btn.dataset.active = String(active);
+            item.btn.style.backgroundColor = active ? '#fe2c55' : 'transparent';
+            item.btn.style.color = active ? '#ffffff' : '#bbbbbb';
+            item.btn.style.fontWeight = active ? '700' : '500';
+          }
+        };
+
+        for (const opt of options) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tt-format-pill';
+          btn.dataset.formatGroup = groupKind;
+          btn.dataset.formatValue = opt.value;
+          btn.textContent = opt.label;
+          btn.style.border = 'none';
+          btn.style.borderRadius = '5px';
+          btn.style.padding = '4px 10px';
+          btn.style.fontSize = '12px';
+          btn.style.cursor = 'pointer';
+          btn.style.whiteSpace = 'nowrap';
+          btn.style.transition = 'background-color 0.14s, color 0.14s';
+          btn.onclick = () => {
+            activeVal = opt.value;
+            onChange(opt.value);
+            refresh();
+          };
+          buttons.push({ value: opt.value, btn });
+          pills.appendChild(btn);
+        }
+
+        refresh();
+        wrap.appendChild(label);
+        wrap.appendChild(pills);
+        return wrap;
+      };
+
+      formatBar.appendChild(
+        createSegmentedGroup<StaticFormat>(
+          'static',
+          t('formatStaticShort'),
+          [
+            { value: 'original', label: t('formatWebp') },
+            { value: 'png', label: t('formatPng') },
+            { value: 'jpeg', label: t('formatJpg') },
+          ],
+          selectedFormatConfig.staticFormat,
+          (val) => {
+            selectedFormatConfig.staticFormat = val;
+          }
+        )
+      );
+
+      formatBar.appendChild(
+        createSegmentedGroup<AnimatedFormat>(
+          'animated',
+          t('formatAnimatedShort'),
+          [
+            { value: 'original', label: t('formatWebp') },
+            { value: 'gif', label: t('formatGif') },
+          ],
+          selectedFormatConfig.animatedFormat,
+          (val) => {
+            selectedFormatConfig.animatedFormat = val;
+          }
+        )
+      );
+
+      modal.appendChild(formatBar);
+
       btnSeq.style.padding = '11px 18px';
       btnSeq.style.borderRadius = '8px';
       btnSeq.style.border = '1.5px solid #fe2c55';
@@ -1266,12 +1476,20 @@ export const showCustomConfirm = async (
 
       btnSeq.onclick = () => {
         if (selectedUrls.size === 0) return;
-        closeModal({ action: 'seq', urls: Array.from(selectedUrls) });
+        closeModal({
+          action: 'seq',
+          urls: Array.from(selectedUrls),
+          formatConfig: { ...selectedFormatConfig },
+        });
       };
 
       btnZip.onclick = () => {
         if (selectedUrls.size === 0) return;
-        closeModal({ action: 'zip', urls: Array.from(selectedUrls) });
+        closeModal({
+          action: 'zip',
+          urls: Array.from(selectedUrls),
+          formatConfig: { ...selectedFormatConfig },
+        });
       };
 
       downloadBtnsRow.appendChild(btnSeq);
@@ -1279,7 +1497,6 @@ export const showCustomConfirm = async (
     }
 
     modal.appendChild(downloadBtnsRow);
-    modal.appendChild(btnScanInModal);
 
     overlay.appendChild(modal);
     document.body.appendChild(overlay);

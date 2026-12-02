@@ -8,6 +8,8 @@ export const STORAGE_KEYS = {
   chatScanPrefix: 'tiktok-chat-scan-',
   language: 'tiktok-stickers-exporter-lang',
   delay: 'tiktok-stickers-exporter-delay',
+  staticFormat: 'tiktok-stickers-exporter-static-format',
+  animatedFormat: 'tiktok-stickers-exporter-animated-format',
   legacyRedirectDismissedAt: 'tt_stickers_redirect_dialog_dismissed_at',
   legacyRedirectShown: 'tt_stickers_redirect_dialog_shown',
 } as const;
@@ -18,6 +20,7 @@ export const ELEMENT_IDS = {
   mobileEnhancementStyles: 'tt-mobile-enhancement-styles',
   scannerSpinStyle: 'tt-scanner-spin-style',
   downloadOptionsOverlay: 'tt-download-options-overlay',
+  formatPopover: 'tt-sticker-format-popover',
   cancelScanDialog: 'tt-cancel-scan-dialog',
   scanningOverlay: 'tt-stickers-scanning-overlay',
   redirectDialog: 'tt-stickers-redirect-dialog',

@@ -1,23 +1,30 @@
 import { t } from '../i18n';
 import { ELEMENT_IDS } from '../selectors';
 import { ensureModalAnimationsStyle } from '../styles';
-import type { DownloadAction } from '../types';
+import type {
+  AnimatedFormat,
+  DownloadAction,
+  DownloadFormatConfig,
+  StaticFormat,
+} from '../types';
 import { setElementSvg, SVG_DOWNLOAD_SHEET, SVG_ZIP_SHEET } from './icons';
-import { createDragHandle } from './primitives';
+import { applyFixedViewportOverlay, createDragHandle } from './primitives';
 
 export const showMobileDownloadOptionsBottomSheet = (
   _selectedCount: number,
-  onSelect: (action: DownloadAction) => void
+  initialFormatConfig: DownloadFormatConfig,
+  onSelect: (action: DownloadAction, formatConfig: DownloadFormatConfig) => void
 ): void => {
   ensureModalAnimationsStyle();
 
+  const chosenFormat: DownloadFormatConfig = {
+    staticFormat: initialFormatConfig.staticFormat,
+    animatedFormat: initialFormatConfig.animatedFormat,
+  };
+
   const overlay = document.createElement('div');
   overlay.id = ELEMENT_IDS.downloadOptionsOverlay;
-  overlay.style.position = 'fixed';
-  overlay.style.top = '0';
-  overlay.style.left = '0';
-  overlay.style.width = '100vw';
-  overlay.style.height = '100vh';
+  applyFixedViewportOverlay(overlay);
   overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.7)';
   overlay.style.zIndex = '10000000';
   overlay.style.display = 'flex';
@@ -31,8 +38,11 @@ export const showMobileDownloadOptionsBottomSheet = (
   sheet.style.backgroundColor = '#1a1a1a';
   sheet.style.borderRadius = '16px 16px 0 0';
   sheet.style.padding = '12px 16px 20px 16px';
+  sheet.style.paddingBottom = 'calc(20px + env(safe-area-inset-bottom, 0px))';
   sheet.style.width = '100%';
   sheet.style.maxWidth = '100%';
+  sheet.style.maxHeight = '90%';
+  sheet.style.overflowY = 'auto';
   sheet.style.boxSizing = 'border-box';
   sheet.style.color = 'white';
   sheet.style.fontFamily =
@@ -44,9 +54,123 @@ export const showMobileDownloadOptionsBottomSheet = (
     createDragHandle({
       width: '36px',
       backgroundColor: 'rgba(255, 255, 255, 0.25)',
-      margin: '0 auto 16px auto',
+      margin: '0 auto 14px auto',
     })
   );
+
+  // Format selector card (Images: Original/PNG/JPG + Animated: Original/GIF)
+  const formatCard = document.createElement('div');
+  formatCard.className = 'tt-mobile-format-card';
+  formatCard.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+  formatCard.style.borderRadius = '14px';
+  formatCard.style.padding = '4px 14px';
+  formatCard.style.marginBottom = '10px';
+
+  const createPillSelectorRow = <T extends string>(
+    labelText: string,
+    options: { value: T; label: string }[],
+    initialValue: T,
+    hasDivider: boolean,
+    onChange: (next: T) => void
+  ) => {
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.alignItems = 'center';
+    row.style.justifyContent = 'space-between';
+    row.style.gap = '10px';
+    row.style.padding = '10px 0';
+    if (hasDivider) {
+      row.style.borderBottom = '1px solid rgba(255, 255, 255, 0.06)';
+    }
+
+    const label = document.createElement('span');
+    label.textContent = labelText;
+    label.style.fontSize = '13px';
+    label.style.fontWeight = '600';
+    label.style.color = '#d0d0d0';
+    label.style.whiteSpace = 'nowrap';
+
+    const pillsWrap = document.createElement('div');
+    pillsWrap.style.display = 'inline-flex';
+    pillsWrap.style.alignItems = 'center';
+    pillsWrap.style.gap = '4px';
+    pillsWrap.style.backgroundColor = 'rgba(0, 0, 0, 0.35)';
+    pillsWrap.style.padding = '3px';
+    pillsWrap.style.borderRadius = '9px';
+
+    let activeVal = initialValue;
+    const buttons: { value: T; btn: HTMLButtonElement }[] = [];
+
+    const refresh = () => {
+      for (const item of buttons) {
+        const isActive = item.value === activeVal;
+        item.btn.dataset.active = String(isActive);
+        item.btn.style.backgroundColor = isActive ? '#fe2c55' : 'transparent';
+        item.btn.style.color = isActive ? '#ffffff' : '#bbbbbb';
+        item.btn.style.fontWeight = isActive ? '700' : '500';
+      }
+    };
+
+    for (const opt of options) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = opt.label;
+      btn.dataset.formatValue = opt.value;
+      btn.style.border = 'none';
+      btn.style.borderRadius = '7px';
+      btn.style.padding = '7px 11px';
+      btn.style.fontSize = '12px';
+      btn.style.cursor = 'pointer';
+      btn.style.whiteSpace = 'nowrap';
+      btn.style.transition = 'background-color 0.14s, color 0.14s';
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        activeVal = opt.value;
+        onChange(opt.value);
+        refresh();
+      };
+      buttons.push({ value: opt.value, btn });
+      pillsWrap.appendChild(btn);
+    }
+
+    refresh();
+    row.appendChild(label);
+    row.appendChild(pillsWrap);
+    return row;
+  };
+
+  formatCard.appendChild(
+    createPillSelectorRow<StaticFormat>(
+      t('formatStaticShort'),
+      [
+        { value: 'original', label: t('formatWebp') },
+        { value: 'png', label: t('formatPng') },
+        { value: 'jpeg', label: t('formatJpg') },
+      ],
+      chosenFormat.staticFormat,
+      true,
+      (val) => {
+        chosenFormat.staticFormat = val;
+      }
+    )
+  );
+
+  formatCard.appendChild(
+    createPillSelectorRow<AnimatedFormat>(
+      t('formatAnimatedShort'),
+      [
+        { value: 'original', label: t('formatWebp') },
+        { value: 'gif', label: t('formatGif') },
+      ],
+      chosenFormat.animatedFormat,
+      false,
+      (val) => {
+        chosenFormat.animatedFormat = val;
+      }
+    )
+  );
+
+  sheet.appendChild(formatCard);
 
   const group = document.createElement('div');
   group.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
@@ -112,10 +236,10 @@ export const showMobileDownloadOptionsBottomSheet = (
   };
 
   const rowZip = createTikTokRow(SVG_ZIP_SHEET, t('downloadZipOption'), true, () =>
-    onSelect('zip')
+    onSelect('zip', { ...chosenFormat })
   );
   const rowSeq = createTikTokRow(SVG_DOWNLOAD_SHEET, t('downloadSeqOption'), false, () =>
-    onSelect('seq')
+    onSelect('seq', { ...chosenFormat })
   );
 
   group.appendChild(rowZip);

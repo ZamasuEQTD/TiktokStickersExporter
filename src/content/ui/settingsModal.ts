@@ -1,9 +1,18 @@
 import { createResponsiveScaler, isMobileDevice } from '../device';
 import { SUPPORTED_LANGUAGES, t } from '../i18n';
 import { STORAGE_KEYS } from '../selectors';
-import { clearAllAppStorage, clearDownloadHistoryStorage, getDelay } from '../storage';
+import {
+  clearAllAppStorage,
+  clearDownloadHistoryStorage,
+  getAnimatedFormat,
+  getDelay,
+  getStaticFormat,
+  setAnimatedFormat,
+  setStaticFormat,
+} from '../storage';
 import { ensureModalAnimationsStyle } from '../styles';
-import { createCloseButton, createDragHandle } from './primitives';
+import type { AnimatedFormat, StaticFormat } from '../types';
+import { applyFixedViewportOverlay, createCloseButton, createDragHandle } from './primitives';
 
 export interface SettingsModalCallbacks {
   onLanguageChanged: () => void;
@@ -18,11 +27,7 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
 
   const overlay = document.createElement('div');
   overlay.dataset.ttExporterModal = 'true';
-  overlay.style.position = 'fixed';
-  overlay.style.top = '0';
-  overlay.style.left = '0';
-  overlay.style.width = '100vw';
-  overlay.style.height = '100vh';
+  applyFixedViewportOverlay(overlay);
   overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.85)';
   overlay.style.zIndex = '999999';
   overlay.style.display = 'flex';
@@ -44,9 +49,12 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
   modal.style.backgroundColor = '#252525';
   modal.style.borderRadius = isMobile ? '20px 20px 0 0' : '16px';
   modal.style.padding = isMobile ? `${s(16)} ${s(20)} ${s(24)} ${s(20)}` : '24px 28px';
+  if (isMobile) {
+    modal.style.paddingBottom = `calc(${s(24)} + env(safe-area-inset-bottom, 0px))`;
+  }
   modal.style.width = isMobile ? '100%' : '85%';
   modal.style.maxWidth = isMobile ? '100%' : '400px';
-  modal.style.maxHeight = isMobile ? '85vh' : '80vh';
+  modal.style.maxHeight = isMobile ? '85%' : '80%';
   modal.style.overflowY = 'auto';
   modal.style.boxSizing = 'border-box';
   modal.style.display = 'flex';
@@ -150,6 +158,99 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
   delayContainer.appendChild(delayInput);
   modal.appendChild(delayContainer);
 
+  const formatsRow = document.createElement('div');
+  formatsRow.style.display = 'grid';
+  formatsRow.style.gridTemplateColumns = '1fr 1fr';
+  formatsRow.style.alignItems = 'end';
+  formatsRow.style.gap = s(10);
+
+  const staticFormatContainer = document.createElement('div');
+  staticFormatContainer.style.display = 'flex';
+  staticFormatContainer.style.flexDirection = 'column';
+  staticFormatContainer.style.gap = s(6);
+
+  const staticFormatLabel = document.createElement('label');
+  staticFormatLabel.innerText = t('formatStaticLabel');
+  staticFormatLabel.style.fontSize = s(12);
+  staticFormatLabel.style.color = '#ccc';
+
+  const staticFormatSelect = document.createElement('select');
+  staticFormatSelect.dataset.setting = 'static-format';
+  staticFormatSelect.style.padding = s(8);
+  staticFormatSelect.style.borderRadius = s(6);
+  staticFormatSelect.style.backgroundColor = '#333';
+  staticFormatSelect.style.color = 'white';
+  staticFormatSelect.style.border = '1px solid #555';
+  staticFormatSelect.style.fontSize = s(13);
+  staticFormatSelect.style.cursor = 'pointer';
+  staticFormatSelect.style.width = '100%';
+  staticFormatSelect.style.boxSizing = 'border-box';
+
+  const staticOptions: { value: StaticFormat; labelKey: 'formatWebp' | 'formatPng' | 'formatJpg' }[] = [
+    { value: 'original', labelKey: 'formatWebp' },
+    { value: 'png', labelKey: 'formatPng' },
+    { value: 'jpeg', labelKey: 'formatJpg' },
+  ];
+  const currentStatic = getStaticFormat();
+  staticOptions.forEach(({ value, labelKey }) => {
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.innerText = t(labelKey);
+    if (value === currentStatic) opt.selected = true;
+    staticFormatSelect.appendChild(opt);
+  });
+  staticFormatSelect.onchange = () => {
+    setStaticFormat(staticFormatSelect.value as StaticFormat);
+  };
+
+  staticFormatContainer.appendChild(staticFormatLabel);
+  staticFormatContainer.appendChild(staticFormatSelect);
+
+  const animatedFormatContainer = document.createElement('div');
+  animatedFormatContainer.style.display = 'flex';
+  animatedFormatContainer.style.flexDirection = 'column';
+  animatedFormatContainer.style.gap = s(6);
+
+  const animatedFormatLabel = document.createElement('label');
+  animatedFormatLabel.innerText = t('formatAnimatedLabel');
+  animatedFormatLabel.style.fontSize = s(12);
+  animatedFormatLabel.style.color = '#ccc';
+
+  const animatedFormatSelect = document.createElement('select');
+  animatedFormatSelect.dataset.setting = 'animated-format';
+  animatedFormatSelect.style.padding = s(8);
+  animatedFormatSelect.style.borderRadius = s(6);
+  animatedFormatSelect.style.backgroundColor = '#333';
+  animatedFormatSelect.style.color = 'white';
+  animatedFormatSelect.style.border = '1px solid #555';
+  animatedFormatSelect.style.fontSize = s(13);
+  animatedFormatSelect.style.cursor = 'pointer';
+  animatedFormatSelect.style.width = '100%';
+  animatedFormatSelect.style.boxSizing = 'border-box';
+
+  const animatedOptions: { value: AnimatedFormat; labelKey: 'formatWebp' | 'formatGif' }[] = [
+    { value: 'original', labelKey: 'formatWebp' },
+    { value: 'gif', labelKey: 'formatGif' },
+  ];
+  const currentAnimated = getAnimatedFormat();
+  animatedOptions.forEach(({ value, labelKey }) => {
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.innerText = t(labelKey);
+    if (value === currentAnimated) opt.selected = true;
+    animatedFormatSelect.appendChild(opt);
+  });
+  animatedFormatSelect.onchange = () => {
+    setAnimatedFormat(animatedFormatSelect.value as AnimatedFormat);
+  };
+
+  animatedFormatContainer.appendChild(animatedFormatLabel);
+  animatedFormatContainer.appendChild(animatedFormatSelect);
+
+  formatsRow.appendChild(staticFormatContainer);
+  formatsRow.appendChild(animatedFormatContainer);
+  modal.appendChild(formatsRow);
+
   const btnClear = document.createElement('button');
   btnClear.innerText = t('clearHistory');
   btnClear.style.padding = s(12);
@@ -235,9 +336,20 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
     btnX.title = t('close');
     langLabel.innerText = t('languageLabel');
     delayLabel.innerText = t('delayLabel');
+    staticFormatLabel.innerText = t('formatStaticLabel');
+    animatedFormatLabel.innerText = t('formatAnimatedLabel');
     btnClear.innerText = t('clearHistory');
     btnClearAll.innerText = t('clearAllData');
     btnClose.innerText = t('close');
+
+    Array.from(staticFormatSelect.options).forEach((opt) => {
+      const match = staticOptions.find((item) => item.value === opt.value);
+      if (match) opt.innerText = t(match.labelKey);
+    });
+    Array.from(animatedFormatSelect.options).forEach((opt) => {
+      const match = animatedOptions.find((item) => item.value === opt.value);
+      if (match) opt.innerText = t(match.labelKey);
+    });
 
     Array.from(langSelect.options).forEach((opt) => {
       const match = SUPPORTED_LANGUAGES.find((l) => l.code === opt.value);
