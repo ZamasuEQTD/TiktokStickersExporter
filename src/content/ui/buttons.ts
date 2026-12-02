@@ -1,7 +1,11 @@
-import { convertStickerBlob } from '../converter';
+import { convertStickerBlob, readBlobBytes } from '../converter';
 import { isMobileDevice } from '../device';
 import { getActiveConversationId, registerStickersFromDOM } from '../dom';
-import { fetchStickerWithCacheFallback, getExtension, triggerBlobDownload } from '../downloader';
+import {
+  isLikelyHtmlOrEmptyBytes,
+  loadStickerBlob,
+  triggerBlobDownload,
+} from '../downloader';
 import { t } from '../i18n';
 import { CSS_CLASSES, ELEMENT_IDS, TIKTOK_SELECTORS } from '../selectors';
 import { runtimeState } from '../state';
@@ -219,9 +223,13 @@ export const addIndividualDownloadButtons = (onAfterDownload: () => void): void 
           rawBlob = prefetched.blob;
           origExt = prefetched.ext;
         } else {
-          const res = await fetchStickerWithCacheFallback(stickerUrl);
-          origExt = getExtension(res);
-          rawBlob = await res.blob();
+          const loaded = await loadStickerBlob(stickerUrl);
+          rawBlob = loaded.blob;
+          origExt = loaded.ext;
+        }
+        const headerBytes = await readBlobBytes(rawBlob.slice(0, 32));
+        if (isLikelyHtmlOrEmptyBytes(headerBytes)) {
+          throw new Error('Invalid non-image sticker payload');
         }
         const { blob, ext } = await convertStickerBlob(rawBlob, origExt, formatConfig);
         triggerBlobDownload(blob, `tiktok-sticker-${Date.now()}.${ext}`);
@@ -231,6 +239,7 @@ export const addIndividualDownloadButtons = (onAfterDownload: () => void): void 
         onAfterDownload();
       } catch {
         console.error('Error al descargar el sticker:', stickerUrl);
+        alert(t('expiredDownloadFailed'));
       } finally {
         isBusy = false;
         btn.style.opacity = '1';

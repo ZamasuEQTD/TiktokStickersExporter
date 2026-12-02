@@ -2,7 +2,8 @@ import { isMobileDevice } from './device';
 import { isPureTime, parseSeparatorDate } from './dates';
 import { t } from './i18n';
 import { TIKTOK_SELECTORS } from './selectors';
-import { getStickerId, loadConversationScanState, saveConversationScanState } from './storage';
+import { getStickerId, isNewerStickerUrl, loadConversationScanState, saveConversationScanState } from './storage';
+import { enqueueStickersForCache } from './stickerCache';
 import type { ConversationScanState, ScannedStickerRecord } from './types';
 
 export function getActiveConversationId(): string {
@@ -73,7 +74,10 @@ export const getStickerMessageContext = (
   return context;
 };
 
-export const registerStickersFromDOM = (convId: string): ConversationScanState => {
+export const registerStickersFromDOM = (
+  convId: string,
+  seenIdsOut?: Set<string>
+): ConversationScanState => {
   const state = loadConversationScanState(convId);
   const existingMap = new Map<string, ScannedStickerRecord>();
   for (const s of state.stickers) {
@@ -86,6 +90,7 @@ export const registerStickersFromDOM = (convId: string): ConversationScanState =
   let currentDateKey: string | undefined = undefined;
   let currentRawTime: string | undefined = undefined;
   let changed = false;
+  const detectedUrls: string[] = [];
 
   for (const item of items) {
     if (
@@ -106,11 +111,21 @@ export const registerStickersFromDOM = (convId: string): ConversationScanState =
 
     if (item.tagName === 'IMG' && (item as HTMLImageElement).alt === 'sticker') {
       const img = item as HTMLImageElement;
+      if (img.src) {
+        detectedUrls.push(img.src);
+      }
       const id = getStickerId(img.src);
+      if (seenIdsOut) {
+        seenIdsOut.add(id);
+      }
       const existing = existingMap.get(id);
       if (existing) {
         let recChanged = false;
-        if (existing.url !== img.src) {
+        if (existing.deletedFromChat) {
+          delete existing.deletedFromChat;
+          recChanged = true;
+        }
+        if (isNewerStickerUrl(img.src, existing.url)) {
           existing.url = img.src;
           recChanged = true;
         }
@@ -144,6 +159,9 @@ export const registerStickersFromDOM = (convId: string): ConversationScanState =
 
   if (changed) {
     saveConversationScanState(state);
+  }
+  if (detectedUrls.length > 0) {
+    enqueueStickersForCache(detectedUrls);
   }
   return state;
 };

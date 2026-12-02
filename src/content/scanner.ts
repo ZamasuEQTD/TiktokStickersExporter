@@ -11,6 +11,7 @@ import { ELEMENT_IDS, TIKTOK_SELECTORS } from './selectors';
 import { runtimeState } from './state';
 import { getStickerId, saveConversationScanState } from './storage';
 import { ensureScannerSpinStyle } from './styles';
+import type { ChatScanOptions } from './types';
 import { showCancelScanConfirmationDialog } from './ui/cancelScanDialog';
 import { setElementSvg, SVG_SPINNER } from './ui/icons';
 import { applyFixedViewportOverlay } from './ui/primitives';
@@ -20,7 +21,10 @@ export interface ChatScanCallbacks {
   onOpenStickersModal: () => void;
 }
 
-export const executeChatScan = async (callbacks: ChatScanCallbacks): Promise<void> => {
+export const executeChatScan = async (
+  callbacks: ChatScanCallbacks,
+  options?: ChatScanOptions
+): Promise<void> => {
   if (runtimeState.isChatScanning) {
     runtimeState.isChatScanning = false;
     return;
@@ -64,7 +68,8 @@ export const executeChatScan = async (callbacks: ChatScanCallbacks): Promise<voi
   }
 
   const scanConvId = getActiveConversationId();
-  let scanState = registerStickersFromDOM(scanConvId);
+  const seenIdsDuringScan = new Set<string>();
+  let scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan);
 
   const initialImgs = Array.from(
     document.querySelectorAll(TIKTOK_SELECTORS.stickerImg)
@@ -223,8 +228,23 @@ export const executeChatScan = async (callbacks: ChatScanCallbacks): Promise<voi
   counterEl.style.marginBottom = '14px';
   scanOverlay.appendChild(counterEl);
 
+  const scanMode = options?.mode ?? 'default';
+  const targetDayTs =
+    scanMode === 'untilDate' && options?.targetDateTimestamp && options.targetDateTimestamp > 0
+      ? (() => {
+          const d = new Date(options.targetDateTimestamp);
+          d.setHours(0, 0, 0, 0);
+          return d.getTime();
+        })()
+      : 0;
+
   const scanDesc = document.createElement('p');
-  scanDesc.innerText = t('scanningSubtitle');
+  scanDesc.innerText =
+    scanMode === 'untilDate' && options?.targetDateLabel
+      ? t('scanningUntilDateSubtitle', { date: options.targetDateLabel })
+      : scanMode === 'full'
+        ? t('scanningFullSubtitle')
+        : t('scanningSubtitle');
   scanDesc.style.color = 'rgba(255, 255, 255, 0.6)';
   scanDesc.style.fontSize = '13px';
   scanDesc.style.margin = '0 0 28px 0';
@@ -263,18 +283,64 @@ export const executeChatScan = async (callbacks: ChatScanCallbacks): Promise<voi
   let lastFirstChildText = container.firstElementChild?.textContent || '';
   let unchangedTries = 0;
   const maxUnchanged = 16;
+  let reachedRealBeginning = false;
+  let reachedUntilDate = false;
+  let sweptFromBottom = wasAtOrNearBottom;
 
   try {
+    // For targeted renewal or full scans, start from the newest messages at the bottom
+    // so every sticker from today up to the target/beginning is guaranteed to be seen.
+    if ((scanMode === 'full' || scanMode === 'untilDate') && !wasAtOrNearBottom) {
+      container.scrollTop = container.scrollHeight;
+      await new Promise((r) => setTimeout(r, 180));
+      scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan);
+      sweptFromBottom = true;
+      lastScrollHeight = container.scrollHeight;
+      lastChildCount = container.childElementCount;
+      lastFirstChildText = container.firstElementChild?.textContent || '';
+    }
+
     while (runtimeState.isChatScanning) {
       if (getActiveConversationId() !== scanConvId) {
         break;
       }
 
-      scanState = registerStickersFromDOM(scanConvId);
+      scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan);
       const totalDiscovered = scanState.stickers.length;
       counterEl.innerText = t('stickersFound', { count: totalDiscovered });
 
-      if (guaranteedBoundaryTs && guaranteedBoundaryTs > 0) {
+      if (scanMode === 'untilDate' && targetDayTs > 0) {
+        const separators = Array.from(container.querySelectorAll(TIKTOK_SELECTORS.timeSeparator));
+        let passedTargetDate = false;
+        let matchedDateLabel = '';
+
+        for (const sep of separators) {
+          const rawText = sep.textContent?.trim() || '';
+          if (!rawText || isPureTime(rawText) || isTodayLabel(rawText)) continue;
+
+          const sepTs = parseDateToTimestamp(rawText);
+          if (sepTs > 0) {
+            const sepDay = new Date(sepTs);
+            sepDay.setHours(0, 0, 0, 0);
+
+            if (sepDay.getTime() < targetDayTs) {
+              passedTargetDate = true;
+              matchedDateLabel = rawText;
+              break;
+            }
+          }
+        }
+
+        if (passedTargetDate) {
+          console.log(
+            `[TiktokStickersExporter] Fecha objetivo superada ("${matchedDateLabel}"). Renovación completada hasta la fecha solicitada.`
+          );
+          reachedUntilDate = true;
+          scanState.lastScanTimestamp = Date.now();
+          saveConversationScanState(scanState);
+          break;
+        }
+      } else if (scanMode === 'default' && guaranteedBoundaryTs && guaranteedBoundaryTs > 0) {
         const separators = Array.from(container.querySelectorAll(TIKTOK_SELECTORS.timeSeparator));
         let reachedGuaranteedBoundary = false;
         let matchedDateLabel = '';
@@ -325,6 +391,7 @@ export const executeChatScan = async (callbacks: ChatScanCallbacks): Promise<voi
       if (isAtTop && !hasChanged) {
         unchangedTries++;
         if (unchangedTries >= maxUnchanged) {
+          reachedRealBeginning = true;
           scanState.hasReachedBeginning = true;
           scanState.guaranteedUntilTimestamp = startOfToday.getTime();
           scanState.lastScanTimestamp = Date.now();
@@ -353,7 +420,36 @@ export const executeChatScan = async (callbacks: ChatScanCallbacks): Promise<voi
     window.removeEventListener('resize', updateScanOverlayBounds);
     scanOverlay.remove();
 
-    scanState = registerStickersFromDOM(scanConvId);
+    scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan);
+
+    // Mark stickers that were NOT present anywhere in a complete sweep as deleted from the chat
+    if (!wasScanAbortedByUser && sweptFromBottom && seenIdsDuringScan.size > 0) {
+      if (reachedRealBeginning) {
+        for (const rec of scanState.stickers) {
+          if (seenIdsDuringScan.has(rec.id)) {
+            delete rec.deletedFromChat;
+          } else {
+            rec.deletedFromChat = true;
+          }
+        }
+      } else if (scanMode === 'untilDate' && reachedUntilDate && targetDayTs > 0) {
+        for (const rec of scanState.stickers) {
+          if (seenIdsDuringScan.has(rec.id)) {
+            delete rec.deletedFromChat;
+          } else if (rec.dateKey) {
+            const recTs = parseDateToTimestamp(rec.dateKey);
+            if (recTs > 0) {
+              const recDay = new Date(recTs);
+              recDay.setHours(0, 0, 0, 0);
+              if (recDay.getTime() >= targetDayTs) {
+                rec.deletedFromChat = true;
+              }
+            }
+          }
+        }
+      }
+    }
+
     scanState.lastScanTimestamp = Date.now();
     if (scanState.hasReachedBeginning) {
       scanState.guaranteedUntilTimestamp = startOfToday.getTime();

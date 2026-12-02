@@ -298,5 +298,125 @@
   },
   "chatScannedShort": {
     "message": "Escaneado"
+  },
+  "expiredStickerTooltip": {
+    "message": "Enlace vencido — toca para renovar"
+  },
+  "expiredCountBadgeTitle": {
+    "message": "{count} sticker(s) vencido(s)"
+  },
+  "expiredStickerTitle": {
+    "message": "Sticker vencido"
+  },
+  "expiredStickerSubtitle": {
+    "message": "Este enlace venció. Reescanea el chat para renovarlo."
+  },
+  "expiredDayTitle": {
+    "message": "Stickers vencidos"
+  },
+  "expiredSomeTitle": {
+    "message": "Hay stickers vencidos"
+  },
+  "expiredDayAllSubtitle": {
+    "message": "Hay {count} stickers vencidos del {date}. Reescanea el chat para renovarlos."
+  },
+  "expiredDayPartialSubtitle": {
+    "message": "Se seleccionaron {validCount} del {date}. Hay {expiredCount} vencidos; puedes reescanear el chat para renovarlos."
+  },
+  "expiredTabAllSubtitle": {
+    "message": "Hay {count} stickers vencidos. Reescanea el chat para renovarlos."
+  },
+  "expiredTabPartialSubtitle": {
+    "message": "Se seleccionaron {validCount}. Hay {expiredCount} vencidos; puedes reescanear el chat para renovarlos."
+  },
+  "scanUntilDate": {
+    "message": "Escanear hasta {date}"
+  },
+  "scanFullChat": {
+    "message": "Escanear todo el chat"
+  },
+  "understood": {
+    "message": "Entendido"
+  },
+  "scanningUntilDateSubtitle": {
+    "message": "Renovando stickers hasta {date}..."
+  },
+  "scanningFullSubtitle": {
+    "message": "Escaneando todo el historial del chat para renovar stickers..."
+  },
+  "expiredDownloadFailed": {
+    "message": "No se pudieron descargar los stickers porque sus enlaces vencieron o falló la conexión. Escanea el chat nuevamente para renovarlos."
+  },
+  "completedZipPartial": {
+    "message": "ZIP descargado (se omitieron {skipped} sticker(s) vencido(s) o con error)."
+  },
+  "completedSeqPartial": {
+    "message": "Descarga finalizada (se omitieron {skipped} sticker(s) vencido(s) o con error)."
+  },
+  "deletedStickerTooltip": {
+    "message": "Eliminado del chat — no disponible"
+  },
+  "deletedCountBadgeTitle": {
+    "message": "{count} sticker(s) eliminado(s)"
+  },
+  "deletedDayTooltip": {
+    "message": "Todos los stickers de este día fueron eliminados del chat"
+  },
+  "deletedStickerTitle": {
+    "message": "Sticker eliminado"
+  },
+  "deletedStickerSubtitle": {
+    "message": "Este sticker fue eliminado del chat y ya no se puede descargar."
+  },
+  "deletedSomeTitle": {
+    "message": "Hay stickers eliminados"
+  },
+  "deletedDayPartialSubtitle": {
+    "message": "Se seleccionaron {validCount} del {date}. {deletedCount} eliminados del chat."
+  },
+  "deletedTabPartialSubtitle": {
+    "message": "Se seleccionaron {validCount}. {deletedCount} eliminados del chat."
+  },
+  "cacheLocalTitle": {
+    "message": "Caché local en chats"
+  },
+  "cacheLocalHint": {
+    "message": "Guarda stickers al detectarlos en chats para bajarlos aunque venzan o se borren."
+  },
+  "cacheMaxCountLabel": {
+    "message": "Límite:"
+  },
+  "cacheUnlimited": {
+    "message": "Sin límite"
+  },
+  "cacheRetentionLabel": {
+    "message": "Retención:"
+  },
+  "cacheDays": {
+    "message": "{days} días"
+  },
+  "cacheForever": {
+    "message": "Para siempre"
+  },
+  "cacheStatsText": {
+    "message": "{count} stickers · {size}"
+  },
+  "cacheEmpty": {
+    "message": "Caché vacía"
+  },
+  "clearCache": {
+    "message": "Vaciar caché"
+  },
+  "confirmClearCache": {
+    "message": "¿Vaciar todos los stickers guardados en caché local? Los stickers vencidos o eliminados del chat dejarán de estar disponibles."
+  },
+  "cachedExpiredTooltip": {
+    "message": "Enlace vencido, pero guardado en caché local — disponible para descargar"
+  },
+  "cachedDeletedTooltip": {
+    "message": "Eliminado del chat, pero guardado en caché local — disponible para descargar"
+  },
+  "deletedExcludedNote": {
+    "message": " ({deletedCount} eliminados.)"
   }
 }

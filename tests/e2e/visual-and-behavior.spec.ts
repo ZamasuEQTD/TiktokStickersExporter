@@ -95,6 +95,7 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     // 4. Open Settings Modal + test live language switching
     await settingsBtn.click();
     await expect(page.locator('h3', { hasText: 'Settings' })).toBeVisible();
+    await expect(page.locator('.tt-cache-stats-label')).toHaveText(/4 stickers/, { timeout: 5000 });
     await expect(page).toHaveScreenshot('desktop-04-settings-modal.png');
 
     // Live switch language to Spanish and back to English
@@ -625,6 +626,56 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     // Real GIF89a magic header: G I F 8 9 a
     expect(String.fromCharCode(...gifDl.bytes.slice(0, 6))).toBe('GIF89a');
 
+    // Decode our generated GIF right back with Chromium's native ImageDecoder to prove
+    // every frame, LZW stream, sub-rectangle, and transparent corner decodes cleanly
+    const decodedGif = await page.evaluate(async (rawBytes: number[]) => {
+      const ImageDecoderCtor = (window as any).ImageDecoder;
+      const decoder = new ImageDecoderCtor({
+        data: new Uint8Array(rawBytes),
+        type: 'image/gif',
+      });
+      try {
+        await decoder.tracks.ready;
+        const frameCount = decoder.tracks.selectedTrack.frameCount;
+        const frames: { width: number; height: number; cornerAlpha: number; hasOpaquePixel: boolean }[] = [];
+        const canvas = document.createElement('canvas');
+        for (let i = 0; i < frameCount; i++) {
+          const { image } = await decoder.decode({ frameIndex: i });
+          canvas.width = image.displayWidth;
+          canvas.height = image.displayHeight;
+          const ctx = canvas.getContext('2d')!;
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(image, 0, 0);
+          image.close();
+          const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+          let hasOpaquePixel = false;
+          for (let p = 3; p < data.length; p += 4) {
+            if (data[p] === 255) {
+              hasOpaquePixel = true;
+              break;
+            }
+          }
+          frames.push({
+            width: canvas.width,
+            height: canvas.height,
+            cornerAlpha: data[3],
+            hasOpaquePixel,
+          });
+        }
+        return { frameCount, frames };
+      } finally {
+        decoder.close();
+      }
+    }, gifDl.bytes);
+
+    expect(decodedGif.frameCount).toBe(3);
+    for (const f of decodedGif.frames) {
+      expect(f.width).toBe(80);
+      expect(f.height).toBe(80);
+      expect(f.cornerAlpha).toBe(0);
+      expect(f.hasOpaquePixel).toBe(true);
+    }
+
     expect(consoleErrors).toEqual([]);
   });
 });
@@ -840,6 +891,283 @@ test.describe('Mobile — Visual & Functional Regression', () => {
     await expect(animPopover.locator('.tt-format-option-btn')).toHaveCount(2);
     await animPopover.locator('.tt-format-option-btn[data-format="gif"]').click();
     await page.waitForFunction(() => (window as any).__TRIGGERED_DOWNLOADS__.length === 2);
+
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('displays expired sticker frame + badge, blocks selection, and opens renewal dialog on mobile', async ({
+    context,
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    const pastExp = Math.floor(new Date('2026-10-08T12:00:00.000Z').getTime() / 1000);
+    const futureExp = Math.floor(new Date('2026-11-18T12:00:00.000Z').getTime() / 1000);
+    const validBase = STICKER_URLS.s1.split('?')[0];
+    const validUrl = `${validBase}?x-expires=${futureExp}`;
+    const expiredBase1 = 'https://p16-sign.tiktokcdn.com/stickers/expired-1.png';
+    const expiredBase2 = 'https://p16-sign.tiktokcdn.com/stickers/expired-2.png';
+    const deletedBase1 = 'https://p16-sign.tiktokcdn.com/stickers/deleted-1.png';
+    const expiredUrl1 = `${expiredBase1}?x-expires=${pastExp}`;
+    const expiredUrl2 = `${expiredBase2}?x-expires=${pastExp}`;
+    const deletedUrl1 = `${deletedBase1}?x-expires=${pastExp}`;
+
+    // Keep only s1 in the live chat DOM; seed expired + deleted historical stickers in localStorage
+    const customHtml = buildMessagesHtml({ includeActiveChat: true })
+      .replace(STICKER_URLS.s1, validUrl)
+      .replaceAll(STICKER_URLS.s2, validUrl)
+      .replaceAll(STICKER_URLS.s3, validUrl)
+      .replaceAll(STICKER_URLS.s4, validUrl);
+
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/messages',
+      html: customHtml,
+      mobile: true,
+      preDownloadedUrls: [],
+      lang: 'es',
+      preScanState: {
+        conversationId: 'alice_dev',
+        hasReachedBeginning: true,
+        lastScanTimestamp: new Date('2026-10-19T12:00:00.000Z').getTime(),
+        newestKnownStickerId: null,
+        guaranteedUntilTimestamp: new Date('2026-10-19T00:00:00.000Z').getTime(),
+        stickers: [
+          { id: validBase, url: validUrl, dateKey: '15 de octubre', discoveredAt: 4 },
+          { id: expiredBase1, url: expiredUrl1, dateKey: '15 de octubre', discoveredAt: 3 },
+          {
+            id: deletedBase1,
+            url: deletedUrl1,
+            dateKey: '12 de octubre',
+            discoveredAt: 2,
+            deletedFromChat: true,
+          },
+          { id: expiredBase2, url: expiredUrl2, dateKey: '29 de junio', discoveredAt: 1 },
+        ],
+      },
+    });
+
+    await page.locator('#tiktok-stickers-exporter-header-btns .btn-view').click();
+
+    // Only the 1 valid sticker is pre-selected
+    await expect(page.getByRole('button', { name: 'Descargar stickers (1)' })).toBeVisible();
+    await expect(page.locator('.tt-sticker-grid-item.tt-sticker-expired')).toHaveCount(2);
+    await expect(page.locator('.tt-sticker-expired-badge')).toHaveCount(2);
+    await expect(page.locator('.tt-day-expired-pill')).toHaveCount(2);
+    await expect(page.locator('.tt-sticker-grid-item.tt-sticker-deleted')).toHaveCount(1);
+    await expect(page.locator('.tt-sticker-deleted-badge')).toHaveCount(1);
+    await expect(page.locator('.tt-day-deleted-pill')).toHaveCount(1);
+
+    // 100%-deleted day ("12 de octubre") has Select day disabled AND disabled in Select dates calendar
+    const deletedDayGroup = page.locator('.tt-sticker-date-group').nth(1);
+    await expect(deletedDayGroup.getByRole('button', { name: 'Seleccionar día' })).toBeDisabled();
+    await page.locator('.tt-calendar-select-btn').first().click();
+    const deletedCalBtn = page.locator(
+      '#tt-date-calendar-popover button[data-date-key="12 de octubre"]'
+    );
+    await expect(deletedCalBtn).toBeDisabled();
+    await page.locator('#tt-date-calendar-popover button').last().click();
+
+    // Clicking an expired sticker opens the renewal dialog without clipping on mobile
+    await page.locator('.tt-sticker-grid-item.tt-sticker-expired').first().click();
+    const dialog = page.locator('#tt-expired-sticker-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Sticker vencido');
+    const scanUntilBtn = dialog.locator('button[data-action="scan-until-date"]');
+    const scanFullBtn = dialog.locator('button[data-action="scan-full-chat"]');
+    const dismissBtn = dialog.locator('button[data-action="dismiss"]');
+    await expect(scanUntilBtn).toBeVisible();
+    await expect(scanFullBtn).toBeVisible();
+    await expect(dismissBtn).toBeVisible();
+
+    // Verify zero bottom clipping on mobile viewport (after 240ms slide-up settles)
+    const vp = page.viewportSize()!;
+    await expect
+      .poll(async () => {
+        const box = await dismissBtn.boundingBox();
+        return box ? box.y + box.height : Infinity;
+      })
+      .toBeLessThanOrEqual(vp.height);
+
+    // Dismiss and test clicking "Seleccionar día" on the 100%-expired day ("29 de junio")
+    await dismissBtn.click();
+    await expect(dialog).toBeHidden();
+
+    const juneGroup = page.locator('.tt-sticker-date-group').nth(2);
+    await juneGroup.getByRole('button', { name: 'Seleccionar día' }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute('data-expired-dialog-kind', 'dayAll');
+    await expect(dialog).toContainText('29 de junio');
+
+    // Triggering "Escanear hasta ..." closes dialog + modal and runs scanner
+    await dialog.locator('button[data-action="scan-until-date"]').click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#tt-stickers-scanning-overlay')).toBeVisible();
+    await expect(page.locator('#tt-stickers-scanning-overlay')).toContainText('29 de junio');
+    await page.locator('#tt-stickers-scanning-overlay button').click();
+
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('caches detected chat stickers in IndexedDB immediately and serves/downloads them offline even when expired & deleted (HTTP 403)', async ({
+    context,
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    const futureExp = Math.floor(new Date('2026-11-18T12:00:00.000Z').getTime() / 1000);
+    const pastExp = Math.floor(new Date('2026-10-08T12:00:00.000Z').getTime() / 1000);
+    const base1 = STICKER_URLS.s1.split('?')[0];
+    const base2 = STICKER_URLS.s2.split('?')[0];
+    const fresh1 = `${base1}?x-expires=${futureExp}`;
+    const fresh2 = `${base2}?x-expires=${futureExp}`;
+    const expired1 = `${base1}?x-expires=${pastExp}`;
+    const expired2 = `${base2}?x-expires=${pastExp}`;
+
+    // Phase 1: Visit chat while stickers are fresh -> background queue caches them in StickyStickerCacheDB
+    const freshHtml = buildMessagesHtml({ includeActiveChat: true })
+      .replaceAll(STICKER_URLS.s1, fresh1)
+      .replaceAll(STICKER_URLS.s2, fresh2)
+      .replaceAll(STICKER_URLS.s3, fresh1)
+      .replaceAll(STICKER_URLS.s4, fresh2);
+
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/messages',
+      html: freshHtml,
+      mobile: true,
+      preDownloadedUrls: [],
+      lang: 'en',
+    });
+
+    // Wait until both stickers are persisted in IndexedDB
+    await page.waitForFunction(
+      async () => {
+        const db = await new Promise<IDBDatabase | null>((resolve) => {
+          const req = indexedDB.open('StickyStickerCacheDB', 1);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        });
+        if (!db || !db.objectStoreNames.contains('meta')) return false;
+        const count = await new Promise<number>((resolve) => {
+          const tx = db.transaction('meta', 'readonly');
+          const r = tx.objectStore('meta').count();
+          r.onsuccess = () => resolve(r.result);
+          r.onerror = () => resolve(0);
+        });
+        db.close();
+        return count >= 2;
+      },
+      null,
+      { timeout: 8000 }
+    );
+
+    // Phase 2: Now CDN returns HTTP 403 Access Denied AND both stickers are marked expired + deletedFromChat!
+    let cdn403Hits = 0;
+    await page.unroute('https://p16-sign.tiktokcdn.com/**');
+    await page.route('https://p16-sign.tiktokcdn.com/**', async (route) => {
+      const reqUrl = route.request().url();
+      if (reqUrl.includes('/stickers/')) {
+        cdn403Hits++;
+        await route.fulfill({
+          status: 403,
+          contentType: 'text/html',
+          body: '<HTML><HEAD><TITLE>Access Denied</TITLE></HEAD></HTML>',
+        });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.alloc(0) });
+    });
+
+    // Replace localStorage scan record with expired + deletedFromChat records, and remove stickers from live chat DOM
+    const emptyChatHtml = buildMessagesHtml({ includeActiveChat: true })
+      .replaceAll(/<img[^>]*alt="sticker"[^>]*>/g, '');
+
+    await page.unroute('https://www.tiktok.com/**');
+    await page.route('https://www.tiktok.com/**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: emptyChatHtml });
+    });
+
+    await page.goto('https://www.tiktok.com/messages', { waitUntil: 'domcontentloaded' });
+    await page.evaluate(
+      ({ base1: b1, base2: b2, expired1: e1, expired2: e2 }) => {
+        localStorage.setItem('tiktok-stickers-exporter-lang', 'en');
+        localStorage.setItem(
+          'tiktok-chat-scan-alice_dev',
+          JSON.stringify({
+            conversationId: 'alice_dev',
+            hasReachedBeginning: true,
+            lastScanTimestamp: Date.now(),
+            newestKnownStickerId: null,
+            stickers: [
+              { id: b1, url: e1, dateKey: 'October 15, 2026', discoveredAt: 2, deletedFromChat: true },
+              { id: b2, url: e2, dateKey: 'October 15, 2026', discoveredAt: 1, deletedFromChat: true },
+            ],
+          })
+        );
+      },
+      { base1, base2, expired1, expired2 }
+    );
+
+    const fs = await import('fs');
+    const path = await import('path');
+    const bundleContent = fs.readFileSync(path.resolve(__dirname, '../../dist/chrome/content.js'), 'utf8');
+    await page.addScriptTag({ content: bundleContent });
+    await page.evaluate(() => {
+      const m = document.createComment('tick');
+      document.body.appendChild(m);
+      m.remove();
+    });
+    await page.waitForTimeout(750);
+
+    // Open modal -> BOTH cached stickers appear as 100% downloadable (NOT blocked!)
+    // AND show the top-left green cache badge + top-right trash badge!
+    await page.locator('#tiktok-stickers-exporter-header-btns .btn-view').click();
+    await expect(page.locator('.tt-sticker-grid-item.tt-sticker-expired')).toHaveCount(0);
+    await expect(page.locator('.tt-sticker-grid-item.tt-sticker-deleted')).toHaveCount(0);
+    await expect(page.locator('.tt-sticker-grid-item.tt-sticker-cached-rescued')).toHaveCount(2);
+    await expect(page.locator('.tt-sticker-cached-badge')).toHaveCount(2);
+    await expect(page.locator('.tt-sticker-deleted-badge')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Download stickers (2)' })).toBeVisible();
+
+    // Thumbnails render from local IndexedDB blob: URLs with ZERO CDN hits!
+    await page.waitForFunction(() => {
+      const imgs = Array.from(document.querySelectorAll('.tt-sticker-grid-item img')) as HTMLImageElement[];
+      return imgs.length === 2 && imgs.every((img) => img.src.startsWith('blob:') && img.naturalWidth > 0);
+    });
+    expect(cdn403Hits).toBe(0);
+
+    // Download ZIP via mobile Bottom Sheet works 100% offline from IndexedDB despite CDN returning 403!
+    await page.getByRole('button', { name: 'Download stickers (2)' }).click();
+    await page.getByText('ZIP File (.zip)').click();
+    await expect(page.getByText('ZIP file generated and downloaded successfully.')).toBeVisible({
+      timeout: 8000,
+    });
+    expect(cdn403Hits).toBe(0);
+
+    const zipBytes = await page.evaluate(async () => {
+      const list = (window as any).__TRIGGERED_DOWNLOADS__ as { filename: string; href: string }[];
+      const latest = list[list.length - 1];
+      const res = await fetch(latest.href);
+      return Array.from(new Uint8Array(await res.arrayBuffer()));
+    });
+    const zip = await JSZip.loadAsync(Uint8Array.from(zipBytes));
+    expect(Object.keys(zip.files)).toHaveLength(2);
+    await page.locator('button[title="Close"]').first().click();
+
+    // Return to mobile conversation list -> Settings modal shows live stats & Clear cache empties IndexedDB
+    page.on('dialog', (d) => d.accept());
+    await page.locator('.btn-mobile-back-to-list').click();
+    await page.locator('#tiktok-stickers-exporter-settings-btn').click();
+    await expect(page.locator('.tt-cache-stats-label')).toHaveText(/2 stickers/);
+    await page.locator('button[data-action="clear-cache"]').click();
+    await expect(page.locator('.tt-cache-stats-label')).toHaveText('Cache empty');
 
     expect(consoleErrors).toEqual([]);
   });

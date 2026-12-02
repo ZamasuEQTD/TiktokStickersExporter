@@ -298,5 +298,125 @@
   },
   "chatScannedShort": {
     "message": "Scanné"
+  },
+  "expiredStickerTooltip": {
+    "message": "Lien expiré — cliquez pour renouveler"
+  },
+  "expiredCountBadgeTitle": {
+    "message": "{count} sticker(s) expiré(s)"
+  },
+  "expiredStickerTitle": {
+    "message": "Sticker expiré"
+  },
+  "expiredStickerSubtitle": {
+    "message": "Ce lien a expiré. Réanalysez le chat pour le renouveler."
+  },
+  "expiredDayTitle": {
+    "message": "Stickers expirés"
+  },
+  "expiredSomeTitle": {
+    "message": "Certains stickers ont expiré"
+  },
+  "expiredDayAllSubtitle": {
+    "message": "{count} stickers du {date} ont expiré. Réanalysez le chat pour les renouveler."
+  },
+  "expiredDayPartialSubtitle": {
+    "message": "{validCount} sélectionnés du {date}. {expiredCount} expirés — réanalysez le chat pour les renouveler."
+  },
+  "expiredTabAllSubtitle": {
+    "message": "{count} stickers ont expiré. Réanalysez le chat pour les renouveler."
+  },
+  "expiredTabPartialSubtitle": {
+    "message": "{validCount} sélectionnés. {expiredCount} expirés — réanalysez le chat pour les renouveler."
+  },
+  "scanUntilDate": {
+    "message": "Scanner jusqu’au {date}"
+  },
+  "scanFullChat": {
+    "message": "Scanner tout le chat"
+  },
+  "understood": {
+    "message": "Compris"
+  },
+  "scanningUntilDateSubtitle": {
+    "message": "Renouvellement des stickers jusqu’au {date}..."
+  },
+  "scanningFullSubtitle": {
+    "message": "Analyse complète du chat pour renouveler les stickers..."
+  },
+  "expiredDownloadFailed": {
+    "message": "Impossible de télécharger les stickers car leurs liens ont expiré ou la connexion a échoué. Scannez à nouveau le chat."
+  },
+  "completedZipPartial": {
+    "message": "ZIP téléchargé ({skipped} sticker(s) expiré(s) ou en erreur ignoré(s))."
+  },
+  "completedSeqPartial": {
+    "message": "Téléchargement terminé ({skipped} sticker(s) expiré(s) ou en erreur ignoré(s))."
+  },
+  "deletedStickerTooltip": {
+    "message": "Supprimé du chat — indisponible"
+  },
+  "deletedCountBadgeTitle": {
+    "message": "{count} sticker(s) supprimé(s)"
+  },
+  "deletedDayTooltip": {
+    "message": "Tous les stickers de cette journée ont été supprimés du chat"
+  },
+  "deletedStickerTitle": {
+    "message": "Sticker supprimé"
+  },
+  "deletedStickerSubtitle": {
+    "message": "Ce sticker a été supprimé du chat et ne peut plus être téléchargé."
+  },
+  "deletedSomeTitle": {
+    "message": "Certains stickers ont été supprimés"
+  },
+  "deletedDayPartialSubtitle": {
+    "message": "{validCount} sélectionnés du {date}. {deletedCount} supprimés du chat."
+  },
+  "deletedTabPartialSubtitle": {
+    "message": "{validCount} sélectionnés. {deletedCount} supprimés du chat."
+  },
+  "cacheLocalTitle": {
+    "message": "Cache local des chats"
+  },
+  "cacheLocalHint": {
+    "message": "Enregistre les stickers détectés dans les chats pour les télécharger même expirés ou supprimés."
+  },
+  "cacheMaxCountLabel": {
+    "message": "Limite :"
+  },
+  "cacheUnlimited": {
+    "message": "Illimité"
+  },
+  "cacheRetentionLabel": {
+    "message": "Conservation :"
+  },
+  "cacheDays": {
+    "message": "{days} jours"
+  },
+  "cacheForever": {
+    "message": "Toujours"
+  },
+  "cacheStatsText": {
+    "message": "{count} stickers · {size}"
+  },
+  "cacheEmpty": {
+    "message": "Cache vide"
+  },
+  "clearCache": {
+    "message": "Vider le cache"
+  },
+  "confirmClearCache": {
+    "message": "Vider tous les stickers en cache local ? Les stickers expirés ou supprimés du chat ne seront plus disponibles."
+  },
+  "cachedExpiredTooltip": {
+    "message": "Lien expiré, mais enregistré dans le cache local — prêt à télécharger"
+  },
+  "cachedDeletedTooltip": {
+    "message": "Supprimé du chat, mais enregistré dans le cache local — prêt à télécharger"
+  },
+  "deletedExcludedNote": {
+    "message": " ({deletedCount} supprimés.)"
   }
 }

@@ -298,5 +298,125 @@
   },
   "chatScannedShort": {
     "message": "已扫描"
+  },
+  "expiredStickerTooltip": {
+    "message": "链接已过期 — 点击刷新"
+  },
+  "expiredCountBadgeTitle": {
+    "message": "{count} 个已过期贴纸"
+  },
+  "expiredStickerTitle": {
+    "message": "贴纸已过期"
+  },
+  "expiredStickerSubtitle": {
+    "message": "链接已过期。重新扫描聊天即可更新。"
+  },
+  "expiredDayTitle": {
+    "message": "贴纸已过期"
+  },
+  "expiredSomeTitle": {
+    "message": "部分贴纸已过期"
+  },
+  "expiredDayAllSubtitle": {
+    "message": "{date} 有 {count} 个贴纸已过期。重新扫描聊天即可更新。"
+  },
+  "expiredDayPartialSubtitle": {
+    "message": "已选 {date} 的 {validCount} 个。有 {expiredCount} 个已过期，可重新扫描聊天更新。"
+  },
+  "expiredTabAllSubtitle": {
+    "message": "有 {count} 个贴纸已过期。重新扫描聊天即可更新。"
+  },
+  "expiredTabPartialSubtitle": {
+    "message": "已选 {validCount} 个。有 {expiredCount} 个已过期，可重新扫描聊天更新。"
+  },
+  "scanUntilDate": {
+    "message": "扫描至 {date}"
+  },
+  "scanFullChat": {
+    "message": "扫描完整聊天"
+  },
+  "understood": {
+    "message": "知道了"
+  },
+  "scanningUntilDateSubtitle": {
+    "message": "正在刷新截至 {date} 的贴纸..."
+  },
+  "scanningFullSubtitle": {
+    "message": "正在扫描完整聊天记录以刷新贴纸..."
+  },
+  "expiredDownloadFailed": {
+    "message": "贴纸链接已过期或连接失败，无法下载。请重新扫描聊天以刷新链接。"
+  },
+  "completedZipPartial": {
+    "message": "ZIP 已下载（已跳过 {skipped} 个过期或失败的贴纸）。"
+  },
+  "completedSeqPartial": {
+    "message": "下载完成（已跳过 {skipped} 个过期或失败的贴纸）。"
+  },
+  "deletedStickerTooltip": {
+    "message": "已从聊天中删除 — 不可用"
+  },
+  "deletedCountBadgeTitle": {
+    "message": "{count} 个已删除贴纸"
+  },
+  "deletedDayTooltip": {
+    "message": "该日期的所有贴纸均已从聊天中删除"
+  },
+  "deletedStickerTitle": {
+    "message": "贴纸已删除"
+  },
+  "deletedStickerSubtitle": {
+    "message": "此贴纸已从聊天中删除，无法下载。"
+  },
+  "deletedSomeTitle": {
+    "message": "部分贴纸已被删除"
+  },
+  "deletedDayPartialSubtitle": {
+    "message": "已选 {date} 的 {validCount} 个。{deletedCount} 个已从聊天删除。"
+  },
+  "deletedTabPartialSubtitle": {
+    "message": "已选 {validCount} 个。{deletedCount} 个已从聊天删除。"
+  },
+  "cacheLocalTitle": {
+    "message": "聊天本地缓存"
+  },
+  "cacheLocalHint": {
+    "message": "检测到聊天贴纸时自动本地备份，即使链接过期或被删除也能下载。"
+  },
+  "cacheMaxCountLabel": {
+    "message": "数量上限："
+  },
+  "cacheUnlimited": {
+    "message": "无限制"
+  },
+  "cacheRetentionLabel": {
+    "message": "保留时间："
+  },
+  "cacheDays": {
+    "message": "{days} 天"
+  },
+  "cacheForever": {
+    "message": "永久"
+  },
+  "cacheStatsText": {
+    "message": "{count} 个贴纸 · {size}"
+  },
+  "cacheEmpty": {
+    "message": "缓存为空"
+  },
+  "clearCache": {
+    "message": "清空缓存"
+  },
+  "confirmClearCache": {
+    "message": "清空所有本地缓存的贴纸？已过期或已从聊天删除的贴纸将无法再离线恢复。"
+  },
+  "cachedExpiredTooltip": {
+    "message": "链接已过期，但已保存在本地缓存中 — 可正常下载"
+  },
+  "cachedDeletedTooltip": {
+    "message": "已从聊天中删除，但已保存在本地缓存中 — 可正常下载"
+  },
+  "deletedExcludedNote": {
+    "message": "（已删除 {deletedCount} 个）"
   }
 }

@@ -1,5 +1,23 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.mock('webextension-polyfill', () => ({
+  default: {
+    runtime: {
+      getURL: (p: string) => `chrome-extension://mock-id/${p}`,
+    },
+  },
+}));
+
+import { executeDownload } from '../../src/content/downloader';
 import { STORAGE_KEYS } from '../../src/content/selectors';
+import { formatCacheBytes } from '../../src/content/stickerCache';
+import {
+  getCacheEnabled,
+  getCacheMaxCount,
+  getCacheRetentionDays,
+  isDownloaded,
+  resetStorageCache,
+} from '../../src/content/storage';
 import { ensureGlobalMessagesLayoutStyles } from '../../src/content/styles';
 import { showProgressModal } from '../../src/content/ui/progressModal';
 import { showSettingsModal } from '../../src/content/ui/settingsModal';
@@ -10,6 +28,11 @@ describe('UI modals & bug regression tests', () => {
     document.body.innerHTML = '';
     document.head.innerHTML = '';
     localStorage.clear();
+    resetStorageCache();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('shows ZIP progress & cancel text accurately in ALL 9 languages (fixes broken substring heuristic)', () => {
@@ -58,5 +81,177 @@ describe('UI modals & bug regression tests', () => {
     expect(styles[0].textContent).toContain('#121212 !important');
     expect(styles[0].textContent).toContain('width: 48px !important');
     expect(styles[0].textContent).toContain('border-radius: 50% !important');
+  });
+
+  it('does NOT mark stickers as downloaded when a ZIP batch is cancelled mid-way, and marks them only after ZIP delivery', async () => {
+    localStorage.setItem(STORAGE_KEYS.language, 'en');
+    const url1 = 'https://cdn.tiktok.com/sticker_cancel_1.webp';
+    const url2 = 'https://cdn.tiktok.com/sticker_cancel_2.webp';
+    const fakeBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x00, 0x00]);
+
+    const makeMockResponse = () =>
+      ({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'image/webp' }),
+        blob: async () => new Blob([fakeBytes], { type: 'image/webp' }),
+      }) as unknown as Response;
+
+    let resolveSecondFetch!: (res: Response) => void;
+    let fetchCount = 0;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      fetchCount++;
+      const url = String(input);
+      if (url === url1) {
+        return Promise.resolve(makeMockResponse());
+      }
+      return new Promise<Response>((resolve) => {
+        resolveSecondFetch = resolve;
+      });
+    });
+
+    const createObjSpy = vi
+      .spyOn(window.URL, 'createObjectURL')
+      .mockReturnValue('blob:mock-zip');
+    vi.spyOn(window.URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    // 1) Start ZIP download -> sticker 1 finishes processing & packs into JSZip, then user cancels
+    const cancelledRun = executeDownload(
+      'zip',
+      [url1, url2],
+      { onRefreshUI: () => {} },
+      { staticFormat: 'original', animatedFormat: 'original' }
+    );
+
+    // Wait until sticker 1 is fetched & processed and cancel button is visible
+    await vi.waitFor(() => {
+      expect(fetchCount).toBe(2);
+      expect(document.body.textContent).toContain('Cancel compression');
+      expect(document.body.textContent).toContain('Processing sticker 1 of 2');
+    });
+    // Sticker 1 was processed already — must NOT be marked downloaded yet!
+    expect(isDownloaded(url1)).toBe(false);
+
+    // Click Cancel compression before sticker 2 resolves
+    const cancelBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Cancel compression')
+    ) as HTMLButtonElement;
+    cancelBtn.click();
+    resolveSecondFetch(makeMockResponse());
+    await cancelledRun;
+
+    // Neither sticker should be marked as downloaded after cancellation
+    expect(isDownloaded(url1)).toBe(false);
+    expect(isDownloaded(url2)).toBe(false);
+    expect(createObjSpy).not.toHaveBeenCalled();
+
+    // 2) Now run a full uncancelled ZIP download -> BOTH get marked ONLY after ZIP blob triggers download
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(makeMockResponse()));
+
+    await executeDownload(
+      'zip',
+      [url1, url2],
+      { onRefreshUI: () => {} },
+      { staticFormat: 'original', animatedFormat: 'original' }
+    );
+
+    expect(createObjSpy).toHaveBeenCalledTimes(1);
+    expect(isDownloaded(url1)).toBe(true);
+    expect(isDownloaded(url2)).toBe(true);
+  });
+
+  it('rejects HTTP 403 / text/html Access Denied responses in ZIP mode without packing or marking them downloaded', async () => {
+    localStorage.setItem(STORAGE_KEYS.language, 'en');
+    const expiredUrl = 'https://cdn.tiktok.com/expired_403.webp?x-expires=1000';
+    const validUrl = 'https://cdn.tiktok.com/valid_200.webp?x-expires=9999999999';
+    const html403 = '<HTML><HEAD><TITLE>Access Denied</TITLE></HEAD></HTML>';
+    const validWebpBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]);
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === expiredUrl) {
+        return Promise.resolve({
+          ok: false,
+          status: 403,
+          headers: new Headers({ 'content-type': 'text/html' }),
+          blob: async () => new Blob([html403], { type: 'text/html' }),
+        } as unknown as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'image/webp' }),
+        blob: async () => new Blob([validWebpBytes], { type: 'image/webp' }),
+      } as unknown as Response);
+    });
+
+    const createObjSpy = vi
+      .spyOn(window.URL, 'createObjectURL')
+      .mockReturnValue('blob:mock-zip-partial');
+    vi.spyOn(window.URL, 'revokeObjectURL').mockImplementation(() => {});
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+
+    // 1) Mixed batch: only valid sticker packed & marked downloaded; 403 skipped
+    await executeDownload(
+      'zip',
+      [expiredUrl, validUrl],
+      { onRefreshUI: () => {} },
+      { staticFormat: 'original', animatedFormat: 'original' }
+    );
+
+    expect(createObjSpy).toHaveBeenCalledTimes(1);
+    expect(isDownloaded(expiredUrl)).toBe(false);
+    expect(isDownloaded(validUrl)).toBe(true);
+    expect(document.body.textContent).toContain('1 expired or failed');
+    expect(alertSpy).not.toHaveBeenCalled();
+
+    // 2) All-403 batch: no ZIP created, 0 marked downloaded, alerts user clearly
+    createObjSpy.mockClear();
+    await executeDownload(
+      'zip',
+      [expiredUrl],
+      { onRefreshUI: () => {} },
+      { staticFormat: 'original', animatedFormat: 'original' }
+    );
+
+    expect(createObjSpy).not.toHaveBeenCalled();
+    expect(isDownloaded(expiredUrl)).toBe(false);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+    expect(alertSpy.mock.calls[0][0]).toContain('expired');
+  });
+
+  it('exposes local chat cache controls in Settings modal and formats byte sizes cleanly', () => {
+    localStorage.setItem(STORAGE_KEYS.language, 'en');
+    expect(formatCacheBytes(0)).toBe('0 KB');
+    expect(formatCacheBytes(512 * 1024)).toBe('512 KB');
+    expect(formatCacheBytes(48.2 * 1024 * 1024)).toBe('48.2 MB');
+
+    showSettingsModal({
+      onLanguageChanged: () => {},
+      onResetIndivButtonsVisual: () => {},
+      onRefreshUI: () => {},
+    });
+
+    const toggle = document.querySelector('button[data-setting="cache-enabled"]') as HTMLButtonElement;
+    const maxSelect = document.querySelector('select[data-setting="cache-max-count"]') as HTMLSelectElement;
+    const retSelect = document.querySelector('select[data-setting="cache-retention-days"]') as HTMLSelectElement;
+    expect(toggle).not.toBeNull();
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(maxSelect.value).toBe('0');
+    expect(retSelect.value).toBe('180');
+
+    maxSelect.value = '500';
+    maxSelect.dispatchEvent(new Event('change'));
+    retSelect.value = '90';
+    retSelect.dispatchEvent(new Event('change'));
+    expect(getCacheMaxCount()).toBe(500);
+    expect(getCacheRetentionDays()).toBe(90);
+
+    toggle.click();
+    expect(getCacheEnabled()).toBe(false);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(maxSelect.disabled).toBe(true);
+    expect(retSelect.disabled).toBe(true);
   });
 });

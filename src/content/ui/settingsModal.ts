@@ -2,16 +2,35 @@ import { createResponsiveScaler, isMobileDevice } from '../device';
 import { SUPPORTED_LANGUAGES, t } from '../i18n';
 import { STORAGE_KEYS } from '../selectors';
 import {
+  clearStickerCache,
+  formatCacheBytes,
+  getStickerCacheStats,
+  pruneStickerCache,
+  stopBackgroundCacheQueue,
+} from '../stickerCache';
+import {
   clearAllAppStorage,
   clearDownloadHistoryStorage,
   getAnimatedFormat,
+  getCacheEnabled,
+  getCacheMaxCount,
+  getCacheRetentionDays,
   getDelay,
   getStaticFormat,
   setAnimatedFormat,
+  setCacheEnabled,
+  setCacheMaxCount,
+  setCacheRetentionDays,
   setStaticFormat,
 } from '../storage';
 import { ensureModalAnimationsStyle } from '../styles';
-import type { AnimatedFormat, StaticFormat } from '../types';
+import type {
+  AnimatedFormat,
+  CacheMaxCount,
+  CacheRetentionDays,
+  StaticFormat,
+  StickerCacheStats,
+} from '../types';
 import { applyFixedViewportOverlay, createCloseButton, createDragHandle } from './primitives';
 
 export interface SettingsModalCallbacks {
@@ -48,13 +67,13 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
   modal.style.position = 'relative';
   modal.style.backgroundColor = '#252525';
   modal.style.borderRadius = isMobile ? '20px 20px 0 0' : '16px';
-  modal.style.padding = isMobile ? `${s(16)} ${s(20)} ${s(24)} ${s(20)}` : '24px 28px';
+  modal.style.padding = isMobile ? `${s(16)} ${s(20)} ${s(24)} ${s(20)}` : '20px 24px';
   if (isMobile) {
     modal.style.paddingBottom = `calc(${s(24)} + env(safe-area-inset-bottom, 0px))`;
   }
   modal.style.width = isMobile ? '100%' : '85%';
-  modal.style.maxWidth = isMobile ? '100%' : '400px';
-  modal.style.maxHeight = isMobile ? '85%' : '80%';
+  modal.style.maxWidth = isMobile ? '100%' : '420px';
+  modal.style.maxHeight = isMobile ? '88%' : '90%';
   modal.style.overflowY = 'auto';
   modal.style.boxSizing = 'border-box';
   modal.style.display = 'flex';
@@ -64,7 +83,7 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
     : '0 10px 40px rgba(0,0,0,0.6)';
   modal.style.color = 'white';
   modal.style.fontFamily = 'sans-serif';
-  modal.style.gap = isMobile ? s(14) : '16px';
+  modal.style.gap = isMobile ? s(14) : '13px';
 
   if (isMobile) {
     modal.style.animation = 'ttSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1)';
@@ -251,9 +270,265 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
   formatsRow.appendChild(animatedFormatContainer);
   modal.appendChild(formatsRow);
 
+  // Local Chat Sticker Cache section (IndexedDB, /messages only)
+  const cacheCard = document.createElement('div');
+  cacheCard.className = 'tt-settings-cache-card';
+  cacheCard.style.display = 'flex';
+  cacheCard.style.flexDirection = 'column';
+  cacheCard.style.gap = s(10);
+  cacheCard.style.padding = s(12);
+  cacheCard.style.borderRadius = s(10);
+  cacheCard.style.backgroundColor = 'rgba(255, 255, 255, 0.04)';
+  cacheCard.style.border = '1px solid rgba(255, 255, 255, 0.08)';
+
+  const cacheHeaderRow = document.createElement('div');
+  cacheHeaderRow.style.display = 'flex';
+  cacheHeaderRow.style.alignItems = 'center';
+  cacheHeaderRow.style.justifyContent = 'space-between';
+  cacheHeaderRow.style.gap = s(10);
+
+  const cacheTitleWrap = document.createElement('div');
+  cacheTitleWrap.style.display = 'flex';
+  cacheTitleWrap.style.flexDirection = 'column';
+  cacheTitleWrap.style.gap = '2px';
+  cacheTitleWrap.style.minWidth = '0';
+
+  const cacheTitle = document.createElement('span');
+  cacheTitle.innerText = t('cacheLocalTitle');
+  cacheTitle.style.fontSize = s(13);
+  cacheTitle.style.fontWeight = '700';
+  cacheTitle.style.color = '#ffffff';
+
+  const cacheHint = document.createElement('span');
+  cacheHint.innerText = t('cacheLocalHint');
+  cacheHint.style.fontSize = s(11);
+  cacheHint.style.color = 'rgba(255, 255, 255, 0.56)';
+  cacheHint.style.lineHeight = '1.3';
+
+  cacheTitleWrap.appendChild(cacheTitle);
+  cacheTitleWrap.appendChild(cacheHint);
+
+  let cacheEnabled = getCacheEnabled();
+  const cacheToggleBtn = document.createElement('button');
+  cacheToggleBtn.type = 'button';
+  cacheToggleBtn.setAttribute('role', 'switch');
+  cacheToggleBtn.dataset.setting = 'cache-enabled';
+  cacheToggleBtn.style.position = 'relative';
+  cacheToggleBtn.style.width = '40px';
+  cacheToggleBtn.style.height = '22px';
+  cacheToggleBtn.style.borderRadius = '11px';
+  cacheToggleBtn.style.border = 'none';
+  cacheToggleBtn.style.padding = '0';
+  cacheToggleBtn.style.cursor = 'pointer';
+  cacheToggleBtn.style.flexShrink = '0';
+  cacheToggleBtn.style.transition = 'background-color 0.18s ease';
+
+  const cacheToggleKnob = document.createElement('span');
+  cacheToggleKnob.style.position = 'absolute';
+  cacheToggleKnob.style.top = '2px';
+  cacheToggleKnob.style.left = '2px';
+  cacheToggleKnob.style.width = '18px';
+  cacheToggleKnob.style.height = '18px';
+  cacheToggleKnob.style.borderRadius = '50%';
+  cacheToggleKnob.style.backgroundColor = '#ffffff';
+  cacheToggleKnob.style.transition = 'transform 0.18s ease';
+  cacheToggleBtn.appendChild(cacheToggleKnob);
+
+  cacheHeaderRow.appendChild(cacheTitleWrap);
+  cacheHeaderRow.appendChild(cacheToggleBtn);
+  cacheCard.appendChild(cacheHeaderRow);
+
+  const cacheControlsRow = document.createElement('div');
+  cacheControlsRow.style.display = 'grid';
+  cacheControlsRow.style.gridTemplateColumns = '1fr 1fr';
+  cacheControlsRow.style.alignItems = 'end';
+  cacheControlsRow.style.gap = s(10);
+  cacheControlsRow.style.transition = 'opacity 0.18s ease';
+
+  const maxCountWrap = document.createElement('div');
+  maxCountWrap.style.display = 'flex';
+  maxCountWrap.style.flexDirection = 'column';
+  maxCountWrap.style.gap = s(5);
+
+  const maxCountLabel = document.createElement('label');
+  maxCountLabel.innerText = t('cacheMaxCountLabel');
+  maxCountLabel.style.fontSize = s(12);
+  maxCountLabel.style.color = '#ccc';
+
+  const maxCountSelect = document.createElement('select');
+  maxCountSelect.dataset.setting = 'cache-max-count';
+  maxCountSelect.style.padding = s(7);
+  maxCountSelect.style.borderRadius = s(6);
+  maxCountSelect.style.backgroundColor = '#333';
+  maxCountSelect.style.color = 'white';
+  maxCountSelect.style.border = '1px solid #555';
+  maxCountSelect.style.fontSize = s(12);
+  maxCountSelect.style.cursor = 'pointer';
+  maxCountSelect.style.width = '100%';
+  maxCountSelect.style.boxSizing = 'border-box';
+
+  const maxCountOptions: CacheMaxCount[] = [0, 200, 500, 1000, 2000];
+  const currentMaxCount = getCacheMaxCount();
+  const formatMaxCountOption = (val: CacheMaxCount): string =>
+    val === 0 ? t('cacheUnlimited') : String(val);
+
+  maxCountOptions.forEach((val) => {
+    const opt = document.createElement('option');
+    opt.value = String(val);
+    opt.innerText = formatMaxCountOption(val);
+    if (val === currentMaxCount) opt.selected = true;
+    maxCountSelect.appendChild(opt);
+  });
+
+  maxCountWrap.appendChild(maxCountLabel);
+  maxCountWrap.appendChild(maxCountSelect);
+
+  const retentionWrap = document.createElement('div');
+  retentionWrap.style.display = 'flex';
+  retentionWrap.style.flexDirection = 'column';
+  retentionWrap.style.gap = s(5);
+
+  const retentionLabel = document.createElement('label');
+  retentionLabel.innerText = t('cacheRetentionLabel');
+  retentionLabel.style.fontSize = s(12);
+  retentionLabel.style.color = '#ccc';
+
+  const retentionSelect = document.createElement('select');
+  retentionSelect.dataset.setting = 'cache-retention-days';
+  retentionSelect.style.padding = s(7);
+  retentionSelect.style.borderRadius = s(6);
+  retentionSelect.style.backgroundColor = '#333';
+  retentionSelect.style.color = 'white';
+  retentionSelect.style.border = '1px solid #555';
+  retentionSelect.style.fontSize = s(12);
+  retentionSelect.style.cursor = 'pointer';
+  retentionSelect.style.width = '100%';
+  retentionSelect.style.boxSizing = 'border-box';
+
+  const retentionOptions: CacheRetentionDays[] = [30, 90, 180, 365, 0];
+  const currentRetention = getCacheRetentionDays();
+  const formatRetentionOption = (days: CacheRetentionDays): string =>
+    days === 0 ? t('cacheForever') : t('cacheDays', { days });
+
+  retentionOptions.forEach((days) => {
+    const opt = document.createElement('option');
+    opt.value = String(days);
+    opt.innerText = formatRetentionOption(days);
+    if (days === currentRetention) opt.selected = true;
+    retentionSelect.appendChild(opt);
+  });
+
+  retentionWrap.appendChild(retentionLabel);
+  retentionWrap.appendChild(retentionSelect);
+
+  cacheControlsRow.appendChild(maxCountWrap);
+  cacheControlsRow.appendChild(retentionWrap);
+  cacheCard.appendChild(cacheControlsRow);
+
+  const cacheFooterRow = document.createElement('div');
+  cacheFooterRow.style.display = 'flex';
+  cacheFooterRow.style.alignItems = 'center';
+  cacheFooterRow.style.justifyContent = 'space-between';
+  cacheFooterRow.style.gap = s(8);
+  cacheFooterRow.style.paddingTop = s(2);
+
+  let latestStats: StickerCacheStats = { count: 0, totalBytes: 0 };
+  const cacheStatsEl = document.createElement('span');
+  cacheStatsEl.className = 'tt-cache-stats-label';
+  cacheStatsEl.style.fontSize = s(11);
+  cacheStatsEl.style.color = 'rgba(255, 255, 255, 0.62)';
+  cacheStatsEl.innerText = t('cacheEmpty');
+
+  const btnClearCache = document.createElement('button');
+  btnClearCache.type = 'button';
+  btnClearCache.dataset.action = 'clear-cache';
+  btnClearCache.innerText = t('clearCache');
+  btnClearCache.style.padding = `${s(5)} ${s(10)}`;
+  btnClearCache.style.borderRadius = s(6);
+  btnClearCache.style.border = '1px solid rgba(255, 255, 255, 0.22)';
+  btnClearCache.style.backgroundColor = 'transparent';
+  btnClearCache.style.color = '#e0e0e0';
+  btnClearCache.style.fontSize = s(11);
+  btnClearCache.style.fontWeight = '600';
+  btnClearCache.style.cursor = 'pointer';
+  btnClearCache.style.whiteSpace = 'nowrap';
+  btnClearCache.style.transition = 'all 0.15s ease';
+
+  const renderCacheStats = (stats: StickerCacheStats) => {
+    latestStats = stats;
+    if (stats.count === 0) {
+      cacheStatsEl.innerText = t('cacheEmpty');
+      btnClearCache.disabled = true;
+      btnClearCache.style.opacity = '0.35';
+      btnClearCache.style.cursor = 'not-allowed';
+    } else {
+      cacheStatsEl.innerText = t('cacheStatsText', {
+        count: stats.count,
+        size: formatCacheBytes(stats.totalBytes),
+      });
+      btnClearCache.disabled = false;
+      btnClearCache.style.opacity = '1';
+      btnClearCache.style.cursor = 'pointer';
+    }
+  };
+
+  const refreshCacheStats = () => {
+    void getStickerCacheStats().then((stats) => {
+      if (overlay.isConnected) {
+        renderCacheStats(stats);
+      }
+    });
+  };
+
+  const syncCacheToggleUI = () => {
+    cacheToggleBtn.setAttribute('aria-checked', String(cacheEnabled));
+    cacheToggleBtn.style.backgroundColor = cacheEnabled ? '#fe2c55' : '#4a4a4a';
+    cacheToggleKnob.style.transform = cacheEnabled ? 'translateX(18px)' : 'translateX(0)';
+    maxCountSelect.disabled = !cacheEnabled;
+    retentionSelect.disabled = !cacheEnabled;
+    cacheControlsRow.style.opacity = cacheEnabled ? '1' : '0.45';
+  };
+
+  syncCacheToggleUI();
+  renderCacheStats(latestStats);
+
+  cacheToggleBtn.onclick = () => {
+    cacheEnabled = !cacheEnabled;
+    setCacheEnabled(cacheEnabled);
+    syncCacheToggleUI();
+    if (!cacheEnabled) {
+      stopBackgroundCacheQueue();
+    }
+  };
+
+  maxCountSelect.onchange = () => {
+    setCacheMaxCount(Number(maxCountSelect.value) as CacheMaxCount);
+    void pruneStickerCache().then(refreshCacheStats);
+  };
+
+  retentionSelect.onchange = () => {
+    setCacheRetentionDays(Number(retentionSelect.value) as CacheRetentionDays);
+    void pruneStickerCache().then(refreshCacheStats);
+  };
+
+  btnClearCache.onclick = () => {
+    if (btnClearCache.disabled) return;
+    if (confirm(t('confirmClearCache'))) {
+      void clearStickerCache().then(() => {
+        renderCacheStats({ count: 0, totalBytes: 0 });
+        callbacks.onRefreshUI();
+      });
+    }
+  };
+
+  cacheFooterRow.appendChild(cacheStatsEl);
+  cacheFooterRow.appendChild(btnClearCache);
+  cacheCard.appendChild(cacheFooterRow);
+  modal.appendChild(cacheCard);
+
   const btnClear = document.createElement('button');
   btnClear.innerText = t('clearHistory');
-  btnClear.style.padding = s(12);
+  btnClear.style.padding = isMobile ? s(12) : '10px';
   btnClear.style.borderRadius = s(8);
   btnClear.style.border = '1.5px solid #fe2c55';
   btnClear.style.backgroundColor = 'transparent';
@@ -283,7 +558,7 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
 
   const btnClearAll = document.createElement('button');
   btnClearAll.innerText = t('clearAllData');
-  btnClearAll.style.padding = s(12);
+  btnClearAll.style.padding = isMobile ? s(12) : '10px';
   btnClearAll.style.borderRadius = s(8);
   btnClearAll.style.border = '1.5px solid #FE004F';
   btnClearAll.style.backgroundColor = 'transparent';
@@ -303,6 +578,7 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
   btnClearAll.onclick = () => {
     if (confirm(t('confirmClearAllData'))) {
       clearAllAppStorage();
+      void clearStickerCache();
       callbacks.onResetIndivButtonsVisual();
       alert(t('allDataCleared'));
       close();
@@ -313,7 +589,7 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
 
   const btnClose = document.createElement('button');
   btnClose.innerText = t('close');
-  btnClose.style.padding = s(12);
+  btnClose.style.padding = isMobile ? s(12) : '10px';
   btnClose.style.borderRadius = s(8);
   btnClose.style.border = 'none';
   btnClose.style.backgroundColor = '#444';
@@ -338,9 +614,22 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
     delayLabel.innerText = t('delayLabel');
     staticFormatLabel.innerText = t('formatStaticLabel');
     animatedFormatLabel.innerText = t('formatAnimatedLabel');
+    cacheTitle.innerText = t('cacheLocalTitle');
+    cacheHint.innerText = t('cacheLocalHint');
+    maxCountLabel.innerText = t('cacheMaxCountLabel');
+    retentionLabel.innerText = t('cacheRetentionLabel');
+    btnClearCache.innerText = t('clearCache');
+    renderCacheStats(latestStats);
     btnClear.innerText = t('clearHistory');
     btnClearAll.innerText = t('clearAllData');
     btnClose.innerText = t('close');
+
+    Array.from(maxCountSelect.options).forEach((opt) => {
+      opt.innerText = formatMaxCountOption(Number(opt.value) as CacheMaxCount);
+    });
+    Array.from(retentionSelect.options).forEach((opt) => {
+      opt.innerText = formatRetentionOption(Number(opt.value) as CacheRetentionDays);
+    });
 
     Array.from(staticFormatSelect.options).forEach((opt) => {
       const match = staticOptions.find((item) => item.value === opt.value);
@@ -361,4 +650,5 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
 
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
+  refreshCacheStats();
 };

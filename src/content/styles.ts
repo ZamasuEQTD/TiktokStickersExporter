@@ -63,6 +63,173 @@ export const ensureModalAnimationsStyle = (): void => {
         background-color: transparent;
         transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
       }
+      .tt-sticker-grid-item.tt-sticker-expired {
+        overflow: hidden;
+        background-color: #1b1b1b;
+      }
+      .tt-sticker-grid-item.tt-sticker-expired::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border: 1px dashed rgba(255, 255, 255, 0.26);
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 3;
+        box-sizing: border-box;
+        transition: border-color 0.16s ease;
+      }
+      .tt-sticker-grid-item.tt-sticker-deleted {
+        overflow: hidden;
+        background-color: #181818;
+      }
+      .tt-sticker-grid-item.tt-sticker-cached-rescued {
+        overflow: hidden;
+      }
+      .tt-sticker-grid-item.tt-sticker-deleted::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border: 1px solid rgba(255, 255, 255, 0.10);
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 3;
+        box-sizing: border-box;
+        transition: border-color 0.16s ease;
+      }
+      .tt-sticker-expired-badge,
+      .tt-sticker-deleted-badge,
+      .tt-sticker-cached-badge {
+        position: absolute;
+        top: 4px;
+        width: 19px;
+        height: 19px;
+        border-radius: 50%;
+        background-color: rgba(18, 18, 18, 0.8);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 4;
+        box-sizing: border-box;
+        backdrop-filter: blur(4px);
+      }
+      .tt-sticker-expired-badge,
+      .tt-sticker-deleted-badge {
+        right: 4px;
+      }
+      .tt-sticker-cached-badge {
+        left: 4px;
+        color: #2ed573;
+      }
+      .tt-sticker-expired-badge {
+        color: #f5a623;
+      }
+      .tt-sticker-deleted-badge {
+        color: #ff5c77;
+      }
+      .tt-day-expired-pill,
+      .tt-day-deleted-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 12px;
+        line-height: 1.25;
+        flex-shrink: 0;
+        background-color: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      .tt-day-expired-pill {
+        color: #f5a623;
+      }
+      .tt-day-deleted-pill {
+        color: #ff5c77;
+      }
+      .tt-expired-preview-strip {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 auto 14px auto;
+      }
+      .tt-expired-preview-tile {
+        position: relative;
+        width: 54px;
+        height: 54px;
+        border-radius: 9px;
+        overflow: hidden;
+        background-color: #242424;
+        border: 1px dashed rgba(255, 255, 255, 0.24);
+        box-sizing: border-box;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .tt-expired-preview-tile.tt-preview-single {
+        width: 64px;
+        height: 64px;
+        border-radius: 11px;
+      }
+      .tt-expired-preview-tile.tt-preview-deleted {
+        border-style: solid;
+        border-color: rgba(255, 255, 255, 0.12);
+      }
+      .tt-expired-preview-tile img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        filter: grayscale(100%);
+        opacity: 0.72;
+      }
+      .tt-expired-preview-count-tile {
+        position: relative;
+        width: 58px;
+        height: 58px;
+        border-radius: 10px;
+        background-color: rgba(255, 255, 255, 0.05);
+        border: 1px dashed rgba(255, 255, 255, 0.24);
+        box-sizing: border-box;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+      }
+      .tt-expired-preview-count-tile.tt-preview-deleted {
+        border-style: solid;
+        border-color: rgba(255, 255, 255, 0.12);
+      }
+      .tt-expired-preview-count-tile.tt-preview-compact {
+        width: 54px;
+        height: 54px;
+        border-radius: 9px;
+      }
+      .tt-expired-preview-count-num {
+        font-size: 15px;
+        font-weight: 700;
+        line-height: 1;
+      }
+      .tt-expired-preview-mini-badge {
+        position: absolute;
+        top: 3px;
+        right: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background-color: rgba(18, 18, 18, 0.84);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+      }
       @media (hover: hover) and (pointer: fine) {
         .tt-sticker-grid-item:hover {
           transform: scale(1.18);
@@ -70,6 +237,18 @@ export const ensureModalAnimationsStyle = (): void => {
         }
         .tt-sticker-grid-item:hover img {
           box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
+        }
+        .tt-sticker-grid-item.tt-sticker-expired:hover {
+          transform: scale(1.05);
+        }
+        .tt-sticker-grid-item.tt-sticker-expired:hover::after {
+          border-color: rgba(255, 255, 255, 0.46);
+        }
+        .tt-sticker-grid-item.tt-sticker-deleted:hover {
+          transform: scale(1.03);
+        }
+        .tt-sticker-grid-item.tt-sticker-deleted:hover::after {
+          border-color: rgba(255, 255, 255, 0.22);
         }
       }
     `;

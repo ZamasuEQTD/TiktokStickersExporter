@@ -1,5 +1,5 @@
 import { isAnimatedStickerBlob } from '../converter';
-import { fetchStickerWithCacheFallback, getExtension } from '../downloader';
+import { loadStickerBlob } from '../downloader';
 import { t } from '../i18n';
 import { ELEMENT_IDS } from '../selectors';
 import { getDefaultDownloadFormatConfig } from '../storage';
@@ -233,9 +233,7 @@ export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): vo
 
   void (async () => {
     try {
-      const res = await fetchStickerWithCacheFallback(stickerUrl);
-      const ext = getExtension(res);
-      const blob = await res.blob();
+      const { blob, ext } = await loadStickerBlob(stickerUrl);
       if (closed) return;
       const animated = await isAnimatedStickerBlob(blob, ext);
       renderOptions(animated, { blob, ext });

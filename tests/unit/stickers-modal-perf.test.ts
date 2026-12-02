@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { STORAGE_KEYS } from '../../src/content/selectors';
+import * as stickerCache from '../../src/content/stickerCache';
 import { resetStorageCache, saveConversationScanState } from '../../src/content/storage';
 import { showCustomConfirm } from '../../src/content/ui/stickersModal';
 
@@ -183,5 +184,275 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
     oct20Btn.click();
     expect(oct20Btn.dataset.selected).toBe('all');
     expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(6\)/);
+  });
+
+  it('frames expired stickers, blocks selecting them, and opens renewal dialog for sticker/day/tab actions', () => {
+    const convId = 'expired_chat';
+    const pastExp = Math.floor(Date.now() / 1000) - 86400 * 10;
+    const futureExp = Math.floor(Date.now() / 1000) + 86400 * 25;
+
+    const valid1 = `https://cdn.tiktok.com/m1.webp?x-expires=${futureExp}`;
+    const valid2 = `https://cdn.tiktok.com/m2.webp?x-expires=${futureExp}`;
+    const expMixed = `https://cdn.tiktok.com/m3.webp?x-expires=${pastExp}`;
+    const expDay1 = `https://cdn.tiktok.com/o1.webp?x-expires=${pastExp}`;
+    const expDay2 = `https://cdn.tiktok.com/o2.webp?x-expires=${pastExp}`;
+
+    saveConversationScanState({
+      conversationId: convId,
+      hasReachedBeginning: true,
+      lastScanTimestamp: Date.now(),
+      newestKnownStickerId: null,
+      stickers: [
+        { id: 'https://cdn.tiktok.com/m1.webp', url: valid1, dateKey: 'October 20, 2026', discoveredAt: 5 },
+        { id: 'https://cdn.tiktok.com/m2.webp', url: valid2, dateKey: 'October 20, 2026', discoveredAt: 4 },
+        { id: 'https://cdn.tiktok.com/m3.webp', url: expMixed, dateKey: 'October 20, 2026', discoveredAt: 3 },
+        { id: 'https://cdn.tiktok.com/o1.webp', url: expDay1, dateKey: 'October 15, 2026', discoveredAt: 2 },
+        { id: 'https://cdn.tiktok.com/o2.webp', url: expDay2, dateKey: 'October 15, 2026', discoveredAt: 1 },
+      ],
+    });
+
+    const scanCalls: unknown[] = [];
+    void showCustomConfirm([valid1, valid2, expMixed, expDay1, expDay2], [], convId, {
+      onRequestScan: (opts) => scanCalls.push(opts),
+    });
+
+    // Only the 2 valid new stickers are pre-selected (the 3 expired ones are excluded!)
+    expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(2\)/);
+
+    const expiredCells = Array.from(
+      document.querySelectorAll('.tt-sticker-grid-item.tt-sticker-expired')
+    ) as HTMLElement[];
+    expect(expiredCells).toHaveLength(3);
+    expiredCells.forEach((cell) => {
+      expect(cell.dataset.expired).toBe('true');
+      expect(cell.querySelector('.tt-sticker-expired-badge')).not.toBeNull();
+    });
+
+    // Day headers show expired pills
+    expect(document.querySelectorAll('.tt-day-expired-pill')).toHaveLength(2);
+
+    // Clicking an expired sticker opens renewal dialog without changing selection count
+    expiredCells[0].click();
+    let dialog = document.getElementById('tt-expired-sticker-dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.dataset.expiredDialogKind).toBe('sticker');
+    expect(dialog!.querySelector('[data-action="scan-until-date"]')).not.toBeNull();
+    expect(dialog!.querySelector('[data-action="scan-full-chat"]')).not.toBeNull();
+    expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(2\)/);
+
+    // Dismissing keeps modal open
+    (dialog!.querySelector('[data-action="dismiss"]') as HTMLButtonElement).click();
+    expect(document.getElementById('tt-expired-sticker-dialog')).toBeNull();
+
+    // Mixed day: click "Deselect day" silently deselects valid stickers without dialog
+    const dayGroups = Array.from(document.querySelectorAll('.tt-sticker-date-group'));
+    const mixedDayBtn = dayGroups[0].querySelector('button') as HTMLButtonElement;
+    mixedDayBtn.click();
+    expect(document.getElementById('tt-expired-sticker-dialog')).toBeNull();
+    expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(0\)/);
+
+    // Mixed day: click "Select day" IMMEDIATELY selects the 2 available stickers and opens compact 2-button dayPartial dialog
+    mixedDayBtn.click();
+    dialog = document.getElementById('tt-expired-sticker-dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.dataset.expiredDialogKind).toBe('dayPartial');
+    expect(dialog!.querySelector('.tt-expired-preview-strip')).not.toBeNull();
+    expect(dialog!.querySelector('[data-action="select-available"]')).toBeNull();
+    expect(dialog!.querySelector('[data-action="scan-until-date"]')).not.toBeNull();
+    expect(dialog!.querySelector('[data-action="scan-full-chat"]')).toBeNull();
+    expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(2\)/);
+
+    // Dismissing with "Understood" closes dialog while keeping the 2 available stickers selected
+    (dialog!.querySelector('[data-action="dismiss"]') as HTMLButtonElement).click();
+    expect(document.getElementById('tt-expired-sticker-dialog')).toBeNull();
+    expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(2\)/);
+
+    // 100%-expired day: click "Select day" opens dayAll dialog (1 scan button + ghost Cancel) and triggers untilDate scan
+    const allExpiredDayBtn = dayGroups[1].querySelector('button') as HTMLButtonElement;
+    allExpiredDayBtn.click();
+    dialog = document.getElementById('tt-expired-sticker-dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.dataset.expiredDialogKind).toBe('dayAll');
+    expect(dialog!.querySelector('[data-action="scan-full-chat"]')).toBeNull();
+    (dialog!.querySelector('[data-action="scan-until-date"]') as HTMLButtonElement).click();
+
+    expect(scanCalls).toHaveLength(1);
+    expect(scanCalls[0]).toMatchObject({
+      mode: 'untilDate',
+      targetDateLabel: expect.any(String),
+      targetDateTimestamp: expect.any(Number),
+    });
+  });
+
+  it('handles Select all on 100%-expired tabs without turning into Cancel selection and triggers full scan', () => {
+    const convId = 'all_expired_tab';
+    const pastExp = Math.floor(Date.now() / 1000) - 86400 * 5;
+    const exp1 = `https://cdn.tiktok.com/ae1.webp?x-expires=${pastExp}`;
+    const exp2 = `https://cdn.tiktok.com/ae2.webp?x-expires=${pastExp}`;
+
+    saveConversationScanState({
+      conversationId: convId,
+      hasReachedBeginning: true,
+      lastScanTimestamp: Date.now(),
+      newestKnownStickerId: null,
+      stickers: [
+        { id: 'https://cdn.tiktok.com/ae1.webp', url: exp1, dateKey: 'June 29, 2026', discoveredAt: 2 },
+        { id: 'https://cdn.tiktok.com/ae2.webp', url: exp2, dateKey: 'June 29, 2026', discoveredAt: 1 },
+      ],
+    });
+
+    const scanCalls: unknown[] = [];
+    void showCustomConfirm([exp1, exp2], [], convId, {
+      onRequestScan: (opts) => scanCalls.push(opts),
+    });
+
+    expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(0\)/);
+    const selectAllBtn = Array.from(document.querySelectorAll('button')).find(
+      (b) => b.innerText === 'Select all'
+    ) as HTMLButtonElement;
+    expect(selectAllBtn).toBeDefined();
+
+    selectAllBtn.click();
+    const dialog = document.getElementById('tt-expired-sticker-dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.dataset.expiredDialogKind).toBe('tabAll');
+    (dialog!.querySelector('[data-action="scan-full-chat"]') as HTMLButtonElement).click();
+
+    expect(scanCalls).toEqual([{ mode: 'full' }]);
+  });
+
+  it('renders deleted stickers with trash chip/badge, disables 100%-deleted days in modal & Select dates calendar', () => {
+    const convId = 'deleted_chat';
+    const pastExp = Math.floor(Date.now() / 1000) - 86400 * 10;
+    const futureExp = Math.floor(Date.now() / 1000) + 86400 * 25;
+
+    const valid1 = `https://cdn.tiktok.com/dv1.webp?x-expires=${futureExp}`;
+    const delMixed = `https://cdn.tiktok.com/dm1.webp?x-expires=${pastExp}`;
+    const delDayOnly = `https://cdn.tiktok.com/dd1.webp?x-expires=${pastExp}`;
+
+    saveConversationScanState({
+      conversationId: convId,
+      hasReachedBeginning: true,
+      lastScanTimestamp: Date.now(),
+      newestKnownStickerId: null,
+      stickers: [
+        { id: 'https://cdn.tiktok.com/dv1.webp', url: valid1, dateKey: 'October 20, 2026', discoveredAt: 3 },
+        {
+          id: 'https://cdn.tiktok.com/dm1.webp',
+          url: delMixed,
+          dateKey: 'October 20, 2026',
+          discoveredAt: 2,
+          deletedFromChat: true,
+        },
+        {
+          id: 'https://cdn.tiktok.com/dd1.webp',
+          url: delDayOnly,
+          dateKey: 'October 15, 2026',
+          discoveredAt: 1,
+          deletedFromChat: true,
+        },
+      ],
+    });
+
+    void showCustomConfirm([valid1, delMixed, delDayOnly], [], convId, {
+      onRequestScan: () => {},
+    });
+
+    // Only the 1 valid sticker is pre-selected
+    expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(1\)/);
+
+    const deletedCells = Array.from(
+      document.querySelectorAll('.tt-sticker-grid-item.tt-sticker-deleted')
+    ) as HTMLElement[];
+    expect(deletedCells).toHaveLength(2);
+    deletedCells.forEach((cell) => {
+      expect(cell.dataset.deleted).toBe('true');
+      expect(cell.querySelector('.tt-sticker-deleted-badge')).not.toBeNull();
+    });
+
+    // Both days show the subtle trash pill
+    expect(document.querySelectorAll('.tt-day-deleted-pill')).toHaveLength(2);
+
+    // 100%-deleted day ("October 15, 2026") disables its Select day button
+    const dayGroups = Array.from(document.querySelectorAll('.tt-sticker-date-group'));
+    const deletedDayBtn = dayGroups[1].querySelector('button') as HTMLButtonElement;
+    expect(deletedDayBtn.disabled).toBe(true);
+
+    // Clicking a deleted sticker opens deletedSticker dialog with NO scan buttons
+    deletedCells[0].click();
+    const dialog = document.getElementById('tt-expired-sticker-dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.dataset.expiredDialogKind).toBe('deletedSticker');
+    expect(dialog!.querySelector('[data-action="scan-until-date"]')).toBeNull();
+    expect(dialog!.querySelector('[data-action="scan-full-chat"]')).toBeNull();
+    (dialog!.querySelector('[data-action="dismiss"]') as HTMLButtonElement).click();
+
+    // Opening Select dates calendar disables the 100%-deleted day ("October 15, 2026")
+    const selectDatesBtn = document.querySelector('.tt-calendar-select-btn') as HTMLButtonElement;
+    selectDatesBtn.click();
+    const calPopover = document.getElementById('tt-date-calendar-popover')!;
+    const oct15Btn = calPopover.querySelector(
+      'button[data-date-key="October 15, 2026"]'
+    ) as HTMLButtonElement;
+    expect(oct15Btn).not.toBeNull();
+    expect(oct15Btn.disabled).toBe(true);
+    expect(oct15Btn.dataset.disabledReason).toBe('deleted');
+  });
+
+  it('keeps a 100%-deleted day ENABLED and selectable (with zero dialog) when rescued by local cache', () => {
+    const convId = 'cached_deleted_day_chat';
+    const pastExp = Math.floor(Date.now() / 1000) - 86400 * 10;
+    const rescuedDeleted = `https://cdn.tiktok.com/cached_del_only.webp?x-expires=${pastExp}`;
+
+    const spy = vi.spyOn(stickerCache, 'isStickerCachedSync').mockImplementation((u) =>
+      u.startsWith('https://cdn.tiktok.com/cached_del_only.webp')
+    );
+
+    try {
+      saveConversationScanState({
+        conversationId: convId,
+        hasReachedBeginning: true,
+        lastScanTimestamp: Date.now(),
+        newestKnownStickerId: null,
+        stickers: [
+          {
+            id: 'https://cdn.tiktok.com/cached_del_only.webp',
+            url: rescuedDeleted,
+            dateKey: 'October 15, 2026',
+            discoveredAt: 1,
+            deletedFromChat: true,
+          },
+        ],
+      });
+
+      // Open on "On device" tab (0 pre-selected) so we can explicitly click "Select day"
+      void showCustomConfirm([], [rescuedDeleted], convId, { onRequestScan: () => {} });
+
+      // Tile shows green cache badge + red trash badge, and is NOT marked unavailable
+      const cell = document.querySelector('.tt-sticker-grid-item') as HTMLElement;
+      expect(cell).not.toBeNull();
+      expect(cell.dataset.cachedRescued).toBe('deleted');
+      expect(cell.querySelector('.tt-sticker-cached-badge')).not.toBeNull();
+      expect(cell.querySelector('.tt-sticker-deleted-badge')).not.toBeNull();
+
+      // Day's "Select day" button is ENABLED and selects immediately with ZERO dialog
+      const dayBtn = document.querySelector('.tt-sticker-date-group button') as HTMLButtonElement;
+      expect(dayBtn.disabled).toBe(false);
+      dayBtn.click();
+      expect(document.getElementById('tt-expired-sticker-dialog')).toBeNull();
+      expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(1\)/);
+
+      // "Select dates" calendar also keeps October 15, 2026 ENABLED
+      const selectDatesBtn = document.querySelector('.tt-calendar-select-btn') as HTMLButtonElement;
+      selectDatesBtn.click();
+      const calPopover = document.getElementById('tt-date-calendar-popover')!;
+      const oct15Btn = calPopover.querySelector(
+        'button[data-date-key="October 15, 2026"]'
+      ) as HTMLButtonElement;
+      expect(oct15Btn).not.toBeNull();
+      expect(oct15Btn.disabled).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -13,6 +13,7 @@ import {
 import { executeChatScan } from './content/scanner';
 import { CSS_CLASSES, ELEMENT_IDS, TIKTOK_SELECTORS } from './content/selectors';
 import { runtimeState } from './content/state';
+import { enqueueStickersForCache, initStickerCache } from './content/stickerCache';
 import { deduplicateStickerUrls, isDownloaded } from './content/storage';
 import { ensureGlobalMessagesLayoutStyles, syncHeaderAndConversationCards } from './content/styles';
 import {
@@ -29,6 +30,8 @@ import {
 import { showSettingsModal } from './content/ui/settingsModal';
 import { showCustomConfirm } from './content/ui/stickersModal';
 
+import type { ChatScanOptions } from './content/types';
+
 export type { SupportedLang } from './content/types';
 
 console.log('Sticky: TikTok Stickers Exporter content script loaded!');
@@ -42,11 +45,14 @@ const refreshDownloadUI = (): void => {
   addIndividualDownloadButtons(() => addDownloadAllButton(openStickersModal));
 };
 
-const runChatScan = (): Promise<void> =>
-  executeChatScan({
-    onRefreshUI: refreshDownloadUI,
-    onOpenStickersModal: openStickersModal,
-  });
+const runChatScan = (options?: ChatScanOptions): Promise<void> =>
+  executeChatScan(
+    {
+      onRefreshUI: refreshDownloadUI,
+      onOpenStickersModal: openStickersModal,
+    },
+    options
+  );
 
 const openSettings = (): void => {
   showSettingsModal({
@@ -59,6 +65,8 @@ const openSettings = (): void => {
 const openStickersModal = async (): Promise<void> => {
   if (runtimeState.isProcessingBatch) return;
 
+  await initStickerCache();
+
   const curConvId = getActiveConversationId();
   const curState = registerStickersFromDOM(curConvId);
   const currentImages = Array.from(
@@ -67,6 +75,10 @@ const openStickersModal = async (): Promise<void> => {
   const domUrls = currentImages.map((img) => img.src);
   const storedUrls = curState.stickers.map((s) => s.url);
   const allUrls = deduplicateStickerUrls([...storedUrls, ...domUrls]);
+
+  if (allUrls.length > 0) {
+    enqueueStickersForCache(allUrls);
+  }
 
   const freshNew = allUrls.filter((url) => !isDownloaded(url));
   const freshOld = allUrls.filter((url) => isDownloaded(url));
@@ -77,8 +89,8 @@ const openStickersModal = async (): Promise<void> => {
   }
 
   const result = await showCustomConfirm(freshNew, freshOld, curConvId, {
-    onRequestScan: () => {
-      void runChatScan();
+    onRequestScan: (scanOptions) => {
+      void runChatScan(scanOptions);
     },
   });
   if (!result || !result.urls || result.urls.length === 0) return;
@@ -98,6 +110,7 @@ const syncResponsiveMode = (): void => {
   const onInbox = isInboxRoute();
 
   if (onMessages) {
+    void initStickerCache();
     ensureGlobalMessagesLayoutStyles();
     syncHeaderAndConversationCards();
   }

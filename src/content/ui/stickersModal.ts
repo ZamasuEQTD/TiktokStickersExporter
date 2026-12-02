@@ -3,14 +3,21 @@ import { createResponsiveScaler, isMobileDevice } from '../device';
 import { getActiveConversationId } from '../dom';
 import { getLang, t } from '../i18n';
 import {
+  getCachedSticker,
+  getCachedStickersBatch,
+  isStickerCachedSync,
+} from '../stickerCache';
+import {
   deduplicateStickerUrls,
   getDefaultDownloadFormatConfig,
   getStickerId,
+  isStickerUrlExpired,
   loadConversationScanState,
 } from '../storage';
 import { ensureModalAnimationsStyle } from '../styles';
 import type {
   AnimatedFormat,
+  ChatScanOptions,
   CustomConfirmResult,
   DownloadFormatConfig,
   ScannedStickerRecord,
@@ -23,26 +30,37 @@ import {
   type DaySelectionState,
 } from './dateCalendarPopover';
 import {
+  closeExpiredStickerDialog,
+  showExpiredStickerDialog,
+  type PreviewStickerItem,
+} from './expiredStickerDialog';
+import {
+  createSvgElement,
   setButtonIconAndLabel,
   setElementSvg,
+  SVG_CACHE_BADGE,
   SVG_CALENDAR,
   SVG_CALENDAR_CHECK,
   SVG_CHEVRON_ACCORDION,
   SVG_DOWNLOAD_MODAL,
+  SVG_EXPIRED_BADGE,
   SVG_SEARCH_MODAL,
+  SVG_TRASH_BADGE,
   SVG_ZIP_MODAL,
 } from './icons';
 import { showMobileDownloadOptionsBottomSheet } from './mobileDownloadSheet';
 import { applyFixedViewportOverlay, createCloseButton } from './primitives';
 
 export interface StickersModalCallbacks {
-  onRequestScan: () => void;
+  onRequestScan: (options?: ChatScanOptions) => void;
 }
 
 interface CellSlot {
   container: HTMLDivElement;
   url: string;
   img: HTMLImageElement | null;
+  objectUrl: string | null;
+  mountGen: number;
 }
 
 interface DayGroupController {
@@ -63,6 +81,8 @@ interface DayGroupController {
   rowPitch: number;
   rowCount: number;
   mountedImgCount: number;
+  allExpired: boolean;
+  allDeleted: boolean;
   toggleSelection: () => void;
   getSelectionState: () => DaySelectionState;
 }
@@ -99,11 +119,54 @@ export const showCustomConfirm = async (
     const fastScrollHydrateDelayMs = 60;
     ensureModalAnimationsStyle();
 
-    const selectedUrls = new Set<string>([...newStickers]);
+    const nowMs = Date.now();
+    const expiredUrlSet = new Set<string>();
+    const deletedUrlSet = new Set<string>();
+    const cachedRescuedMap = new Map<string, 'expired' | 'deleted'>();
+    const classifyUrl = (url: string) => {
+      const isExpired = isStickerUrlExpired(url, nowMs);
+      const rec = stickerRecordMap.get(getStickerId(url)) || stickerRecordMap.get(url);
+      const isDeletedInChat = Boolean(rec?.deletedFromChat);
+
+      // Stickers backed up in local IndexedDB remain 100% available even if TikTok's URL
+      // expired or the message was deleted from the chat — show a left-side green cache badge!
+      if (isStickerCachedSync(url)) {
+        if (isDeletedInChat) {
+          cachedRescuedMap.set(url, 'deleted');
+        } else if (isExpired) {
+          cachedRescuedMap.set(url, 'expired');
+        }
+        return;
+      }
+
+      if (!isExpired) return;
+      if (isDeletedInChat) {
+        deletedUrlSet.add(url);
+      } else {
+        expiredUrlSet.add(url);
+      }
+    };
+    for (const url of newStickers) classifyUrl(url);
+    for (const url of oldStickers) classifyUrl(url);
+    const isUnavailableUrl = (url: string) => expiredUrlSet.has(url) || deletedUrlSet.has(url);
+
+    const selectedUrls = new Set<string>(newStickers.filter((url) => !isUnavailableUrl(url)));
     const urlSlotsMap = new Map<string, CellSlot[]>();
     const cleanupCallbacks: (() => void)[] = [];
     let activeCalendarPopover: DateCalendarPopoverHandle | null = null;
     let lastScrollTop = 0;
+    let isModalClosed = false;
+
+    const revokeSlotObjectUrl = (slot: CellSlot) => {
+      if (slot.objectUrl) {
+        try {
+          window.URL.revokeObjectURL(slot.objectUrl);
+        } catch {
+          // Ignore environments without revokeObjectURL
+        }
+        slot.objectUrl = null;
+      }
+    };
 
     const closeActiveCalendar = () => {
       if (activeCalendarPopover) {
@@ -113,16 +176,29 @@ export const showCustomConfirm = async (
     };
 
     const closeModal = (result: CustomConfirmResult | null) => {
+      isModalClosed = true;
       closeActiveCalendar();
+      closeExpiredStickerDialog();
       for (const cleanup of cleanupCallbacks) {
         cleanup();
       }
       cleanupCallbacks.length = 0;
+      for (const slots of urlSlotsMap.values()) {
+        for (const slot of slots) {
+          slot.mountGen++;
+          revokeSlotObjectUrl(slot);
+        }
+      }
       urlSlotsMap.clear();
       if (overlay.parentElement) {
         overlay.parentElement.removeChild(overlay);
       }
       resolve(result);
+    };
+
+    const triggerScanFromDialog = (scanOptions: ChatScanOptions) => {
+      closeModal(null);
+      callbacks.onRequestScan(scanOptions);
     };
 
     const overlay = document.createElement('div');
@@ -296,6 +372,32 @@ export const showCustomConfirm = async (
 
     const applySlotVisualState = (slot: CellSlot, isSelected: boolean) => {
       const { container, img } = slot;
+      if (deletedUrlSet.has(slot.url)) {
+        container.style.opacity = '1';
+        container.style.backgroundColor = '#181818';
+        container.style.boxShadow = 'none';
+        if (img) {
+          const isLoaded = img.dataset.loaded === '1';
+          img.style.opacity = isLoaded ? '0.22' : '0';
+          img.style.transform = 'scale(0.92)';
+          img.style.filter = 'grayscale(100%)';
+        }
+        return;
+      }
+
+      if (expiredUrlSet.has(slot.url)) {
+        container.style.opacity = '1';
+        container.style.backgroundColor = '#1b1b1b';
+        container.style.boxShadow = 'none';
+        if (img) {
+          const isLoaded = img.dataset.loaded === '1';
+          img.style.opacity = isLoaded ? '0.36' : '0';
+          img.style.transform = 'scale(0.94)';
+          img.style.filter = 'grayscale(100%)';
+        }
+        return;
+      }
+
       if (!img) {
         // Always keep unloaded sticker blocks visibly rendered (even unselected on "On device")
         // so rapid scrolling never looks like an empty container.
@@ -325,10 +427,12 @@ export const showCustomConfirm = async (
     const mountSlotImage = (
       ctrl: DayGroupController,
       slot: CellSlot,
-      highPriority = false
+      highPriority = false,
+      deferSrcForCache = false
     ) => {
       if (slot.img) return;
 
+      const gen = ++slot.mountGen;
       const img = document.createElement('img');
       img.alt = '';
       img.decoding = 'async';
@@ -348,7 +452,7 @@ export const showCustomConfirm = async (
 
       slot.img = img;
       ctrl.mountedImgCount++;
-      slot.container.appendChild(img);
+      slot.container.prepend(img);
       applySlotVisualState(slot, selectedUrls.has(slot.url));
 
       let decodeStarted = false;
@@ -379,26 +483,61 @@ export const showCustomConfirm = async (
 
       img.onload = handleImgLoad;
       img.onerror = () => {
-        // Keep the subtle placeholder block on failed/expired URLs instead of leaving an invisible hole.
         if (slot.img !== img) return;
+        // Fallback to local IndexedDB if network URL failed after background caching completed
+        if (!slot.objectUrl && isStickerCachedSync(slot.url) && typeof window.URL?.createObjectURL === 'function') {
+          void getCachedSticker(slot.url).then((entry) => {
+            if (isModalClosed || slot.img !== img || slot.mountGen !== gen || !entry) return;
+            const objUrl = window.URL.createObjectURL(entry.blob);
+            slot.objectUrl = objUrl;
+            img.src = objUrl;
+          });
+          return;
+        }
+        // Keep the subtle placeholder block on failed/expired URLs instead of leaving an invisible hole.
         img.dataset.loaded = '0';
         applySlotVisualState(slot, selectedUrls.has(slot.url));
       };
-      img.src = slot.url;
 
-      if (img.complete && img.naturalWidth > 0) {
-        handleImgLoad();
+      if (!deferSrcForCache) {
+        img.src = slot.url;
+        if (img.complete && img.naturalWidth > 0) {
+          handleImgLoad();
+        }
+      }
+    };
+
+    const hydrateCachedSlotsBatch = async (
+      batch: Array<{ slot: CellSlot; gen: number }>
+    ): Promise<void> => {
+      if (batch.length === 0 || isModalClosed) return;
+      const blobMap = await getCachedStickersBatch(batch.map((b) => b.slot.url));
+      if (isModalClosed) return;
+
+      for (const { slot, gen } of batch) {
+        if (!slot.img || slot.mountGen !== gen) continue;
+        const entry = blobMap.get(getStickerId(slot.url));
+        if (entry && typeof window.URL?.createObjectURL === 'function') {
+          revokeSlotObjectUrl(slot);
+          const objUrl = window.URL.createObjectURL(entry.blob);
+          slot.objectUrl = objUrl;
+          slot.img.src = objUrl;
+        } else {
+          slot.img.src = slot.url;
+        }
       }
     };
 
     // Cleanly removes the <img> node from far off-screen cells to release animated WebP GPU/RAM
-    // without leaving empty <img src=""> tags (zero Firefox white border, exact CSS cell height kept).
+    // and revokes any IndexedDB ObjectURL immediately (zero Firefox white border, exact CSS cell height kept).
     const unmountSlotImage = (ctrl: DayGroupController, slot: CellSlot) => {
       if (!slot.img) return;
+      slot.mountGen++;
       slot.img.onload = null;
       slot.img.onerror = null;
       slot.img.remove();
       slot.img = null;
+      revokeSlotObjectUrl(slot);
       ctrl.mountedImgCount = Math.max(0, ctrl.mountedImgCount - 1);
       applySlotVisualState(slot, selectedUrls.has(slot.url));
     };
@@ -649,10 +788,36 @@ export const showCustomConfirm = async (
       btnToggleGlobal.style.whiteSpace = 'nowrap';
       btnToggleGlobal.style.transition = 'all 0.2s';
 
-      const isAllSelected = () => urls.every((u) => selectedUrls.has(u));
+      const validSectionUrls = urls.filter((u) => !isUnavailableUrl(u));
+      const expiredSectionUrls = urls.filter((u) => expiredUrlSet.has(u));
+      const deletedSectionUrls = urls.filter((u) => deletedUrlSet.has(u));
+      const expiredSectionCount = expiredSectionUrls.length;
+      const deletedSectionCount = deletedSectionUrls.length;
+      const sectionPreviewItems: PreviewStickerItem[] = [
+        ...expiredSectionUrls.map((url) => ({ url, kind: 'expired' as const })),
+        ...deletedSectionUrls.map((url) => ({ url, kind: 'deleted' as const })),
+      ];
+      const isSectionAllDeleted =
+        validSectionUrls.length === 0 && expiredSectionCount === 0 && deletedSectionCount > 0;
+
+      const isAllSelected = () =>
+        validSectionUrls.length > 0 && validSectionUrls.every((u) => selectedUrls.has(u));
 
       const updateGlobalToggleBtn = () => {
+        if (isSectionAllDeleted) {
+          btnToggleGlobal.disabled = true;
+          btnToggleGlobal.innerText = t('selectAll');
+          btnToggleGlobal.style.border = '1px solid rgba(255, 255, 255, 0.14)';
+          btnToggleGlobal.style.color = '#777';
+          btnToggleGlobal.style.backgroundColor = 'transparent';
+          btnToggleGlobal.style.opacity = '0.35';
+          btnToggleGlobal.style.cursor = 'not-allowed';
+          return;
+        }
         const allSel = isAllSelected();
+        btnToggleGlobal.disabled = false;
+        btnToggleGlobal.style.opacity = '1';
+        btnToggleGlobal.style.cursor = 'pointer';
         btnToggleGlobal.innerText = allSel ? t('cancelSelection') : t('selectAll');
         btnToggleGlobal.style.border = allSel ? '1px solid #fe2c55' : '1px solid #888';
         btnToggleGlobal.style.color = allSel ? '#fe2c55' : '#ccc';
@@ -663,19 +828,61 @@ export const showCustomConfirm = async (
 
       const dayUpdateCallbacks: (() => void)[] = [];
 
-      btnToggleGlobal.onclick = () => {
-        const shouldSelectAll = !isAllSelected();
-        urls.forEach((url) => {
-          if (shouldSelectAll) {
+      const applySectionSelection = (shouldSelect: boolean) => {
+        validSectionUrls.forEach((url) => {
+          if (shouldSelect) {
             selectedUrls.add(url);
           } else {
             selectedUrls.delete(url);
           }
-          setUrlVisualState(url, shouldSelectAll);
+          setUrlVisualState(url, shouldSelect);
         });
         updateGlobalToggleBtn();
         dayUpdateCallbacks.forEach((cb) => cb());
         updateActionButtons();
+      };
+
+      btnToggleGlobal.onclick = () => {
+        if (isSectionAllDeleted) return;
+        if (validSectionUrls.length === 0 && expiredSectionCount > 0) {
+          closeActiveCalendar();
+          showExpiredStickerDialog({
+            kind: 'tabAll',
+            expiredCount: expiredSectionCount,
+            deletedCount: deletedSectionCount,
+            previewItems: sectionPreviewItems,
+            onScanFullChat: () => triggerScanFromDialog({ mode: 'full' }),
+          });
+          return;
+        }
+
+        const shouldSelectAll = !isAllSelected();
+        if (!shouldSelectAll) {
+          applySectionSelection(false);
+          return;
+        }
+
+        applySectionSelection(true);
+        if (expiredSectionCount > 0) {
+          closeActiveCalendar();
+          showExpiredStickerDialog({
+            kind: 'tabPartial',
+            expiredCount: expiredSectionCount,
+            deletedCount: deletedSectionCount,
+            validCount: validSectionUrls.length,
+            previewItems: sectionPreviewItems,
+            onScanFullChat: () => triggerScanFromDialog({ mode: 'full' }),
+          });
+        } else if (deletedSectionCount > 0) {
+          closeActiveCalendar();
+          showExpiredStickerDialog({
+            kind: 'tabPartialDeleted',
+            expiredCount: deletedSectionCount,
+            deletedCount: deletedSectionCount,
+            validCount: validSectionUrls.length,
+            previewItems: sectionPreviewItems,
+          });
+        }
       };
 
       leftControls.appendChild(btnCalendar);
@@ -805,11 +1012,19 @@ export const showCustomConfirm = async (
 
         // Headless / jsdom fallback without layout geometry: hydrate all expanded slots
         if (!hasLayoutMetrics()) {
+          const headlessBatch: Array<{ slot: CellSlot; gen: number }> = [];
+          const canObjUrl = typeof window.URL?.createObjectURL === 'function';
           for (const ctrl of dayControllers) {
             if (!ctrl.isExpanded) continue;
             for (const slot of ctrl.slots) {
-              mountSlotImage(ctrl, slot, false);
+              if (slot.img) continue;
+              const useCache = canObjUrl && isStickerCachedSync(slot.url);
+              mountSlotImage(ctrl, slot, false, useCache);
+              if (useCache) headlessBatch.push({ slot, gen: slot.mountGen });
             }
+          }
+          if (headlessBatch.length > 0) {
+            void hydrateCachedSlotsBatch(headlessBatch);
           }
           return;
         }
@@ -821,6 +1036,9 @@ export const showCustomConfirm = async (
         const marginPx = overscanScreens * cachedViewHeight;
         const hydrateTop = viewTop - marginPx;
         const hydrateBottom = viewBottom + marginPx;
+
+        const canObjUrl = typeof window.URL?.createObjectURL === 'function';
+        const cacheBatch: Array<{ slot: CellSlot; gen: number }> = [];
 
         for (const ctrl of dayControllers) {
           if (!ctrl.isExpanded || ctrl.rowCount === 0) continue;
@@ -844,7 +1062,9 @@ export const showCustomConfirm = async (
           for (let idx = visSlotStart; idx <= visSlotEnd; idx++) {
             const slot = ctrl.slots[idx];
             if (!slot.img) {
-              mountSlotImage(ctrl, slot, true);
+              const useCache = canObjUrl && isStickerCachedSync(slot.url);
+              mountSlotImage(ctrl, slot, true, useCache);
+              if (useCache) cacheBatch.push({ slot, gen: slot.mountGen });
             }
           }
 
@@ -855,10 +1075,16 @@ export const showCustomConfirm = async (
             for (let idx = startSlotIdx; idx <= endSlotIdx; idx++) {
               const slot = ctrl.slots[idx];
               if (!slot.img) {
-                mountSlotImage(ctrl, slot, false);
+                const useCache = canObjUrl && isStickerCachedSync(slot.url);
+                mountSlotImage(ctrl, slot, false, useCache);
+                if (useCache) cacheBatch.push({ slot, gen: slot.mountGen });
               }
             }
           }
+        }
+
+        if (cacheBatch.length > 0) {
+          void hydrateCachedSlotsBatch(cacheBatch);
         }
       };
 
@@ -950,7 +1176,19 @@ export const showCustomConfirm = async (
 
       sortedDateEntries.forEach(([dateKey, rawGroupUrls]) => {
         const groupUrls = rawGroupUrls.slice().reverse();
+        const validDayUrls = groupUrls.filter((u) => !isUnavailableUrl(u));
+        const expiredDayUrls = groupUrls.filter((u) => expiredUrlSet.has(u));
+        const deletedDayUrls = groupUrls.filter((u) => deletedUrlSet.has(u));
+        const expiredDayCount = expiredDayUrls.length;
+        const deletedDayCount = deletedDayUrls.length;
+        const dayPreviewItems: PreviewStickerItem[] = [
+          ...expiredDayUrls.map((url) => ({ url, kind: 'expired' as const })),
+          ...deletedDayUrls.map((url) => ({ url, kind: 'deleted' as const })),
+        ];
+        const isAllDayDeleted =
+          validDayUrls.length === 0 && expiredDayCount === 0 && deletedDayCount > 0;
         const timestamp = parseDateToTimestamp(dateKey);
+        const displayDateTitle = getDisplayDateTitle(dateKey, getLang());
         const groupBlock = document.createElement('div');
         groupBlock.className = 'tt-sticker-date-group';
         groupBlock.style.display = 'flex';
@@ -961,6 +1199,7 @@ export const showCustomConfirm = async (
         dateHeader.style.display = 'flex';
         dateHeader.style.justifyContent = 'space-between';
         dateHeader.style.alignItems = 'center';
+        dateHeader.style.gap = isMobile ? s(6) : '8px';
         dateHeader.style.padding = isMobile ? `${s(4)} 0` : '4px 0';
 
         const titleWrapper = document.createElement('div');
@@ -970,6 +1209,7 @@ export const showCustomConfirm = async (
         titleWrapper.style.display = 'flex';
         titleWrapper.style.alignItems = 'center';
         titleWrapper.style.gap = isMobile ? s(8) : '10px';
+        titleWrapper.style.minWidth = '0';
 
         const chevronEl = document.createElement('span');
         chevronEl.className = 'tt-accordion-chevron';
@@ -977,10 +1217,13 @@ export const showCustomConfirm = async (
         setElementSvg(chevronEl, SVG_CHEVRON_ACCORDION);
 
         const dateTitle = document.createElement('span');
-        dateTitle.innerText = getDisplayDateTitle(dateKey, getLang());
+        dateTitle.innerText = displayDateTitle;
         dateTitle.style.fontWeight = 'bold';
         dateTitle.style.fontSize = isMobile ? s(16) : '16px';
-        dateTitle.style.color = '#ffffff';
+        dateTitle.style.color = isAllDayDeleted ? 'rgba(255, 255, 255, 0.55)' : '#ffffff';
+        dateTitle.style.whiteSpace = 'nowrap';
+        dateTitle.style.overflow = 'hidden';
+        dateTitle.style.textOverflow = 'ellipsis';
 
         const countBadge = document.createElement('span');
         countBadge.innerText = String(groupUrls.length);
@@ -990,10 +1233,39 @@ export const showCustomConfirm = async (
         countBadge.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
         countBadge.style.padding = isMobile ? `${s(2)} ${s(8)}` : '2px 8px';
         countBadge.style.borderRadius = '12px';
+        countBadge.style.flexShrink = '0';
 
         titleWrapper.appendChild(chevronEl);
         titleWrapper.appendChild(dateTitle);
         titleWrapper.appendChild(countBadge);
+
+        if (expiredDayCount > 0) {
+          const expiredPill = document.createElement('span');
+          expiredPill.className = 'tt-day-expired-pill';
+          expiredPill.title = t('expiredCountBadgeTitle', { count: expiredDayCount });
+          const pillIcon = createSvgElement(SVG_EXPIRED_BADGE);
+          pillIcon.setAttribute('width', '10');
+          pillIcon.setAttribute('height', '10');
+          const pillCount = document.createElement('span');
+          pillCount.textContent = String(expiredDayCount);
+          expiredPill.appendChild(pillIcon);
+          expiredPill.appendChild(pillCount);
+          titleWrapper.appendChild(expiredPill);
+        }
+
+        if (deletedDayCount > 0) {
+          const deletedPill = document.createElement('span');
+          deletedPill.className = 'tt-day-deleted-pill';
+          deletedPill.title = t('deletedCountBadgeTitle', { count: deletedDayCount });
+          const pillIcon = createSvgElement(SVG_TRASH_BADGE);
+          pillIcon.setAttribute('width', '10');
+          pillIcon.setAttribute('height', '10');
+          const pillCount = document.createElement('span');
+          pillCount.textContent = String(deletedDayCount);
+          deletedPill.appendChild(pillIcon);
+          deletedPill.appendChild(pillCount);
+          titleWrapper.appendChild(deletedPill);
+        }
 
         const btnDayToggle = document.createElement('button');
         btnDayToggle.style.padding = isMobile ? `${s(5)} ${s(10)}` : '3px 10px';
@@ -1001,12 +1273,29 @@ export const showCustomConfirm = async (
         btnDayToggle.style.cursor = 'pointer';
         btnDayToggle.style.fontSize = isMobile ? s(11) : '12px';
         btnDayToggle.style.fontWeight = '600';
+        btnDayToggle.style.whiteSpace = 'nowrap';
+        btnDayToggle.style.flexShrink = '0';
         btnDayToggle.style.transition = 'all 0.2s';
 
-        const isDayAllSelected = () => groupUrls.every((u) => selectedUrls.has(u));
+        const isDayAllSelected = () =>
+          validDayUrls.length > 0 && validDayUrls.every((u) => selectedUrls.has(u));
 
         const updateDayToggle = () => {
+          if (isAllDayDeleted) {
+            btnDayToggle.disabled = true;
+            btnDayToggle.innerText = t('selectDay');
+            btnDayToggle.style.border = '1px solid rgba(255, 255, 255, 0.14)';
+            btnDayToggle.style.color = '#777';
+            btnDayToggle.style.backgroundColor = 'transparent';
+            btnDayToggle.style.opacity = '0.35';
+            btnDayToggle.style.cursor = 'not-allowed';
+            btnDayToggle.title = t('deletedDayTooltip');
+            return;
+          }
           const allDay = isDayAllSelected();
+          btnDayToggle.disabled = false;
+          btnDayToggle.style.opacity = '1';
+          btnDayToggle.style.cursor = 'pointer';
           btnDayToggle.innerText = allDay ? t('deselectDay') : t('selectDay');
           btnDayToggle.style.border = allDay ? '1px solid #fe2c55' : '1px solid #666';
           btnDayToggle.style.color = allDay ? '#fe2c55' : '#bbb';
@@ -1016,9 +1305,18 @@ export const showCustomConfirm = async (
         updateDayToggle();
         dayUpdateCallbacks.push(updateDayToggle);
 
-        const toggleDaySelection = () => {
-          const shouldSelect = !isDayAllSelected();
-          groupUrls.forEach((url) => {
+        const openDayScanUntilHandler =
+          timestamp > 0
+            ? () =>
+                triggerScanFromDialog({
+                  mode: 'untilDate',
+                  targetDateTimestamp: timestamp,
+                  targetDateLabel: displayDateTitle,
+                })
+            : undefined;
+
+        const applyDaySelection = (shouldSelect: boolean) => {
+          validDayUrls.forEach((url) => {
             if (shouldSelect) {
               selectedUrls.add(url);
             } else {
@@ -1031,13 +1329,66 @@ export const showCustomConfirm = async (
           updateActionButtons();
         };
 
+        const toggleDaySelection = () => {
+          if (isAllDayDeleted) return;
+
+          if (validDayUrls.length === 0) {
+            closeActiveCalendar();
+            showExpiredStickerDialog({
+              kind: 'dayAll',
+              dateLabel: displayDateTitle,
+              dateTimestamp: timestamp,
+              expiredCount: expiredDayCount,
+              deletedCount: deletedDayCount,
+              previewItems: dayPreviewItems,
+              onScanUntilDate: openDayScanUntilHandler,
+              onScanFullChat: () => triggerScanFromDialog({ mode: 'full' }),
+            });
+            return;
+          }
+
+          const shouldSelect = !isDayAllSelected();
+          if (!shouldSelect) {
+            applyDaySelection(false);
+            return;
+          }
+
+          applyDaySelection(true);
+          if (expiredDayCount > 0) {
+            closeActiveCalendar();
+            showExpiredStickerDialog({
+              kind: 'dayPartial',
+              dateLabel: displayDateTitle,
+              dateTimestamp: timestamp,
+              expiredCount: expiredDayCount,
+              deletedCount: deletedDayCount,
+              validCount: validDayUrls.length,
+              previewItems: dayPreviewItems,
+              onScanUntilDate: openDayScanUntilHandler,
+              onScanFullChat: () => triggerScanFromDialog({ mode: 'full' }),
+            });
+          } else if (deletedDayCount > 0) {
+            closeActiveCalendar();
+            showExpiredStickerDialog({
+              kind: 'dayPartialDeleted',
+              dateLabel: displayDateTitle,
+              dateTimestamp: timestamp,
+              expiredCount: deletedDayCount,
+              deletedCount: deletedDayCount,
+              validCount: validDayUrls.length,
+              previewItems: dayPreviewItems,
+            });
+          }
+        };
+
         const getDaySelectionState = (): DaySelectionState => {
+          if (validDayUrls.length === 0) return 'none';
           let selectedCount = 0;
-          for (const url of groupUrls) {
+          for (const url of validDayUrls) {
             if (selectedUrls.has(url)) selectedCount++;
           }
           if (selectedCount === 0) return 'none';
-          if (selectedCount === groupUrls.length) return 'all';
+          if (selectedCount === validDayUrls.length) return 'all';
           return 'partial';
         };
 
@@ -1066,13 +1417,64 @@ export const showCustomConfirm = async (
         const gridFragment = document.createDocumentFragment();
         for (let i = 0; i < groupUrls.length; i++) {
           const url = groupUrls[i];
+          const isDeleted = deletedUrlSet.has(url);
+          const isExpired = expiredUrlSet.has(url);
+          const cachedRescuedKind = cachedRescuedMap.get(url);
           const container = document.createElement('div');
-          container.className = 'tt-sticker-grid-item';
+          container.className = isDeleted
+            ? 'tt-sticker-grid-item tt-sticker-deleted'
+            : isExpired
+              ? 'tt-sticker-grid-item tt-sticker-expired'
+              : cachedRescuedKind
+                ? 'tt-sticker-grid-item tt-sticker-cached-rescued'
+                : 'tt-sticker-grid-item';
           container.style.position = 'relative';
           container.style.cursor = 'pointer';
           container.style.borderRadius = isMobile ? s(8) : '8px';
 
-          const slot: CellSlot = { container, url, img: null };
+          if (isDeleted) {
+            container.dataset.deleted = 'true';
+            container.title = t('deletedStickerTooltip');
+            const badge = document.createElement('span');
+            badge.className = 'tt-sticker-deleted-badge';
+            badge.setAttribute('aria-hidden', 'true');
+            setElementSvg(badge, SVG_TRASH_BADGE);
+            container.appendChild(badge);
+          } else if (isExpired) {
+            container.dataset.expired = 'true';
+            container.title = t('expiredStickerTooltip');
+            const badge = document.createElement('span');
+            badge.className = 'tt-sticker-expired-badge';
+            badge.setAttribute('aria-hidden', 'true');
+            setElementSvg(badge, SVG_EXPIRED_BADGE);
+            container.appendChild(badge);
+          } else if (cachedRescuedKind) {
+            container.dataset.cachedRescued = cachedRescuedKind;
+            container.title =
+              cachedRescuedKind === 'deleted'
+                ? t('cachedDeletedTooltip')
+                : t('cachedExpiredTooltip');
+
+            const cacheBadge = document.createElement('span');
+            cacheBadge.className = 'tt-sticker-cached-badge';
+            cacheBadge.setAttribute('aria-hidden', 'true');
+            setElementSvg(cacheBadge, SVG_CACHE_BADGE);
+            container.appendChild(cacheBadge);
+
+            const statusBadge = document.createElement('span');
+            statusBadge.className =
+              cachedRescuedKind === 'deleted'
+                ? 'tt-sticker-deleted-badge'
+                : 'tt-sticker-expired-badge';
+            statusBadge.setAttribute('aria-hidden', 'true');
+            setElementSvg(
+              statusBadge,
+              cachedRescuedKind === 'deleted' ? SVG_TRASH_BADGE : SVG_EXPIRED_BADGE
+            );
+            container.appendChild(statusBadge);
+          }
+
+          const slot: CellSlot = { container, url, img: null, objectUrl: null, mountGen: 0 };
           applySlotVisualState(slot, selectedUrls.has(url));
           slots.push(slot);
 
@@ -1081,6 +1483,31 @@ export const showCustomConfirm = async (
           urlSlotsMap.set(url, existing);
 
           container.onclick = () => {
+            if (isDeleted) {
+              closeActiveCalendar();
+              showExpiredStickerDialog({
+                kind: 'deletedSticker',
+                dateLabel: displayDateTitle,
+                dateTimestamp: timestamp,
+                expiredCount: 1,
+                deletedCount: 1,
+                previewItems: [{ url, kind: 'deleted' }],
+              });
+              return;
+            }
+            if (isExpired) {
+              closeActiveCalendar();
+              showExpiredStickerDialog({
+                kind: 'sticker',
+                dateLabel: displayDateTitle,
+                dateTimestamp: timestamp,
+                expiredCount: 1,
+                previewItems: [{ url, kind: 'expired' }],
+                onScanUntilDate: openDayScanUntilHandler,
+                onScanFullChat: () => triggerScanFromDialog({ mode: 'full' }),
+              });
+              return;
+            }
             const nextSelected = !selectedUrls.has(url);
             if (nextSelected) {
               selectedUrls.add(url);
@@ -1115,6 +1542,8 @@ export const showCustomConfirm = async (
           rowPitch: 0,
           rowCount: 0,
           mountedImgCount: 0,
+          allExpired: validDayUrls.length === 0 && expiredDayCount > 0,
+          allDeleted: isAllDayDeleted,
           toggleSelection: toggleDaySelection,
           getSelectionState: getDaySelectionState,
         };
@@ -1154,6 +1583,8 @@ export const showCustomConfirm = async (
         dateKey: c.dateKey,
         timestamp: c.timestamp,
         count: c.groupUrls.length,
+        allExpired: c.allExpired,
+        allDeleted: c.allDeleted,
       }));
       const hasValidCalendarDates = calendarEntries.some((entry) => entry.timestamp > 0);
       if (!hasValidCalendarDates) {

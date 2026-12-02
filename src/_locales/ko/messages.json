@@ -298,5 +298,125 @@
   },
   "chatScannedShort": {
     "message": "스캔 완료"
+  },
+  "expiredStickerTooltip": {
+    "message": "만료된 링크 — 클릭하여 갱신"
+  },
+  "expiredCountBadgeTitle": {
+    "message": "만료된 스티커 {count}개"
+  },
+  "expiredStickerTitle": {
+    "message": "스티커 만료됨"
+  },
+  "expiredStickerSubtitle": {
+    "message": "링크가 만료되었습니다. 채팅을 다시 스캔하여 갱신하세요."
+  },
+  "expiredDayTitle": {
+    "message": "만료된 스티커"
+  },
+  "expiredSomeTitle": {
+    "message": "일부 스티커가 만료되었습니다"
+  },
+  "expiredDayAllSubtitle": {
+    "message": "{date}의 스티커 {count}개가 만료되었습니다. 채팅을 다시 스캔해 갱신하세요."
+  },
+  "expiredDayPartialSubtitle": {
+    "message": "{date}의 {validCount}개를 선택했습니다. 만료 {expiredCount}개는 다시 스캔해 갱신할 수 있습니다."
+  },
+  "expiredTabAllSubtitle": {
+    "message": "스티커 {count}개가 만료되었습니다. 채팅을 다시 스캔해 갱신하세요."
+  },
+  "expiredTabPartialSubtitle": {
+    "message": "{validCount}개를 선택했습니다. 만료 {expiredCount}개는 다시 스캔해 갱신할 수 있습니다."
+  },
+  "scanUntilDate": {
+    "message": "{date}까지 스캔"
+  },
+  "scanFullChat": {
+    "message": "전체 채팅 스캔"
+  },
+  "understood": {
+    "message": "확인"
+  },
+  "scanningUntilDateSubtitle": {
+    "message": "{date}까지 스티커 갱신 중..."
+  },
+  "scanningFullSubtitle": {
+    "message": "스티커를 갱신하기 위해 전체 채팅 스캔 중..."
+  },
+  "expiredDownloadFailed": {
+    "message": "링크가 만료되었거나 연결에 실패하여 스티커를 다운로드할 수 없습니다. 채팅을 다시 스캔하세요."
+  },
+  "completedZipPartial": {
+    "message": "ZIP 다운로드 완료 (만료 또는 실패한 {skipped}개 건너뜀)."
+  },
+  "completedSeqPartial": {
+    "message": "다운로드 완료 (만료 또는 실패한 {skipped}개 건너뜀)."
+  },
+  "deletedStickerTooltip": {
+    "message": "채팅에서 삭제됨 — 사용 불가"
+  },
+  "deletedCountBadgeTitle": {
+    "message": "삭제된 스티커 {count}개"
+  },
+  "deletedDayTooltip": {
+    "message": "이 날짜의 스티커는 모두 채팅에서 삭제되었습니다"
+  },
+  "deletedStickerTitle": {
+    "message": "삭제된 스티커"
+  },
+  "deletedStickerSubtitle": {
+    "message": "채팅에서 삭제된 스티커라 다운로드할 수 없습니다."
+  },
+  "deletedSomeTitle": {
+    "message": "일부 스티커가 삭제되었습니다"
+  },
+  "deletedDayPartialSubtitle": {
+    "message": "{date}의 {validCount}개를 선택했습니다. {deletedCount}개는 삭제되었습니다."
+  },
+  "deletedTabPartialSubtitle": {
+    "message": "{validCount}개를 선택했습니다. {deletedCount}개는 삭제되었습니다."
+  },
+  "cacheLocalTitle": {
+    "message": "채팅 로컬 캐시"
+  },
+  "cacheLocalHint": {
+    "message": "채팅에서 감지된 스티커를 로컬에 저장해 만료되거나 삭제되어도 다운로드할 수 있습니다."
+  },
+  "cacheMaxCountLabel": {
+    "message": "최대 개수:"
+  },
+  "cacheUnlimited": {
+    "message": "무제한"
+  },
+  "cacheRetentionLabel": {
+    "message": "보관 기간:"
+  },
+  "cacheDays": {
+    "message": "{days}일"
+  },
+  "cacheForever": {
+    "message": "영구 보관"
+  },
+  "cacheStatsText": {
+    "message": "{count}개 · {size}"
+  },
+  "cacheEmpty": {
+    "message": "캐시 비어 있음"
+  },
+  "clearCache": {
+    "message": "캐시 비우기"
+  },
+  "confirmClearCache": {
+    "message": "로컬 캐시에 저장된 모든 스티커를 삭제할까요? 만료되거나 삭제된 스티커는 더 이상 복구할 수 없습니다."
+  },
+  "cachedExpiredTooltip": {
+    "message": "링크가 만료되었지만 로컬 캐시에 저장됨 — 다운로드 가능"
+  },
+  "cachedDeletedTooltip": {
+    "message": "채팅에서 삭제되었지만 로컬 캐시에 저장됨 — 다운로드 가능"
+  },
+  "deletedExcludedNote": {
+    "message": " (삭제됨 {deletedCount}개)"
   }
 }

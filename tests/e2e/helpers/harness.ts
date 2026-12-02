@@ -13,6 +13,9 @@ import {
 
 const ROOT_DIR = path.resolve(__dirname, '../../..');
 const BUNDLE_PATH = path.join(ROOT_DIR, 'dist/chrome/content.js');
+const WORKER_HOST_HTML_PATH = path.join(ROOT_DIR, 'dist/chrome/workerHost.html');
+const WORKER_HOST_JS_PATH = path.join(ROOT_DIR, 'dist/chrome/workerHost.js');
+const GIF_WORKER_JS_PATH = path.join(ROOT_DIR, 'dist/chrome/gifWorker.js');
 const ICON_128_PATH = path.join(ROOT_DIR, 'src/icons/icon-128.png');
 
 export interface SetupPageOptions {
@@ -20,6 +23,20 @@ export interface SetupPageOptions {
   html: string;
   mobile?: boolean;
   preDownloadedUrls?: string[];
+  preScanState?: {
+    conversationId: string;
+    hasReachedBeginning: boolean;
+    lastScanTimestamp: number;
+    newestKnownStickerId: string | null;
+    guaranteedUntilTimestamp?: number;
+    stickers: Array<{
+      id: string;
+      url: string;
+      dateKey?: string;
+      discoveredAt: number;
+      deletedFromChat?: boolean;
+    }>;
+  };
   lang?: string;
 }
 
@@ -28,7 +45,7 @@ export async function setupMockTikTokPage(
   page: Page,
   options: SetupPageOptions
 ): Promise<void> {
-  const { url, html, mobile = false, preDownloadedUrls = [], lang = 'en' } = options;
+  const { url, html, mobile = false, preDownloadedUrls = [], preScanState, lang = 'en' } = options;
 
   const iconBuffer = fs.readFileSync(ICON_128_PATH);
 
@@ -64,13 +81,37 @@ export async function setupMockTikTokPage(
     });
   });
 
-  await page.route('https://mock-extension.local/**', async (route) => {
+  await context.route('https://mock-extension.local/**', async (route) => {
     const reqUrl = new URL(route.request().url());
     if (reqUrl.pathname.endsWith('icon-128.png')) {
       await route.fulfill({
         status: 200,
         contentType: 'image/png',
         body: iconBuffer,
+      });
+      return;
+    }
+    if (reqUrl.pathname.endsWith('workerHost.html') && fs.existsSync(WORKER_HOST_HTML_PATH)) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: fs.readFileSync(WORKER_HOST_HTML_PATH),
+      });
+      return;
+    }
+    if (reqUrl.pathname.endsWith('workerHost.js') && fs.existsSync(WORKER_HOST_JS_PATH)) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/javascript; charset=utf-8',
+        body: fs.readFileSync(WORKER_HOST_JS_PATH),
+      });
+      return;
+    }
+    if (reqUrl.pathname.endsWith('gifWorker.js') && fs.existsSync(GIF_WORKER_JS_PATH)) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/javascript; charset=utf-8',
+        body: fs.readFileSync(GIF_WORKER_JS_PATH),
       });
       return;
     }
@@ -162,7 +203,7 @@ export async function setupMockTikTokPage(
 
   // Ensure seeded localStorage is set on tiktok.com origin before injecting content script
   await page.evaluate(
-    ({ preDownloaded, forcedLang }) => {
+    ({ preDownloaded, scanState, forcedLang }) => {
       localStorage.clear();
       if (forcedLang) {
         localStorage.setItem('tiktok-stickers-exporter-lang', forcedLang);
@@ -171,8 +212,14 @@ export async function setupMockTikTokPage(
         const ids = preDownloaded.map((u: string) => u.split('?')[0]);
         localStorage.setItem('tiktok-stickers-downloaded-ids', JSON.stringify(ids));
       }
+      if (scanState) {
+        localStorage.setItem(
+          `tiktok-chat-scan-${scanState.conversationId}`,
+          JSON.stringify(scanState)
+        );
+      }
     },
-    { preDownloaded: preDownloadedUrls, forcedLang: lang }
+    { preDownloaded: preDownloadedUrls, scanState: preScanState ?? null, forcedLang: lang }
   );
 
   // Inject the REAL compiled webpack bundle

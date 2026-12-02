@@ -298,5 +298,125 @@
   },
   "chatScannedShort": {
     "message": "Scanned"
+  },
+  "expiredStickerTooltip": {
+    "message": "Expired link — click to renew"
+  },
+  "expiredCountBadgeTitle": {
+    "message": "{count} expired sticker(s)"
+  },
+  "expiredStickerTitle": {
+    "message": "Sticker expired"
+  },
+  "expiredStickerSubtitle": {
+    "message": "This link expired. Rescan the chat to renew it."
+  },
+  "expiredDayTitle": {
+    "message": "Expired stickers"
+  },
+  "expiredSomeTitle": {
+    "message": "Some stickers expired"
+  },
+  "expiredDayAllSubtitle": {
+    "message": "{count} stickers from {date} expired. Rescan the chat to renew them."
+  },
+  "expiredDayPartialSubtitle": {
+    "message": "Selected {validCount} from {date}. {expiredCount} expired — rescan the chat to renew them."
+  },
+  "expiredTabAllSubtitle": {
+    "message": "{count} stickers expired. Rescan the chat to renew them."
+  },
+  "expiredTabPartialSubtitle": {
+    "message": "Selected {validCount}. {expiredCount} expired — rescan the chat to renew them."
+  },
+  "scanUntilDate": {
+    "message": "Scan until {date}"
+  },
+  "scanFullChat": {
+    "message": "Scan full chat"
+  },
+  "understood": {
+    "message": "Got it"
+  },
+  "scanningUntilDateSubtitle": {
+    "message": "Refreshing stickers up to {date}..."
+  },
+  "scanningFullSubtitle": {
+    "message": "Scanning full chat history to renew stickers..."
+  },
+  "expiredDownloadFailed": {
+    "message": "Could not download stickers because their links expired or the connection failed. Scan the chat again to renew them."
+  },
+  "completedZipPartial": {
+    "message": "ZIP downloaded ({skipped} expired or failed sticker(s) skipped)."
+  },
+  "completedSeqPartial": {
+    "message": "Download finished ({skipped} expired or failed sticker(s) skipped)."
+  },
+  "deletedStickerTooltip": {
+    "message": "Deleted from chat — unavailable"
+  },
+  "deletedCountBadgeTitle": {
+    "message": "{count} deleted sticker(s)"
+  },
+  "deletedDayTooltip": {
+    "message": "All stickers from this day were deleted from the chat"
+  },
+  "deletedStickerTitle": {
+    "message": "Sticker removed"
+  },
+  "deletedStickerSubtitle": {
+    "message": "This sticker was deleted from the chat and cannot be downloaded."
+  },
+  "deletedSomeTitle": {
+    "message": "Some stickers were removed"
+  },
+  "deletedDayPartialSubtitle": {
+    "message": "Selected {validCount} from {date}. {deletedCount} deleted from the chat."
+  },
+  "deletedTabPartialSubtitle": {
+    "message": "Selected {validCount}. {deletedCount} deleted from the chat."
+  },
+  "cacheLocalTitle": {
+    "message": "Local chat cache"
+  },
+  "cacheLocalHint": {
+    "message": "Saves detected chat stickers locally so they stay downloadable even if expired or deleted."
+  },
+  "cacheMaxCountLabel": {
+    "message": "Max stickers:"
+  },
+  "cacheUnlimited": {
+    "message": "Unlimited"
+  },
+  "cacheRetentionLabel": {
+    "message": "Retention:"
+  },
+  "cacheDays": {
+    "message": "{days} days"
+  },
+  "cacheForever": {
+    "message": "Forever"
+  },
+  "cacheStatsText": {
+    "message": "{count} stickers · {size}"
+  },
+  "cacheEmpty": {
+    "message": "Cache empty"
+  },
+  "clearCache": {
+    "message": "Clear cache"
+  },
+  "confirmClearCache": {
+    "message": "Clear all locally cached stickers? Expired or deleted stickers will no longer be recoverable offline."
+  },
+  "cachedExpiredTooltip": {
+    "message": "Link expired, but saved in local cache — ready to download"
+  },
+  "cachedDeletedTooltip": {
+    "message": "Deleted from chat, but saved in local cache — ready to download"
+  },
+  "deletedExcludedNote": {
+    "message": " ({deletedCount} deleted.)"
   }
 }

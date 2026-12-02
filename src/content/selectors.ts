@@ -10,6 +10,9 @@ export const STORAGE_KEYS = {
   delay: 'tiktok-stickers-exporter-delay',
   staticFormat: 'tiktok-stickers-exporter-static-format',
   animatedFormat: 'tiktok-stickers-exporter-animated-format',
+  cacheEnabled: 'tiktok-stickers-exporter-cache-enabled',
+  cacheMaxCount: 'tiktok-stickers-exporter-cache-max-count',
+  cacheRetentionDays: 'tiktok-stickers-exporter-cache-retention-days',
   legacyRedirectDismissedAt: 'tt_stickers_redirect_dialog_dismissed_at',
   legacyRedirectShown: 'tt_stickers_redirect_dialog_shown',
 } as const;
@@ -22,6 +25,7 @@ export const ELEMENT_IDS = {
   downloadOptionsOverlay: 'tt-download-options-overlay',
   formatPopover: 'tt-sticker-format-popover',
   cancelScanDialog: 'tt-cancel-scan-dialog',
+  expiredStickerDialog: 'tt-expired-sticker-dialog',
   scanningOverlay: 'tt-stickers-scanning-overlay',
   redirectDialog: 'tt-stickers-redirect-dialog',
   inboxMessagesBanner: 'tt-inbox-messages-banner',

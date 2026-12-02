@@ -1,9 +1,12 @@
 import { STORAGE_KEYS } from './selectors';
 import type {
   AnimatedFormat,
+  CacheMaxCount,
+  CacheRetentionDays,
   ConversationScanState,
   DownloadFormatConfig,
   StaticFormat,
+  StickerCacheConfig,
 } from './types';
 
 let downloadedIdsSet: Set<string> | null = null;
@@ -14,12 +17,53 @@ export const resetStorageCache = (): void => {
   scanStateCache.clear();
 };
 
+export const EXPIRATION_SAFETY_MARGIN_MS = 60_000;
+
+const X_EXPIRES_REGEX = /[?&]x-expires=(\d+)/i;
+
 export const getStickerId = (url: string): string => {
   try {
     return url.split('?')[0];
   } catch {
     return url;
   }
+};
+
+/**
+ * Extracts TikTok CDN `x-expires` Unix timestamp (in ms) from a signed sticker URL.
+ * Returns null if the URL does not carry an `x-expires` query parameter.
+ */
+export const getStickerExpiresAtMs = (url: string): number | null => {
+  if (!url) return null;
+  const match = X_EXPIRES_REGEX.exec(url);
+  if (!match) return null;
+  const seconds = Number(match[1]);
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  return seconds * 1000;
+};
+
+/**
+ * Returns true if the sticker URL has a signed `x-expires` timestamp that has already
+ * expired (or will expire within EXPIRATION_SAFETY_MARGIN_MS).
+ */
+export const isStickerUrlExpired = (url: string, nowMs: number = Date.now()): boolean => {
+  const expiresAtMs = getStickerExpiresAtMs(url);
+  if (expiresAtMs === null) return false;
+  return expiresAtMs <= nowMs + EXPIRATION_SAFETY_MARGIN_MS;
+};
+
+/**
+ * Returns true when `candidateUrl` should replace `existingUrl` for the same sticker ID.
+ * Prevents overwriting a freshly signed URL with an older/expired copy found earlier in the chat.
+ */
+export const isNewerStickerUrl = (candidateUrl: string, existingUrl: string): boolean => {
+  if (!candidateUrl || candidateUrl === existingUrl) return false;
+  const candExp = getStickerExpiresAtMs(candidateUrl);
+  const existExp = getStickerExpiresAtMs(existingUrl);
+  if (candExp !== null && existExp !== null) {
+    return candExp > existExp;
+  }
+  return true;
 };
 
 export const saveDownloadedSet = (): void => {
@@ -149,6 +193,79 @@ export const getDefaultDownloadFormatConfig = (): DownloadFormatConfig => ({
   animatedFormat: getAnimatedFormat(),
 });
 
+const VALID_CACHE_MAX_COUNTS = new Set<number>([0, 200, 500, 1000, 2000]);
+const VALID_CACHE_RETENTION_DAYS = new Set<number>([0, 30, 90, 180, 365]);
+
+export const getCacheEnabled = (): boolean => {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEYS.cacheEnabled);
+    if (stored === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+};
+
+export const setCacheEnabled = (enabled: boolean): void => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.cacheEnabled, enabled ? 'true' : 'false');
+  } catch (e) {
+    console.warn('Error saving cache enabled preference', e);
+  }
+};
+
+export const getCacheMaxCount = (): CacheMaxCount => {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEYS.cacheMaxCount);
+    if (stored !== null) {
+      const parsed = Number(stored);
+      if (VALID_CACHE_MAX_COUNTS.has(parsed)) {
+        return parsed as CacheMaxCount;
+      }
+    }
+  } catch {
+    // Fallback to default
+  }
+  return 0; // Unlimited by default
+};
+
+export const setCacheMaxCount = (maxCount: CacheMaxCount): void => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.cacheMaxCount, String(maxCount));
+  } catch (e) {
+    console.warn('Error saving cache max count preference', e);
+  }
+};
+
+export const getCacheRetentionDays = (): CacheRetentionDays => {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEYS.cacheRetentionDays);
+    if (stored !== null) {
+      const parsed = Number(stored);
+      if (VALID_CACHE_RETENTION_DAYS.has(parsed)) {
+        return parsed as CacheRetentionDays;
+      }
+    }
+  } catch {
+    // Fallback to default
+  }
+  return 180; // 180 days by default
+};
+
+export const setCacheRetentionDays = (days: CacheRetentionDays): void => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.cacheRetentionDays, String(days));
+  } catch (e) {
+    console.warn('Error saving cache retention days preference', e);
+  }
+};
+
+export const getStickerCacheConfig = (): StickerCacheConfig => ({
+  enabled: getCacheEnabled(),
+  maxCount: getCacheMaxCount(),
+  retentionDays: getCacheRetentionDays(),
+});
+
 export const getChatScanStorageKey = (convId: string): string =>
   `${STORAGE_KEYS.chatScanPrefix}${convId}`;
 
@@ -226,6 +343,9 @@ export const clearAllAppStorage = (): void => {
   localStorage.removeItem(STORAGE_KEYS.language);
   localStorage.removeItem(STORAGE_KEYS.staticFormat);
   localStorage.removeItem(STORAGE_KEYS.animatedFormat);
+  localStorage.removeItem(STORAGE_KEYS.cacheEnabled);
+  localStorage.removeItem(STORAGE_KEYS.cacheMaxCount);
+  localStorage.removeItem(STORAGE_KEYS.cacheRetentionDays);
 
   const shouldRemoveKey = (key: string): boolean => {
     const lower = key.toLowerCase();

@@ -4,14 +4,24 @@ import {
   clearAllAppStorage,
   clearDownloadHistoryStorage,
   deduplicateStickerUrls,
+  getCacheEnabled,
+  getCacheMaxCount,
+  getCacheRetentionDays,
   getDelay,
   getDownloadedSet,
+  getStickerCacheConfig,
+  getStickerExpiresAtMs,
   getStickerId,
   isDownloaded,
+  isNewerStickerUrl,
+  isStickerUrlExpired,
   loadConversationScanState,
   markAsDownloaded,
   resetStorageCache,
   saveConversationScanState,
+  setCacheEnabled,
+  setCacheMaxCount,
+  setCacheRetentionDays,
 } from '../../src/content/storage';
 
 describe('storage module', () => {
@@ -86,5 +96,52 @@ describe('storage module', () => {
     clearAllAppStorage();
     expect(getDelay()).toBe(1.5);
     expect(localStorage.getItem(STORAGE_KEYS.language)).toBeNull();
+  });
+
+  it('parses x-expires timestamps, detects expired signed URLs, and prevents downgrading fresher URLs', () => {
+    const nowMs = 1_796_181_156_000; // 2026-12-02
+    const expiredUrl =
+      'https://p16-tiktok-dm-sticker-sign-sg.ibyteimg.com/tos/abc~mid.awebp?rk3s=00edd399&x-expires=1795186688&x-signature=aaa';
+    const freshUrl =
+      'https://p16-tiktok-dm-sticker-sign-sg.ibyteimg.com/tos/abc~mid.awebp?rk3s=00edd399&x-expires=1798762323&x-signature=bbb';
+    const almostExpiredUrl =
+      'https://p16-tiktok-dm-sticker-sign-sg.ibyteimg.com/tos/abc~mid.awebp?x-expires=1796181186';
+    const unsignedUrl = 'https://cdn.tiktok.com/plain.webp';
+
+    expect(getStickerExpiresAtMs(expiredUrl)).toBe(1_795_186_688_000);
+    expect(getStickerExpiresAtMs(freshUrl)).toBe(1_798_762_323_000);
+    expect(getStickerExpiresAtMs(unsignedUrl)).toBeNull();
+
+    expect(isStickerUrlExpired(expiredUrl, nowMs)).toBe(true);
+    expect(isStickerUrlExpired(almostExpiredUrl, nowMs)).toBe(true); // within 60s safety margin
+    expect(isStickerUrlExpired(freshUrl, nowMs)).toBe(false);
+    expect(isStickerUrlExpired(unsignedUrl, nowMs)).toBe(false);
+
+    expect(isNewerStickerUrl(freshUrl, expiredUrl)).toBe(true);
+    expect(isNewerStickerUrl(expiredUrl, freshUrl)).toBe(false);
+    expect(isNewerStickerUrl(freshUrl, freshUrl)).toBe(false);
+  });
+
+  it('persists local sticker cache preferences with safe defaults (enabled, unlimited, 180 days)', () => {
+    expect(getStickerCacheConfig()).toEqual({
+      enabled: true,
+      maxCount: 0,
+      retentionDays: 180,
+    });
+
+    setCacheEnabled(false);
+    setCacheMaxCount(500);
+    setCacheRetentionDays(90);
+
+    expect(getCacheEnabled()).toBe(false);
+    expect(getCacheMaxCount()).toBe(500);
+    expect(getCacheRetentionDays()).toBe(90);
+
+    clearAllAppStorage();
+    expect(getStickerCacheConfig()).toEqual({
+      enabled: true,
+      maxCount: 0,
+      retentionDays: 180,
+    });
   });
 });

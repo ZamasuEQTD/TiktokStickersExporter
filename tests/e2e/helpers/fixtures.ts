@@ -56,12 +56,12 @@ export function makeTestPng(width: number, height: number, rgb: [number, number,
 }
 
 export const STICKER_URLS = {
-  s1: 'https://p16-sign.tiktokcdn.com/stickers/sticker-1.png?x-expires=999999',
-  s2: 'https://p16-sign.tiktokcdn.com/stickers/sticker-2.png?x-expires=999999',
-  s3: 'https://p16-sign.tiktokcdn.com/stickers/sticker-3.png?x-expires=999999',
-  s4: 'https://p16-sign.tiktokcdn.com/stickers/sticker-4.png?x-expires=999999',
-  staticWebp: 'https://p16-sign.tiktokcdn.com/stickers/static-sample.webp?x-expires=999999',
-  animatedWebp: 'https://p16-sign.tiktokcdn.com/stickers/animated-sample.webp?x-expires=999999',
+  s1: 'https://p16-sign.tiktokcdn.com/stickers/sticker-1.png?x-expires=1893456000',
+  s2: 'https://p16-sign.tiktokcdn.com/stickers/sticker-2.png?x-expires=1893456000',
+  s3: 'https://p16-sign.tiktokcdn.com/stickers/sticker-3.png?x-expires=1893456000',
+  s4: 'https://p16-sign.tiktokcdn.com/stickers/sticker-4.png?x-expires=1893456000',
+  staticWebp: 'https://p16-sign.tiktokcdn.com/stickers/static-sample.webp?x-expires=1893456000',
+  animatedWebp: 'https://p16-sign.tiktokcdn.com/stickers/animated-sample.webp?x-expires=1893456000',
   avatarAlice: 'https://p16-sign.tiktokcdn.com/avatars/alice.png',
   avatarBob: 'https://p16-sign.tiktokcdn.com/avatars/bob.png',
 };

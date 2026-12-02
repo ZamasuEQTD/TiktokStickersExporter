@@ -298,5 +298,125 @@
   },
   "chatScannedShort": {
     "message": "スキャン済"
+  },
+  "expiredStickerTooltip": {
+    "message": "リンク期限切れ — タップして更新"
+  },
+  "expiredCountBadgeTitle": {
+    "message": "{count}件の期限切れスタンプ"
+  },
+  "expiredStickerTitle": {
+    "message": "スタンプの期限切れ"
+  },
+  "expiredStickerSubtitle": {
+    "message": "リンクの期限が切れました。チャットを再スキャンして更新できます。"
+  },
+  "expiredDayTitle": {
+    "message": "期限切れのスタンプ"
+  },
+  "expiredSomeTitle": {
+    "message": "一部のスタンプが期限切れです"
+  },
+  "expiredDayAllSubtitle": {
+    "message": "{date} のステッカー {count} 件が期限切れです。再スキャンして更新できます。"
+  },
+  "expiredDayPartialSubtitle": {
+    "message": "{date} の {validCount} 件を選択しました。期限切れ {expiredCount} 件は再スキャンで更新できます。"
+  },
+  "expiredTabAllSubtitle": {
+    "message": "ステッカー {count} 件が期限切れです。再スキャンして更新できます。"
+  },
+  "expiredTabPartialSubtitle": {
+    "message": "{validCount} 件を選択しました。期限切れ {expiredCount} 件は再スキャンで更新できます。"
+  },
+  "scanUntilDate": {
+    "message": "{date}までスキャン"
+  },
+  "scanFullChat": {
+    "message": "チャット全体をスキャン"
+  },
+  "understood": {
+    "message": "了解"
+  },
+  "scanningUntilDateSubtitle": {
+    "message": "{date}までのスタンプを更新中..."
+  },
+  "scanningFullSubtitle": {
+    "message": "スタンプを更新するためチャット全体をスキャン中..."
+  },
+  "expiredDownloadFailed": {
+    "message": "リンクが期限切れまたは接続エラーのためダウンロードできませんでした。チャットを再スキャンしてください。"
+  },
+  "completedZipPartial": {
+    "message": "ZIPをダウンロードしました（期限切れ・失敗の{skipped}件をスキップ）。"
+  },
+  "completedSeqPartial": {
+    "message": "ダウンロード完了（期限切れ・失敗の{skipped}件をスキップ）。"
+  },
+  "deletedStickerTooltip": {
+    "message": "チャットから削除済み — 利用不可"
+  },
+  "deletedCountBadgeTitle": {
+    "message": "削除済みスタンプ {count}件"
+  },
+  "deletedDayTooltip": {
+    "message": "この日のスタンプはすべてチャットから削除されています"
+  },
+  "deletedStickerTitle": {
+    "message": "削除されたスタンプ"
+  },
+  "deletedStickerSubtitle": {
+    "message": "このステッカーはチャットから削除されたためダウンロードできません。"
+  },
+  "deletedSomeTitle": {
+    "message": "一部のスタンプは削除されています"
+  },
+  "deletedDayPartialSubtitle": {
+    "message": "{date} の {validCount} 件を選択しました。{deletedCount} 件は削除済みです。"
+  },
+  "deletedTabPartialSubtitle": {
+    "message": "{validCount} 件を選択しました。{deletedCount} 件は削除済みです。"
+  },
+  "cacheLocalTitle": {
+    "message": "チャット内ローカルキャッシュ"
+  },
+  "cacheLocalHint": {
+    "message": "チャットで検出したスタンプをローカル保存し、期限切れや削除後でもダウンロード可能にします。"
+  },
+  "cacheMaxCountLabel": {
+    "message": "上限数:"
+  },
+  "cacheUnlimited": {
+    "message": "無制限"
+  },
+  "cacheRetentionLabel": {
+    "message": "保持期間:"
+  },
+  "cacheDays": {
+    "message": "{days}日"
+  },
+  "cacheForever": {
+    "message": "無期限"
+  },
+  "cacheStatsText": {
+    "message": "{count}件 · {size}"
+  },
+  "cacheEmpty": {
+    "message": "キャッシュは空です"
+  },
+  "clearCache": {
+    "message": "キャッシュ削除"
+  },
+  "confirmClearCache": {
+    "message": "ローカルキャッシュのスタンプをすべて削除しますか？期限切れや削除済みのスタンプは復元できなくなります。"
+  },
+  "cachedExpiredTooltip": {
+    "message": "リンク期限切れですがローカルキャッシュに保存済み — ダウンロード可能"
+  },
+  "cachedDeletedTooltip": {
+    "message": "チャットから削除済みですがローカルキャッシュに保存済み — ダウンロード可能"
+  },
+  "deletedExcludedNote": {
+    "message": "（削除済み {deletedCount} 件）"
   }
 }

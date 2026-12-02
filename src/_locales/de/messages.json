@@ -298,5 +298,125 @@
   },
   "chatScannedShort": {
     "message": "Gescannt"
+  },
+  "expiredStickerTooltip": {
+    "message": "Link abgelaufen — zum Erneuern klicken"
+  },
+  "expiredCountBadgeTitle": {
+    "message": "{count} abgelaufene(r) Sticker"
+  },
+  "expiredStickerTitle": {
+    "message": "Sticker abgelaufen"
+  },
+  "expiredStickerSubtitle": {
+    "message": "Dieser Link ist abgelaufen. Scanne den Chat erneut, um ihn zu erneuern."
+  },
+  "expiredDayTitle": {
+    "message": "Abgelaufene Sticker"
+  },
+  "expiredSomeTitle": {
+    "message": "Einige Sticker sind abgelaufen"
+  },
+  "expiredDayAllSubtitle": {
+    "message": "{count} Sticker vom {date} sind abgelaufen. Scanne den Chat erneut zum Erneuern."
+  },
+  "expiredDayPartialSubtitle": {
+    "message": "{validCount} vom {date} ausgewählt. {expiredCount} abgelaufen — Chat erneut scannen zum Erneuern."
+  },
+  "expiredTabAllSubtitle": {
+    "message": "{count} Sticker sind abgelaufen. Scanne den Chat erneut zum Erneuern."
+  },
+  "expiredTabPartialSubtitle": {
+    "message": "{validCount} ausgewählt. {expiredCount} abgelaufen — Chat erneut scannen zum Erneuern."
+  },
+  "scanUntilDate": {
+    "message": "Scannen bis {date}"
+  },
+  "scanFullChat": {
+    "message": "Gesamten Chat scannen"
+  },
+  "understood": {
+    "message": "Verstanden"
+  },
+  "scanningUntilDateSubtitle": {
+    "message": "Sticker werden bis {date} erneuert..."
+  },
+  "scanningFullSubtitle": {
+    "message": "Gesamter Chatverlauf wird zum Erneuern gescannt..."
+  },
+  "expiredDownloadFailed": {
+    "message": "Sticker konnten nicht heruntergeladen werden, da ihre Links abgelaufen sind oder die Verbindung fehlgeschlagen ist. Scanne den Chat erneut."
+  },
+  "completedZipPartial": {
+    "message": "ZIP heruntergeladen ({skipped} abgelaufene oder fehlgeschlagene Sticker übersprungen)."
+  },
+  "completedSeqPartial": {
+    "message": "Download abgeschlossen ({skipped} abgelaufene oder fehlgeschlagene Sticker übersprungen)."
+  },
+  "deletedStickerTooltip": {
+    "message": "Aus dem Chat gelöscht — nicht verfügbar"
+  },
+  "deletedCountBadgeTitle": {
+    "message": "{count} gelöschte(r) Sticker"
+  },
+  "deletedDayTooltip": {
+    "message": "Alle Sticker dieses Tages wurden aus dem Chat gelöscht"
+  },
+  "deletedStickerTitle": {
+    "message": "Sticker entfernt"
+  },
+  "deletedStickerSubtitle": {
+    "message": "Dieser Sticker wurde aus dem Chat gelöscht und kann nicht geladen werden."
+  },
+  "deletedSomeTitle": {
+    "message": "Einige Sticker wurden entfernt"
+  },
+  "deletedDayPartialSubtitle": {
+    "message": "{validCount} vom {date} ausgewählt. {deletedCount} aus dem Chat gelöscht."
+  },
+  "deletedTabPartialSubtitle": {
+    "message": "{validCount} ausgewählt. {deletedCount} aus dem Chat gelöscht."
+  },
+  "cacheLocalTitle": {
+    "message": "Lokaler Chat-Cache"
+  },
+  "cacheLocalHint": {
+    "message": "Speichert erkannte Chat-Sticker lokal, damit sie auch nach Ablauf oder Löschung ladbar bleiben."
+  },
+  "cacheMaxCountLabel": {
+    "message": "Limit:"
+  },
+  "cacheUnlimited": {
+    "message": "Unbegrenzt"
+  },
+  "cacheRetentionLabel": {
+    "message": "Aufbewahrung:"
+  },
+  "cacheDays": {
+    "message": "{days} Tage"
+  },
+  "cacheForever": {
+    "message": "Unbegrenzt"
+  },
+  "cacheStatsText": {
+    "message": "{count} Sticker · {size}"
+  },
+  "cacheEmpty": {
+    "message": "Cache leer"
+  },
+  "clearCache": {
+    "message": "Cache leeren"
+  },
+  "confirmClearCache": {
+    "message": "Alle lokal zwischengespeicherten Sticker löschen? Abgelaufene oder gelöschte Sticker sind danach nicht mehr abrufbar."
+  },
+  "cachedExpiredTooltip": {
+    "message": "Link abgelaufen, aber im lokalen Cache gespeichert — bereit zum Download"
+  },
+  "cachedDeletedTooltip": {
+    "message": "Aus dem Chat gelöscht, aber im lokalen Cache gespeichert — bereit zum Download"
+  },
+  "deletedExcludedNote": {
+    "message": " ({deletedCount} gelöscht.)"
   }
 }

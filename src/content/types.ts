@@ -6,6 +6,21 @@ export type StaticFormat = 'original' | 'png' | 'jpeg';
 
 export type AnimatedFormat = 'original' | 'gif';
 
+export type CacheMaxCount = 0 | 200 | 500 | 1000 | 2000;
+
+export type CacheRetentionDays = 0 | 30 | 90 | 180 | 365;
+
+export interface StickerCacheConfig {
+  enabled: boolean;
+  maxCount: CacheMaxCount;
+  retentionDays: CacheRetentionDays;
+}
+
+export interface StickerCacheStats {
+  count: number;
+  totalBytes: number;
+}
+
 export interface DownloadFormatConfig {
   staticFormat: StaticFormat;
   animatedFormat: AnimatedFormat;
@@ -24,6 +39,7 @@ export interface ScannedStickerRecord {
   time?: string;
   dateKey?: string;
   discoveredAt: number;
+  deletedFromChat?: boolean;
 }
 
 export interface ConversationScanState {
@@ -33,6 +49,12 @@ export interface ConversationScanState {
   newestKnownStickerId: string | null;
   guaranteedUntilTimestamp?: number;
   stickers: ScannedStickerRecord[];
+}
+
+export interface ChatScanOptions {
+  mode?: 'default' | 'untilDate' | 'full';
+  targetDateTimestamp?: number;
+  targetDateLabel?: string;
 }
 
 export interface ProgressModalController {

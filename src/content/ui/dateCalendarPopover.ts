@@ -2,7 +2,14 @@ import { getDisplayDateTitle } from '../dates';
 import { getLang, t } from '../i18n';
 import { ensureModalAnimationsStyle } from '../styles';
 import type { SupportedLang } from '../types';
-import { createSvgElement, setElementSvg, SVG_CAL_NEXT, SVG_CAL_PREV, SVG_DAY_CHECK } from './icons';
+import {
+  createSvgElement,
+  setElementSvg,
+  SVG_CAL_NEXT,
+  SVG_CAL_PREV,
+  SVG_DAY_CHECK,
+  SVG_TRASH_BADGE,
+} from './icons';
 import { applyFixedViewportOverlay, createDragHandle } from './primitives';
 
 export type DaySelectionState = 'none' | 'partial' | 'all';
@@ -11,6 +18,8 @@ export interface CalendarDateEntry {
   dateKey: string;
   timestamp: number;
   count: number;
+  allExpired?: boolean;
+  allDeleted?: boolean;
 }
 
 export interface DateCalendarPopoverHandle {
@@ -87,7 +96,10 @@ export const openDateCalendarPopover = (options: {
       if (!dayMap.has(dKey)) {
         dayMap.set(dKey, { ...entry });
       } else {
-        dayMap.get(dKey)!.count += entry.count;
+        const existingEntry = dayMap.get(dKey)!;
+        existingEntry.count += entry.count;
+        existingEntry.allExpired = Boolean(existingEntry.allExpired && entry.allExpired);
+        existingEntry.allDeleted = Boolean(existingEntry.allDeleted && entry.allDeleted);
       }
 
       const mKey = `${y}-${m}`;
@@ -322,9 +334,18 @@ export const openDateCalendarPopover = (options: {
   const applySelectDayStyle = (
     cellBtn: HTMLButtonElement,
     checkWrap: HTMLSpanElement,
-    selState: DaySelectionState
+    selState: DaySelectionState,
+    allExpired = false
   ) => {
     cellBtn.dataset.selected = selState;
+    if (allExpired) {
+      cellBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.04)';
+      cellBtn.style.border = '1px dashed rgba(255, 255, 255, 0.28)';
+      cellBtn.style.color = 'rgba(255, 255, 255, 0.72)';
+      checkWrap.style.color = 'rgba(255, 255, 255, 0.32)';
+      checkWrap.style.opacity = '0.6';
+      return;
+    }
     if (selState === 'all') {
       cellBtn.style.backgroundColor = '#fe2c55';
       cellBtn.style.border = '1.5px solid #fe2c55';
@@ -407,37 +428,71 @@ export const openDateCalendarPopover = (options: {
         cellBtn.title = `${getDisplayDateTitle(entry.dateKey, lang)} (${entry.count})`;
 
         if (mode === 'select') {
-          const checkWrap = document.createElement('span');
-          checkWrap.className = 'tt-cal-day-check';
-          checkWrap.style.display = 'inline-flex';
-          checkWrap.style.alignItems = 'center';
-          checkWrap.style.justifyContent = 'center';
-          checkWrap.style.lineHeight = '1';
-          checkWrap.appendChild(createSvgElement(SVG_DAY_CHECK));
-          cellBtn.appendChild(checkWrap);
+          if (entry.allDeleted) {
+            cellBtn.className = 'tt-cal-day-disabled-deleted';
+            cellBtn.disabled = true;
+            cellBtn.dataset.selected = 'none';
+            cellBtn.dataset.disabledReason = 'deleted';
+            cellBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.02)';
+            cellBtn.style.border = '1px solid rgba(255, 255, 255, 0.09)';
+            cellBtn.style.color = 'rgba(255, 255, 255, 0.28)';
+            cellBtn.style.fontWeight = '500';
+            cellBtn.style.cursor = 'not-allowed';
+            cellBtn.style.pointerEvents = 'none';
+            cellBtn.title = t('deletedDayTooltip');
 
-          const initialState = getSelectionState ? getSelectionState(entry.dateKey) : 'none';
-          applySelectDayStyle(cellBtn, checkWrap, initialState);
+            const trashWrap = document.createElement('span');
+            trashWrap.style.display = 'inline-flex';
+            trashWrap.style.alignItems = 'center';
+            trashWrap.style.justifyContent = 'center';
+            trashWrap.style.lineHeight = '1';
+            trashWrap.style.color = 'rgba(255, 92, 119, 0.72)';
+            const trashSvg = createSvgElement(SVG_TRASH_BADGE);
+            trashSvg.setAttribute('width', '9');
+            trashSvg.setAttribute('height', '9');
+            trashWrap.appendChild(trashSvg);
+            cellBtn.appendChild(trashWrap);
+          } else {
+            const checkWrap = document.createElement('span');
+            checkWrap.className = 'tt-cal-day-check';
+            checkWrap.style.display = 'inline-flex';
+            checkWrap.style.alignItems = 'center';
+            checkWrap.style.justifyContent = 'center';
+            checkWrap.style.lineHeight = '1';
+            checkWrap.appendChild(createSvgElement(SVG_DAY_CHECK));
+            cellBtn.appendChild(checkWrap);
 
-          cellBtn.onclick = () => {
-            onSelectDate(entry.dateKey);
-            const updatedState = getSelectionState ? getSelectionState(entry.dateKey) : 'none';
-            applySelectDayStyle(cellBtn, checkWrap, updatedState);
-          };
+            const initialState = getSelectionState ? getSelectionState(entry.dateKey) : 'none';
+            applySelectDayStyle(cellBtn, checkWrap, initialState, Boolean(entry.allExpired));
+
+            cellBtn.onclick = () => {
+              onSelectDate(entry.dateKey);
+              const updatedState = getSelectionState ? getSelectionState(entry.dateKey) : 'none';
+              applySelectDayStyle(cellBtn, checkWrap, updatedState, Boolean(entry.allExpired));
+            };
+          }
         } else {
-          cellBtn.style.backgroundColor = isToday
-            ? 'rgba(254, 44, 85, 0.16)'
-            : 'rgba(255, 255, 255, 0.08)';
-          cellBtn.style.border = isToday
-            ? '1px solid rgba(254, 44, 85, 0.7)'
-            : '1px solid transparent';
-          cellBtn.style.color = '#ffffff';
+          cellBtn.style.backgroundColor = entry.allDeleted
+            ? 'rgba(255, 255, 255, 0.04)'
+            : isToday
+              ? 'rgba(254, 44, 85, 0.16)'
+              : 'rgba(255, 255, 255, 0.08)';
+          cellBtn.style.border = entry.allDeleted
+            ? '1px solid rgba(255, 255, 255, 0.10)'
+            : isToday
+              ? '1px solid rgba(254, 44, 85, 0.7)'
+              : '1px solid transparent';
+          cellBtn.style.color = entry.allDeleted ? 'rgba(255, 255, 255, 0.45)' : '#ffffff';
 
           const dot = document.createElement('span');
           dot.style.width = '4px';
           dot.style.height = '4px';
           dot.style.borderRadius = '50%';
-          dot.style.backgroundColor = '#fe2c55';
+          dot.style.backgroundColor = entry.allDeleted
+            ? 'rgba(255, 255, 255, 0.28)'
+            : entry.allExpired
+              ? 'rgba(255, 255, 255, 0.55)'
+              : '#fe2c55';
           cellBtn.appendChild(dot);
 
           cellBtn.onclick = () => {

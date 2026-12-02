@@ -298,5 +298,125 @@
   },
   "chatScannedShort": {
     "message": "Escaneado"
+  },
+  "expiredStickerTooltip": {
+    "message": "Link expirado — clique para renovar"
+  },
+  "expiredCountBadgeTitle": {
+    "message": "{count} figurinha(s) expirada(s)"
+  },
+  "expiredStickerTitle": {
+    "message": "Figurinha expirada"
+  },
+  "expiredStickerSubtitle": {
+    "message": "Este link expirou. Reescaneie o chat para renová-lo."
+  },
+  "expiredDayTitle": {
+    "message": "Figurinhas expiradas"
+  },
+  "expiredSomeTitle": {
+    "message": "Algumas figurinhas expiraram"
+  },
+  "expiredDayAllSubtitle": {
+    "message": "Há {count} stickers expirados de {date}. Reescaneie o chat para renová-los."
+  },
+  "expiredDayPartialSubtitle": {
+    "message": "{validCount} selecionados de {date}. Há {expiredCount} expirados; reescaneie o chat para renová-los."
+  },
+  "expiredTabAllSubtitle": {
+    "message": "Há {count} stickers expirados. Reescaneie o chat para renová-los."
+  },
+  "expiredTabPartialSubtitle": {
+    "message": "{validCount} selecionados. Há {expiredCount} expirados; reescaneie o chat para renová-los."
+  },
+  "scanUntilDate": {
+    "message": "Escanear até {date}"
+  },
+  "scanFullChat": {
+    "message": "Escanear todo o chat"
+  },
+  "understood": {
+    "message": "Entendi"
+  },
+  "scanningUntilDateSubtitle": {
+    "message": "Renovando figurinhas até {date}..."
+  },
+  "scanningFullSubtitle": {
+    "message": "Escaneando todo o histórico do chat para renovar figurinhas..."
+  },
+  "expiredDownloadFailed": {
+    "message": "Não foi possível baixar as figurinhas porque os links expiraram ou houve erro de conexão. Escaneie o chat novamente para renová-las."
+  },
+  "completedZipPartial": {
+    "message": "ZIP baixado ({skipped} figurinha(s) expirada(s) ou com erro ignoradas)."
+  },
+  "completedSeqPartial": {
+    "message": "Download concluído ({skipped} figurinha(s) expirada(s) ou com erro ignoradas)."
+  },
+  "deletedStickerTooltip": {
+    "message": "Removida do chat — indisponível"
+  },
+  "deletedCountBadgeTitle": {
+    "message": "{count} figurinha(s) removida(s)"
+  },
+  "deletedDayTooltip": {
+    "message": "Todas as figurinhas deste dia foram removidas do chat"
+  },
+  "deletedStickerTitle": {
+    "message": "Figurinha removida"
+  },
+  "deletedStickerSubtitle": {
+    "message": "Este sticker foi excluído do chat e não pode ser baixado."
+  },
+  "deletedSomeTitle": {
+    "message": "Algumas figurinhas foram removidas"
+  },
+  "deletedDayPartialSubtitle": {
+    "message": "{validCount} selecionados de {date}. {deletedCount} excluídos do chat."
+  },
+  "deletedTabPartialSubtitle": {
+    "message": "{validCount} selecionados. {deletedCount} excluídos do chat."
+  },
+  "cacheLocalTitle": {
+    "message": "Cache local em chats"
+  },
+  "cacheLocalHint": {
+    "message": "Salva figurinhas detectadas nos chats para baixar mesmo se expirarem ou forem apagadas."
+  },
+  "cacheMaxCountLabel": {
+    "message": "Limite:"
+  },
+  "cacheUnlimited": {
+    "message": "Sem limite"
+  },
+  "cacheRetentionLabel": {
+    "message": "Retenção:"
+  },
+  "cacheDays": {
+    "message": "{days} dias"
+  },
+  "cacheForever": {
+    "message": "Para sempre"
+  },
+  "cacheStatsText": {
+    "message": "{count} figurinhas · {size}"
+  },
+  "cacheEmpty": {
+    "message": "Cache vazio"
+  },
+  "clearCache": {
+    "message": "Limpar cache"
+  },
+  "confirmClearCache": {
+    "message": "Limpar todas as figurinhas salvas no cache local? Figurinhas expiradas ou apagadas do chat não poderão mais ser baixadas."
+  },
+  "cachedExpiredTooltip": {
+    "message": "Link expirado, mas salvo no cache local — pronto para baixar"
+  },
+  "cachedDeletedTooltip": {
+    "message": "Apagada do chat, mas salva no cache local — pronta para baixar"
+  },
+  "deletedExcludedNote": {
+    "message": " ({deletedCount} excluídos.)"
   }
 }
