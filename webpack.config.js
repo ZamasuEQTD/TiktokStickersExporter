@@ -11,6 +11,8 @@ module.exports = (env = {}) => {
     entry: {
       background: './src/background.ts',
       content: './src/content.ts',
+      workerHost: './src/workerHost.ts',
+      gifWorker: './src/gifWorker.ts',
     },
     module: {
       rules: [
@@ -46,6 +48,10 @@ module.exports = (env = {}) => {
           {
             from: path.resolve(__dirname, 'src/_locales'),
             to: '_locales',
+          },
+          {
+            from: path.resolve(__dirname, 'src/workerHost.html'),
+            to: 'workerHost.html',
           },
         ],
       }),

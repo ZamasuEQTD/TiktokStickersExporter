@@ -1,12 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
+  base64ToBytes,
   convertAnimatedWebpToGif,
+  convertAnimatedWebpToGifBytes,
   convertStickerBlob,
   isAnimatedStickerBlob,
   isAnimatedWebpBytes,
   isGifBytes,
   readBlobBytes,
 } from '../../src/content/converter';
+import { bytesToBase64 } from '../../src/content/gifEncodeCore';
+import { FastGifWriter } from '../../src/content/gifWriter';
 import { STORAGE_KEYS } from '../../src/content/selectors';
 import {
   clearAllAppStorage,
@@ -115,6 +119,7 @@ describe('converter & format selection', () => {
   });
 
   it('encodes multi-frame transparent animated WebP to valid binary GIF89a with gifenc', async () => {
+    let decodedFrames = 0;
     let closedFrames = 0;
     let decoderClosed = false;
 
@@ -124,6 +129,7 @@ describe('converter & format selection', () => {
         selectedTrack: { frameCount: 2 },
       };
       async decode({ frameIndex = 0 }: { frameIndex?: number } = {}) {
+        decodedFrames++;
         return {
           image: {
             displayWidth: 4,
@@ -163,6 +169,8 @@ describe('converter & format selection', () => {
     expect(gifBlob.type).toBe('image/gif');
     const outBytes = await readBlobBytes(gifBlob);
     expect(isGifBytes(outBytes)).toBe(true);
+    // Strictly single-pass sequential decode (never seeks/rewinds ImageDecoder)
+    expect(decodedFrames).toBe(2);
     expect(closedFrames).toBe(2);
     expect(decoderClosed).toBe(true);
   });
@@ -257,5 +265,86 @@ describe('converter & format selection', () => {
         animatedFormat: 'gif',
       },
     });
+  });
+
+  it('encodes valid GIF89a with sub-rectangle Image Descriptor and handles LZW clear-code reset', () => {
+    const palette: Array<readonly [number, number, number]> = [];
+    for (let i = 0; i < 255; i++) {
+      palette.push([i, (i * 3) & 255, (i * 7) & 255]);
+    }
+    palette.push([0, 0, 0]); // transparent index 255
+
+    const writer = new FastGifWriter(64, 64, palette, 0);
+    // Frame 0: noisy 64x64 pattern to force LZW table beyond 4096 entries (ClearCode reset)
+    const fullPixels = new Uint8Array(64 * 64);
+    for (let i = 0; i < fullPixels.length; i++) {
+      fullPixels[i] = (i * 37 + (i >> 3) * 19) % 255;
+    }
+    writer.writeFrame({
+      pixels: fullPixels,
+      left: 0,
+      top: 0,
+      width: 64,
+      height: 64,
+      delayMs: 60,
+      transparent: false,
+      transparentIndex: 255,
+      dispose: 1,
+    });
+
+    // Frame 1: dirty sub-rectangle at (12, 16) size 20x18 with delta transparency
+    const subPixels = new Uint8Array(20 * 18).fill(255);
+    subPixels[0] = 42;
+    writer.writeFrame({
+      pixels: subPixels,
+      left: 12,
+      top: 16,
+      width: 20,
+      height: 18,
+      delayMs: 80,
+      transparent: true,
+      transparentIndex: 255,
+      dispose: 1,
+    });
+
+    const bytes = writer.finish();
+    expect(isGifBytes(bytes)).toBe(true);
+    expect(bytes[bytes.length - 1]).toBe(0x3b); // GIF trailer
+    // Logical Screen Descriptor width=64, height=64
+    expect(bytes[6] | (bytes[7] << 8)).toBe(64);
+    expect(bytes[8] | (bytes[9] << 8)).toBe(64);
+    // Verify NETSCAPE2.0 extension is present
+    const ascii = String.fromCharCode(...bytes.slice(0, 820));
+    expect(ascii).toContain('NETSCAPE2.0');
+  });
+
+  it('aborts convertAnimatedWebpToGifBytes immediately when shouldCancel returns true', async () => {
+    const animBlob = new Blob([toArrayBuffer(fromB64(ANIMATED_WEBP_B64))], {
+      type: 'image/webp',
+    });
+    const fakeCtor = vi.fn();
+    (globalThis as unknown as { ImageDecoder?: unknown }).ImageDecoder = fakeCtor;
+    try {
+      const cancelled = await convertAnimatedWebpToGifBytes(animBlob, {
+        shouldCancel: () => true,
+      });
+      expect(cancelled).toBeNull();
+      expect(fakeCtor).not.toHaveBeenCalled();
+    } finally {
+      delete (globalThis as unknown as { ImageDecoder?: unknown }).ImageDecoder;
+    }
+  });
+
+  it('round-trips large binary payloads (>16 KiB) cleanly via chunked bytesToBase64/base64ToBytes', () => {
+    const sample = new Uint8Array(20000);
+    for (let i = 0; i < sample.length; i++) {
+      sample[i] = (i * 131 + 17) & 0xff;
+    }
+    const b64 = bytesToBase64(sample);
+    const decoded = base64ToBytes(b64);
+    expect(decoded.length).toBe(sample.length);
+    expect(decoded[0]).toBe(sample[0]);
+    expect(decoded[12345]).toBe(sample[12345]);
+    expect(decoded[sample.length - 1]).toBe(sample[sample.length - 1]);
   });
 });

@@ -40,7 +40,10 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "icons/*"
+        "icons/*",
+        "workerHost.html",
+        "workerHost.js",
+        "gifWorker.js"
       ],
       "matches": [
         "*://*.tiktok.com/*"
