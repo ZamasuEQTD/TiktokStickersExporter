@@ -1,6 +1,6 @@
 # Privacy Policy for Sticky: TikTok Stickers Exporter
 
-*Last updated: October 24, 2026*
+*Last updated: December 2, 2026*
 
 **Sticky: TikTok Stickers Exporter** ("we", "our", or "the extension") is committed to protecting your privacy. This Privacy Policy explains our practices regarding user data.
 
@@ -15,26 +15,24 @@
 
 ---
 
-### 2. Local Storage
+### 2. Local Storage & IndexedDB Cache
 All data processed by the extension remains strictly on your local device:
-- **User Preferences:** Preferred interface language (English or Spanish) and sequential download delay intervals are stored locally via `chrome.storage.local` / `localStorage`.
-- **Download History:** A local list of sticker identifiers is saved in your browser's local storage solely to identify previously downloaded stickers and prevent duplicate downloads.
-- This data is never transmitted to external servers and can be cleared at any time via the extension's Settings menu.
+- **User Preferences:** Preferred interface language, export formats (WebP, PNG, JPG, GIF), download delay intervals, and cache settings are stored locally via `localStorage`.
+- **Download & Chat Scan History:** A local list of sticker identifiers and timestamps is saved in `localStorage` solely to organize stickers by date, detect expired/deleted links, and prevent duplicate downloads.
+- **Optional Local Chat Sticker Cache (IndexedDB):** When enabled in Settings (only on `/messages` chats), detected sticker images are cached locally inside your browser's `IndexedDB` (`StickyStickerCacheDB`) so expired or deleted chat stickers remain viewable and downloadable offline. You can configure retention/limits, disable caching, or clear the cache completely at any time from Settings.
+- None of this data is ever transmitted to external servers.
 
 ---
 
 ### 3. Permissions Justification
 The extension requests only the minimum necessary permissions required for its functionality:
-- `tabs` & `activeTab`: Required to open TikTok messages in a dedicated desktop view and interact with the active TikTok page.
-- `scripting`: Required to inject the local content script that detects stickers and renders the user interface.
-- `downloads`: Required to save individual sticker files and user-requested ZIP archives directly to your computer.
-- `storage`: Required to save your local configuration settings.
-- `host_permissions (*://*.tiktok.com/*)`: Required solely to detect sticker elements on TikTok chat pages and fetch image data directly from TikTok's CDN for local packaging.
+- `host_permissions (*://*.tiktok.com/*)`: Required solely to detect sticker elements on TikTok chat pages, render the local selection UI, and fetch sticker image data directly from TikTok's CDN for client-side conversion and ZIP packaging.
+- `webRequest` & `webRequestBlocking` *(Firefox only)*: Required on Firefox for Android solely to apply a desktop User-Agent on `tiktok.com/messages` so TikTok loads the full messaging interface.
 
 ---
 
 ### 4. Third-Party Services
-The extension does not share any data with third parties. All processing (ZIP creation, image format handling) occurs entirely client-side within your browser.
+The extension does not share any data with third parties. All processing (GIF/PNG/JPG format conversion in local extension Web Workers, ZIP creation, and local caching) occurs 100% client-side within your browser.
 
 ---
 

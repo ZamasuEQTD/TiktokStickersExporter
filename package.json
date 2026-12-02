@@ -1,6 +1,6 @@
 {
   "name": "sticky-tiktok-stickers-exporter",
-  "version": "1.8.25",
+  "version": "1.9.0",
   "description": "Sticky: TikTok Stickers Exporter",
   "scripts": {
     "sync:locales": "node scripts/sync-locales.js",

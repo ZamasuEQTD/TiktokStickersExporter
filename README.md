@@ -4,7 +4,7 @@
   <p><strong>Effortlessly save, manage, and bulk-export stickers from TikTok directly in your browser.</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-1.8.25-blue.svg" alt="Version 1.8.25" />
+    <img src="https://img.shields.io/badge/version-1.9.0-blue.svg" alt="Version 1.9.0" />
     <img src="https://img.shields.io/badge/Manifest-V3-success.svg" alt="Manifest V3" />
     <img src="https://img.shields.io/badge/Chrome-Supported-4285F4?logo=googlechrome&logoColor=white" alt="Chrome" />
     <img src="https://img.shields.io/badge/Firefox-Desktop_%26_Android-FF7139?logo=firefoxbrowser&logoColor=white" alt="Firefox" />
@@ -24,13 +24,15 @@ Whether you want to grab a single animated sticker or archive your entire favori
 
 ## Key Features
 
-- **One-Click Individual Downloads:** Hover over any sticker on TikTok to reveal a quick-download button right on the sticker overlay.
-- **Bulk ZIP Export:** Select multiple stickers from the on-screen panel and package them into a clean, single `.zip` archive instantly.
+- **One-Click Individual Downloads & Format Conversion:** Hover (or long-press on mobile) over any sticker to download in **WebP**, **PNG**, **JPG**, or animated **GIF** — powered by a fast, multi-core extension Web Worker GIF89a encoder preserving 100% original resolution and FPS.
+- **Bulk ZIP Export:** Select multiple stickers from the on-screen panel and package them into a clean, single `.zip` archive in your chosen formats.
 - **Sequential Bulk Download:** Prefer individual files over a ZIP? Download multiple stickers sequentially with a customizable delay between downloads to prevent browser or network throttling.
+- **Local IndexedDB Chat Cache & Offline Rescue:** Automatically backs up detected `/messages` stickers locally in `IndexedDB` (`StickyStickerCacheDB`) with configurable retention and limits in Settings, keeping expired or deleted chat stickers viewable and downloadable 100% offline.
+- **Expired & Deleted Sticker Detection:** Automatically detects expired TikTok signed URLs (`x-expires`) and deleted chat messages, offering smart targeted rescans (scan until a specific date or full chat) while keeping local-cached stickers seamlessly selectable.
+- **Interactive Date Calendar & Virtualized Grid:** Jump directly to any date (**Go to date**), batch-select multiple days (**Select dates**), and scroll smoothly through hundreds of stickers with viewport-proportional virtualization.
 - **Smart Download History & Duplicate Prevention:**
   - Automatically remembers which stickers you have already saved.
   - Organizes stickers into **"New"** and **"On device"** tabs inside the selection modal grouped by date so you never download duplicates by mistake.
-  - Visual badges indicate already-downloaded stickers (with the option to re-download anytime).
 - **Smart Chat History Scanner:** Automatically scrolls and indexes chat stickers with date-boundary optimization on rescans and restores your scroll position when finished.
 - **Responsive Desktop & Mobile UI:** Automatically scales and adapts to both desktop screens and mobile viewports (fully compatible with Firefox for Android).
 - **Multi-Language Support (i18n):** Built-in support for **9 languages** (English, Español, Português, Français, Deutsch, Italiano, 日本語, 한국어, 中文) with automatic browser language detection and live manual override in Settings.
@@ -141,7 +143,7 @@ To function properly while respecting your privacy, the extension requests only 
 
 ## Privacy Policy
 
-**TikTok Stickers Exporter** does not collect, store, transmit, or share any personal data, browsing history, or user credentials. All sticker detection, ZIP compression, and download history tracking happen 100% locally within your browser (`localStorage`).
+**TikTok Stickers Exporter** does not collect, store, transmit, or share any personal data, browsing history, or user credentials. All sticker detection, format conversion, ZIP compression, download history (`localStorage`), and optional local chat caching (`IndexedDB`) happen 100% locally within your browser.
 
 ---
 
