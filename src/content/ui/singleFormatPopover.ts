@@ -2,6 +2,7 @@ import { isAnimatedStickerBlob } from '../converter';
 import { loadStickerBlob } from '../downloader';
 import { t } from '../i18n';
 import { ELEMENT_IDS } from '../selectors';
+import { getCachedStickerAnimatedSync, setCachedStickerAnimated } from '../stickerCache';
 import { getDefaultDownloadFormatConfig } from '../storage';
 import type { DownloadFormatConfig } from '../types';
 
@@ -13,6 +14,9 @@ export interface SingleFormatPopoverOptions {
     formatConfig: DownloadFormatConfig,
     prefetched?: { blob: Blob; ext: string }
   ) => void;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
+  onClose?: () => void;
 }
 
 let activeCloseFn: (() => void) | null = null;
@@ -27,7 +31,7 @@ export const closeSingleFormatPopover = (): void => {
 export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): void => {
   closeSingleFormatPopover();
 
-  const { anchor, stickerUrl, isMobile, onSelect } = options;
+  const { anchor, stickerUrl, isMobile, onSelect, onMouseEnter, onMouseLeave, onClose } = options;
   const defaults = getDefaultDownloadFormatConfig();
 
   const popover = document.createElement('div');
@@ -50,6 +54,12 @@ export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): vo
   popover.style.boxSizing = 'border-box';
   popover.onclick = (e) => e.stopPropagation();
   popover.oncontextmenu = (e) => e.preventDefault();
+  if (onMouseEnter) {
+    popover.addEventListener('mouseenter', onMouseEnter);
+  }
+  if (onMouseLeave) {
+    popover.addEventListener('mouseleave', onMouseLeave);
+  }
 
   const titleEl = document.createElement('div');
   titleEl.textContent = t('downloadFormatTitle');
@@ -81,6 +91,7 @@ export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): vo
     if (activeCloseFn === close) {
       activeCloseFn = null;
     }
+    onClose?.();
   };
 
   const onOutsidePointer = (e: Event) => {
@@ -219,9 +230,19 @@ export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): vo
     positionPopover();
   };
 
-  document.body.appendChild(popover);
-  // Render static options temporarily while 32-byte header inspection resolves (~2ms from cache)
-  renderOptions(false);
+  const cachedAnimated = getCachedStickerAnimatedSync(stickerUrl);
+  const revealPopover = () => {
+    popover.style.visibility = 'visible';
+  };
+
+  if (cachedAnimated !== undefined) {
+    document.body.appendChild(popover);
+    renderOptions(cachedAnimated);
+  } else {
+    // Keep hidden until the 32-byte header inspection confirms static vs animated (zero size jump)
+    popover.style.visibility = 'hidden';
+    document.body.appendChild(popover);
+  }
 
   // Attach outside listeners after current event turn so opening tap doesn't dismiss immediately
   setTimeout(() => {
@@ -236,9 +257,15 @@ export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): vo
       const { blob, ext } = await loadStickerBlob(stickerUrl);
       if (closed) return;
       const animated = await isAnimatedStickerBlob(blob, ext);
+      setCachedStickerAnimated(stickerUrl, animated);
       renderOptions(animated, { blob, ext });
+      revealPopover();
     } catch {
-      // Keep fallback static options on network error
+      if (closed) return;
+      if (cachedAnimated === undefined) {
+        renderOptions(false);
+        revealPopover();
+      }
     }
   })();
 };

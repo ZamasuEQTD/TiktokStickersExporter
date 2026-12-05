@@ -141,7 +141,9 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     await page.waitForTimeout(200);
 
     // 7. Individual sticker download updates visual state & localStorage
-    await indivBtns.nth(1).scrollIntoViewIfNeeded();
+    await page.locator('.sticker-wrap').nth(1).scrollIntoViewIfNeeded();
+    await page.locator('.sticker-wrap').nth(1).hover();
+    await expect(indivBtns.nth(1)).toHaveCSS('opacity', '1');
     await indivBtns.nth(1).click();
     await page.waitForTimeout(200);
     const downloadsAfterIndiv = await page.evaluate(() => (window as any).__TRIGGERED_DOWNLOADS__.length);
@@ -597,9 +599,12 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     const pngInside = await zip.file(pngName!)!.async('uint8array');
     expect(Array.from(pngInside.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
 
-    // 2) Right-click static WebP button -> popover shows static options (Original, PNG, JPG)
+    // 2) Hover static WebP sticker -> reveals download button -> hover button opens static popover (Original, PNG, JPG)
+    const stickerWraps = page.locator('.sticker-wrap');
     const indivBtns = page.locator('.tiktok-sticker-indiv-btn');
-    await indivBtns.nth(0).click({ button: 'right' });
+    await stickerWraps.nth(0).hover();
+    await expect(indivBtns.nth(0)).toHaveCSS('opacity', '1');
+    await indivBtns.nth(0).hover();
     const staticPopover = page.locator('#tt-sticker-format-popover[data-sticker-kind="static"]');
     await expect(staticPopover).toBeVisible();
     await expect(staticPopover.locator('.tt-format-option-btn')).toHaveCount(3);
@@ -612,7 +617,9 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     // Real JPEG magic header: FF D8 FF
     expect(jpgDl.bytes.slice(0, 3)).toEqual([0xff, 0xd8, 0xff]);
 
-    // 3) Right-click animated WebP button -> popover detects animated and shows ONLY Original & GIF
+    // 3) Hover animated WebP sticker + right-click button -> popover detects animated and shows ONLY Original & GIF
+    await stickerWraps.nth(1).hover();
+    await expect(indivBtns.nth(1)).toHaveCSS('opacity', '1');
     await indivBtns.nth(1).click({ button: 'right' });
     const animPopover = page.locator('#tt-sticker-format-popover[data-sticker-kind="animated"]');
     await expect(animPopover).toBeVisible();

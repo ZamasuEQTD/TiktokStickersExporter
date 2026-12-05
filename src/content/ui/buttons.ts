@@ -18,7 +18,7 @@ import {
 import { findMessagesHeading, syncHeaderAndConversationCards } from '../styles';
 import type { DownloadFormatConfig } from '../types';
 import { getCheckmarkSvg, getDownloadIconSvg, setElementSvg, SVG_CHEVRON_LEFT } from './icons';
-import { openSingleFormatPopover } from './singleFormatPopover';
+import { closeSingleFormatPopover, openSingleFormatPopover } from './singleFormatPopover';
 
 export const updateIndivButtonVisual = (btn: HTMLElement, isDone: boolean): void => {
   const isMobile = isMobileDevice();
@@ -188,26 +188,130 @@ export const addIndividualDownloadButtons = (onAfterDownload: () => void): void 
     btn.style.backdropFilter = 'blur(4px)';
     btn.style.boxShadow = '0 2px 6px rgba(0,0,0,0.5)';
     btn.style.zIndex = '25';
-    btn.style.transition = 'transform 0.2s, background-color 0.2s, border-color 0.2s';
+    btn.style.transition =
+      'opacity 0.16s ease, transform 0.2s, background-color 0.2s, border-color 0.2s';
     btn.style.touchAction = 'manipulation';
     (btn.style as CSSStyleDeclaration & { webkitTapHighlightColor?: string }).webkitTapHighlightColor =
       'transparent';
 
+    if (!isMobile) {
+      btn.style.opacity = '0';
+      btn.style.pointerEvents = 'none';
+    }
+
     const alreadyDownloaded = isDownloaded(htmlImg.src);
     updateIndivButtonVisual(btn, alreadyDownloaded);
+
+    let isBusy = false;
+    let isStickerHovered = false;
+    let isPopoverOpenForBtn = false;
+    let hoverOpenTimer: ReturnType<typeof setTimeout> | null = null;
+    let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearHoverTimers = () => {
+      if (hoverOpenTimer !== null) {
+        clearTimeout(hoverOpenTimer);
+        hoverOpenTimer = null;
+      }
+      if (hoverCloseTimer !== null) {
+        clearTimeout(hoverCloseTimer);
+        hoverCloseTimer = null;
+      }
+    };
+
+    const syncDesktopBtnVisibility = () => {
+      if (isMobile) return;
+      if (isStickerHovered || isPopoverOpenForBtn || isBusy) {
+        btn.style.opacity = isBusy ? '0.55' : '1';
+        btn.style.pointerEvents = 'auto';
+      } else {
+        btn.style.opacity = '0';
+        btn.style.pointerEvents = 'none';
+      }
+    };
+
+    const scheduleHoverClose = () => {
+      if (isMobile) return;
+      if (hoverCloseTimer !== null) clearTimeout(hoverCloseTimer);
+      hoverCloseTimer = setTimeout(() => {
+        hoverCloseTimer = null;
+        if (isPopoverOpenForBtn) {
+          closeSingleFormatPopover();
+        }
+      }, 200);
+    };
+
+    const openPopoverForBtn = () => {
+      clearHoverTimers();
+      isPopoverOpenForBtn = true;
+      syncDesktopBtnVisibility();
+      openSingleFormatPopover({
+        anchor: btn,
+        stickerUrl: htmlImg.src,
+        isMobile: isMobileDevice(),
+        onSelect: (cfg, prefetched) => {
+          void downloadSingleSticker(cfg, prefetched);
+        },
+        onMouseEnter: () => {
+          if (hoverCloseTimer !== null) {
+            clearTimeout(hoverCloseTimer);
+            hoverCloseTimer = null;
+          }
+        },
+        onMouseLeave: () => {
+          scheduleHoverClose();
+        },
+        onClose: () => {
+          isPopoverOpenForBtn = false;
+          syncDesktopBtnVisibility();
+        },
+      });
+    };
+
+    if (!isMobile) {
+      parent.addEventListener('mouseenter', () => {
+        isStickerHovered = true;
+        syncDesktopBtnVisibility();
+      });
+      parent.addEventListener('mouseleave', () => {
+        isStickerHovered = false;
+        syncDesktopBtnVisibility();
+      });
+    }
 
     btn.addEventListener('mouseenter', () => {
       btn.style.transform = 'scale(1.15)';
       btn.style.backgroundColor = '#fe2c55';
       btn.style.borderColor = '#fe2c55';
       setElementSvg(btn, getDownloadIconSvg(iconSize, strokeWidth));
+      if (!isMobile && !isBusy) {
+        if (hoverCloseTimer !== null) {
+          clearTimeout(hoverCloseTimer);
+          hoverCloseTimer = null;
+        }
+        if (!isPopoverOpenForBtn) {
+          if (hoverOpenTimer !== null) clearTimeout(hoverOpenTimer);
+          hoverOpenTimer = setTimeout(() => {
+            hoverOpenTimer = null;
+            openPopoverForBtn();
+          }, 130);
+        }
+      }
     });
     btn.addEventListener('mouseleave', () => {
       btn.style.transform = 'scale(1)';
       updateIndivButtonVisual(btn, isDownloaded(htmlImg.src));
+      if (!isMobile) {
+        if (hoverOpenTimer !== null) {
+          clearTimeout(hoverOpenTimer);
+          hoverOpenTimer = null;
+        }
+        if (isPopoverOpenForBtn) {
+          scheduleHoverClose();
+        }
+      }
     });
 
-    let isBusy = false;
     const downloadSingleSticker = async (
       formatConfig: DownloadFormatConfig,
       prefetched?: { blob: Blob; ext: string }
@@ -242,7 +346,11 @@ export const addIndividualDownloadButtons = (onAfterDownload: () => void): void 
         alert(t('expiredDownloadFailed'));
       } finally {
         isBusy = false;
-        btn.style.opacity = '1';
+        if (isMobile) {
+          btn.style.opacity = '1';
+        } else {
+          syncDesktopBtnVisibility();
+        }
       }
     };
 
@@ -320,14 +428,7 @@ export const addIndividualDownloadButtons = (onAfterDownload: () => void): void 
     btn.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      openSingleFormatPopover({
-        anchor: btn,
-        stickerUrl: htmlImg.src,
-        isMobile: isMobileDevice(),
-        onSelect: (cfg, prefetched) => {
-          void downloadSingleSticker(cfg, prefetched);
-        },
-      });
+      openPopoverForBtn();
     });
 
     btn.addEventListener('click', (e) => {
@@ -336,6 +437,10 @@ export const addIndividualDownloadButtons = (onAfterDownload: () => void): void 
       if (longPressTriggered) {
         longPressTriggered = false;
         return;
+      }
+      clearHoverTimers();
+      if (isPopoverOpenForBtn) {
+        closeSingleFormatPopover();
       }
       void downloadSingleSticker(getDefaultDownloadFormatConfig());
     });

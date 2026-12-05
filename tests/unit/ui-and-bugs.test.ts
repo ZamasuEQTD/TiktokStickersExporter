@@ -8,9 +8,15 @@ vi.mock('webextension-polyfill', () => ({
   },
 }));
 
+import * as downloader from '../../src/content/downloader';
 import { executeDownload } from '../../src/content/downloader';
 import { STORAGE_KEYS } from '../../src/content/selectors';
-import { formatCacheBytes } from '../../src/content/stickerCache';
+import {
+  formatCacheBytes,
+  getCachedStickerAnimatedSync,
+  resetStickerCacheState,
+  setCachedStickerAnimated,
+} from '../../src/content/stickerCache';
 import {
   getCacheEnabled,
   getCacheMaxCount,
@@ -21,6 +27,7 @@ import {
 import { ensureGlobalMessagesLayoutStyles } from '../../src/content/styles';
 import { showProgressModal } from '../../src/content/ui/progressModal';
 import { showSettingsModal } from '../../src/content/ui/settingsModal';
+import { closeSingleFormatPopover, openSingleFormatPopover } from '../../src/content/ui/singleFormatPopover';
 import { translations } from '../../src/translations';
 
 describe('UI modals & bug regression tests', () => {
@@ -253,5 +260,75 @@ describe('UI modals & bug regression tests', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(maxSelect.disabled).toBe(true);
     expect(retSelect.disabled).toBe(true);
+  });
+
+  it('singleFormatPopover handles both legacy missing isAnimated (backfill, zero flash) and pre-cached isAnimated (0ms instant)', async () => {
+    resetStickerCacheState();
+    const anchor = document.createElement('button');
+    document.body.appendChild(anchor);
+
+    // Minimal valid animated WebP header (RIFF....WEBPVP8X with animation flag 0x02 at byte 20)
+    const animWebpHeader = new Uint8Array(32);
+    animWebpHeader.set([0x52, 0x49, 0x46, 0x46], 0); // RIFF
+    animWebpHeader.set([0x57, 0x45, 0x42, 0x50], 8); // WEBP
+    animWebpHeader.set([0x56, 0x50, 0x38, 0x58], 12); // VP8X
+    animWebpHeader[20] = 0x02; // ANIM bit
+    const animBlob = new Blob([animWebpHeader], { type: 'image/webp' });
+
+    const legacyUrl = 'https://cdn.tiktok.com/legacy-anim.webp?x-expires=1893456000';
+    let resolveLoad!: (val: { blob: Blob; ext: string }) => void;
+    const loadSpy = vi.spyOn(downloader, 'loadStickerBlob').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        })
+    );
+
+    try {
+      // Case 1: Legacy cache entry where isAnimated is undefined
+      expect(getCachedStickerAnimatedSync(legacyUrl)).toBeUndefined();
+      openSingleFormatPopover({
+        anchor,
+        stickerUrl: legacyUrl,
+        isMobile: false,
+        onSelect: () => {},
+      });
+
+      const popover = document.getElementById('tt-sticker-format-popover') as HTMLElement;
+      expect(popover).not.toBeNull();
+      // Hidden until 32-byte header confirms animated vs static (zero size jump!)
+      expect(popover.style.visibility).toBe('hidden');
+      expect(popover.querySelectorAll('.tt-format-option-btn')).toHaveLength(0);
+
+      // Resolve blob load -> detects animated, backfills cache, reveals exact 2 animated options
+      resolveLoad({ blob: animBlob, ext: 'webp' });
+      await vi.waitFor(() => {
+        expect(popover.style.visibility).toBe('visible');
+      });
+      expect(popover.dataset.stickerKind).toBe('animated');
+      expect(popover.querySelectorAll('.tt-format-option-btn')).toHaveLength(2);
+      expect(getCachedStickerAnimatedSync(legacyUrl)).toBe(true);
+      closeSingleFormatPopover();
+
+      // Case 2: Already known in cache (isAnimated = true or false) -> visible immediately on frame 0
+      const staticUrl = 'https://cdn.tiktok.com/known-static.webp?x-expires=1893456000';
+      setCachedStickerAnimated(staticUrl, false);
+      expect(getCachedStickerAnimatedSync(staticUrl)).toBe(false);
+
+      openSingleFormatPopover({
+        anchor,
+        stickerUrl: staticUrl,
+        isMobile: false,
+        onSelect: () => {},
+      });
+      const instantPopover = document.getElementById('tt-sticker-format-popover') as HTMLElement;
+      expect(instantPopover.style.visibility).not.toBe('hidden');
+      expect(instantPopover.dataset.stickerKind).toBe('static');
+      expect(instantPopover.querySelectorAll('.tt-format-option-btn')).toHaveLength(3);
+      closeSingleFormatPopover();
+    } finally {
+      loadSpy.mockRestore();
+      resetStickerCacheState();
+    }
   });
 });

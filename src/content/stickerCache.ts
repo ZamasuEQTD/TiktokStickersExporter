@@ -1,4 +1,4 @@
-import { readBlobBytes } from './converter';
+import { isAnimatedStickerBlob, readBlobBytes } from './converter';
 import { runtimeState } from './state';
 import {
   getCacheEnabled,
@@ -25,6 +25,7 @@ interface StickerMetaRecord {
   sizeBytes: number;
   savedAt: number;
   lastAccessedAt: number;
+  isAnimated?: boolean;
 }
 
 interface StickerBlobRecord {
@@ -42,6 +43,7 @@ interface PendingCacheJob {
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let initPromise: Promise<void> | null = null;
 const cachedIdsSet = new Set<string>();
+const cachedAnimatedMap = new Map<string, boolean>();
 const pendingQueue = new Map<string, PendingCacheJob>();
 const inFlightIds = new Set<string>();
 const sessionFailedIds = new Set<string>();
@@ -282,13 +284,16 @@ export const initStickerCache = (): Promise<void> => {
     await new Promise<void>((resolve) => {
       try {
         const tx = db.transaction(STORE_META, 'readonly');
-        const req = tx.objectStore(STORE_META).getAllKeys();
+        const req = tx.objectStore(STORE_META).getAll();
         req.onsuccess = () => {
-          const keys = req.result;
-          if (Array.isArray(keys)) {
-            for (const key of keys) {
-              if (typeof key === 'string') {
-                cachedIdsSet.add(key);
+          const metas = req.result as StickerMetaRecord[] | undefined;
+          if (Array.isArray(metas)) {
+            for (const rec of metas) {
+              if (rec && typeof rec.id === 'string') {
+                cachedIdsSet.add(rec.id);
+                if (typeof rec.isAnimated === 'boolean') {
+                  cachedAnimatedMap.set(rec.id, rec.isAnimated);
+                }
               }
             }
           }
@@ -315,6 +320,43 @@ export const initStickerCache = (): Promise<void> => {
 export const isStickerCachedSync = (urlOrId: string): boolean => {
   if (!urlOrId) return false;
   return cachedIdsSet.has(getStickerId(urlOrId));
+};
+
+/**
+ * O(1) synchronous lookup of whether a sticker is animated (from cached meta or session memory).
+ */
+export const getCachedStickerAnimatedSync = (urlOrId: string): boolean | undefined => {
+  if (!urlOrId) return undefined;
+  return cachedAnimatedMap.get(getStickerId(urlOrId));
+};
+
+/**
+ * Records a sticker's animated flag in memory and lazily backfills IndexedDB meta for older cached entries.
+ */
+export const setCachedStickerAnimated = (urlOrId: string, isAnimated: boolean): void => {
+  const id = getStickerId(urlOrId);
+  if (!id) return;
+  const prev = cachedAnimatedMap.get(id);
+  cachedAnimatedMap.set(id, isAnimated);
+  if (prev === isAnimated || !cachedIdsSet.has(id)) return;
+
+  void openDb().then((db) => {
+    if (!db) return;
+    try {
+      const tx = db.transaction(STORE_META, 'readwrite');
+      const store = tx.objectStore(STORE_META);
+      const req = store.get(id);
+      req.onsuccess = () => {
+        const rec = req.result as StickerMetaRecord | undefined;
+        if (rec && rec.isAnimated !== isAnimated) {
+          rec.isAnimated = isAnimated;
+          store.put(rec);
+        }
+      };
+    } catch {
+      // Non-fatal metadata backfill
+    }
+  });
 };
 
 const touchLastAccessed = (db: IDBDatabase, id: string): void => {
@@ -473,12 +515,19 @@ export const putCachedSticker = async (
 
   const now = Date.now();
   const safeExt = ext || 'webp';
+  let isAnimated: boolean | undefined;
+  try {
+    isAnimated = await isAnimatedStickerBlob(blob, safeExt);
+  } catch {
+    isAnimated = undefined;
+  }
   const meta: StickerMetaRecord = {
     id,
     ext: safeExt,
     sizeBytes: blob.size,
     savedAt: now,
     lastAccessedAt: now,
+    ...(typeof isAnimated === 'boolean' ? { isAnimated } : {}),
   };
   const blobRec: StickerBlobRecord = {
     id,
@@ -495,6 +544,9 @@ export const putCachedSticker = async (
 
   if (res.ok) {
     cachedIdsSet.add(id);
+    if (typeof isAnimated === 'boolean') {
+      cachedAnimatedMap.set(id, isAnimated);
+    }
     lastTouchedMap.set(id, now);
     pendingQueue.delete(id);
     scheduleDebouncedPrune();
@@ -711,6 +763,7 @@ export const resetStickerCacheState = (): void => {
   dbPromise = null;
   initPromise = null;
   cachedIdsSet.clear();
+  cachedAnimatedMap.clear();
   pendingQueue.clear();
   inFlightIds.clear();
   sessionFailedIds.clear();
