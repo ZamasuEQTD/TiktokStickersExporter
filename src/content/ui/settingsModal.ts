@@ -1,4 +1,6 @@
+import { isMp4EncodingSupportedSync } from '../converter';
 import { createResponsiveScaler, isMobileDevice } from '../device';
+import { clearDownloadHistoryDb } from '../downloadHistory';
 import { SUPPORTED_LANGUAGES, t } from '../i18n';
 import { STORAGE_KEYS } from '../selectors';
 import {
@@ -247,11 +249,18 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
   animatedFormatSelect.style.width = '100%';
   animatedFormatSelect.style.boxSizing = 'border-box';
 
-  const animatedOptions: { value: AnimatedFormat; labelKey: 'formatWebp' | 'formatGif' }[] = [
+  const mp4Supported = isMp4EncodingSupportedSync();
+  const animatedOptions: {
+    value: AnimatedFormat;
+    labelKey: 'formatWebp' | 'formatGif' | 'formatMp4';
+  }[] = [
     { value: 'original', labelKey: 'formatWebp' },
     { value: 'gif', labelKey: 'formatGif' },
+    ...(mp4Supported ? [{ value: 'mp4' as const, labelKey: 'formatMp4' as const }] : []),
   ];
-  const currentAnimated = getAnimatedFormat();
+  const rawAnimated = getAnimatedFormat();
+  const currentAnimated: AnimatedFormat =
+    rawAnimated === 'mp4' && !mp4Supported ? 'original' : rawAnimated;
   animatedOptions.forEach(({ value, labelKey }) => {
     const opt = document.createElement('option');
     opt.value = value;
@@ -548,6 +557,7 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
   btnClear.onclick = () => {
     if (confirm(t('confirmClear'))) {
       clearDownloadHistoryStorage();
+      void clearDownloadHistoryDb();
       callbacks.onResetIndivButtonsVisual();
       alert(t('historyCleared'));
       close();
@@ -579,6 +589,7 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
     if (confirm(t('confirmClearAllData'))) {
       clearAllAppStorage();
       void clearStickerCache();
+      void clearDownloadHistoryDb();
       callbacks.onResetIndivButtonsVisual();
       alert(t('allDataCleared'));
       close();

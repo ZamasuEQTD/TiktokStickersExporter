@@ -482,6 +482,19 @@ export const cleanupMobileEnhancements = (): void => {
   const btnHome = document.getElementById(ELEMENT_IDS.backHomeButton);
   if (btnHome) btnHome.remove();
 
+  const btnMobileHistory = document.getElementById(ELEMENT_IDS.mobileHistoryButton);
+  if (btnMobileHistory) btnMobileHistory.remove();
+
+  const mobileActions = document.getElementById(ELEMENT_IDS.mobileHeaderActions);
+  if (mobileActions) {
+    const settingsBtn = document.getElementById(ELEMENT_IDS.settingsButton);
+    if (settingsBtn && settingsBtn.parentElement === mobileActions && mobileActions.parentElement) {
+      settingsBtn.style.marginLeft = '12px';
+      mobileActions.parentElement.appendChild(settingsBtn);
+    }
+    mobileActions.remove();
+  }
+
   const meta = document.querySelector('meta[data-forced-desktop="true"]');
   if (meta) meta.remove();
 

@@ -1,16 +1,27 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   base64ToBytes,
+  convertAnimatedStickerToMp4,
+  convertAnimatedStickerToMp4Bytes,
   convertAnimatedWebpToGif,
   convertAnimatedWebpToGifBytes,
   convertStickerBlob,
   isAnimatedStickerBlob,
   isAnimatedWebpBytes,
   isGifBytes,
+  isMp4Bytes,
+  isMp4EncodingSupportedSync,
+  probeMp4EncodingSupport,
   readBlobBytes,
+  resetMp4SupportCache,
 } from '../../src/content/converter';
 import { bytesToBase64 } from '../../src/content/gifEncodeCore';
 import { FastGifWriter } from '../../src/content/gifWriter';
+import {
+  buildAvcCFromSpsPps,
+  FastMp4Writer,
+  splitAnnexBNalus,
+} from '../../src/content/mp4Writer';
 import { STORAGE_KEYS } from '../../src/content/selectors';
 import {
   clearAllAppStorage,
@@ -22,6 +33,7 @@ import {
   setAnimatedFormat,
   setStaticFormat,
 } from '../../src/content/storage';
+import { showMobileDownloadOptionsBottomSheet } from '../../src/content/ui/mobileDownloadSheet';
 import { showSettingsModal } from '../../src/content/ui/settingsModal';
 import { showCustomConfirm } from '../../src/content/ui/stickersModal';
 
@@ -45,7 +57,10 @@ describe('converter & format selection', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    resetMp4SupportCache();
     delete (globalThis as unknown as { ImageDecoder?: unknown }).ImageDecoder;
+    delete (globalThis as unknown as { VideoEncoder?: unknown }).VideoEncoder;
+    delete (globalThis as unknown as { VideoFrame?: unknown }).VideoFrame;
   });
 
   it('detects static vs animated WebP and GIF89a headers accurately without decoding', async () => {
@@ -92,6 +107,13 @@ describe('converter & format selection', () => {
 
     setStaticFormat('jpeg');
     expect(getStaticFormat()).toBe('jpeg');
+
+    setAnimatedFormat('mp4');
+    expect(getAnimatedFormat()).toBe('mp4');
+    expect(getDefaultDownloadFormatConfig()).toEqual({
+      staticFormat: 'jpeg',
+      animatedFormat: 'mp4',
+    });
 
     clearAllAppStorage();
     expect(getStaticFormat()).toBe('original');
@@ -346,5 +368,251 @@ describe('converter & format selection', () => {
     expect(decoded[0]).toBe(sample[0]);
     expect(decoded[12345]).toBe(sample[12345]);
     expect(decoded[sample.length - 1]).toBe(sample[sample.length - 1]);
+  });
+
+  it('muxes faststart MP4 (ftyp -> moov -> mdat) with exact stco offset and Annex-B auto-conversion', () => {
+    const sps = new Uint8Array([0x67, 0x42, 0x00, 0x1f, 0x96, 0x54, 0x05, 0x01]);
+    const pps = new Uint8Array([0x68, 0xce, 0x38, 0x80]);
+    const idr = new Uint8Array([0x65, 0x88, 0x84, 0x21, 0xaa, 0xbb]);
+    const nonIdr = new Uint8Array([0x41, 0x9a, 0x11, 0x22]);
+
+    const annexBFrame0 = new Uint8Array([
+      0, 0, 0, 1, ...sps,
+      0, 0, 0, 1, ...pps,
+      0, 0, 0, 1, ...idr,
+    ]);
+    const annexBFrame1 = new Uint8Array([0, 0, 1, ...nonIdr]);
+
+    expect(splitAnnexBNalus(annexBFrame0).length).toBe(3);
+    const avcC = buildAvcCFromSpsPps([sps], [pps]);
+    expect(avcC[0]).toBe(1); // version
+    expect(avcC[1]).toBe(0x42); // Baseline profile
+    expect(avcC[3]).toBe(0x1f); // Level 3.1
+
+    const writer = new FastMp4Writer(80, 80);
+    writer.setColorSpace({
+      primaries: 'bt709',
+      transfer: 'iec61966-2-1',
+      matrix: 'bt709',
+      fullRange: false,
+    });
+    writer.addSample({ data: annexBFrame0, durationUs: 100_000, isKeyFrame: true, isAnnexB: true });
+    writer.addSample({ data: annexBFrame1, durationUs: 120_000, isKeyFrame: false, isAnnexB: true });
+
+    const mp4 = writer.finish();
+    expect(isMp4Bytes(mp4)).toBe(true);
+
+    // Parse top-level ISO BMFF boxes and verify faststart order: ftyp -> moov -> mdat
+    const view = new DataView(mp4.buffer, mp4.byteOffset, mp4.byteLength);
+    const boxes: { type: string; offset: number; size: number }[] = [];
+    let off = 0;
+    while (off + 8 <= mp4.byteLength) {
+      const size = view.getUint32(off, false);
+      const type = String.fromCharCode(mp4[off + 4], mp4[off + 5], mp4[off + 6], mp4[off + 7]);
+      boxes.push({ type, offset: off, size });
+      off += size;
+    }
+    expect(off).toBe(mp4.byteLength);
+    expect(boxes.map((b) => b.type)).toEqual(['ftyp', 'moov', 'mdat']);
+
+    // Verify stco chunk offset points strictly to mdat payload (mdat.offset + 8)
+    const moovBox = boxes[1];
+    const mdatBox = boxes[2];
+    const stcoOffset = view.getUint32(moovBox.offset + moovBox.size - 4, false);
+    expect(stcoOffset).toBe(mdatBox.offset + 8);
+
+    // Verify mdat payload contains length-prefixed IDR + non-IDR NALUs
+    const firstNalLen = view.getUint32(stcoOffset, false);
+    expect(firstNalLen).toBe(idr.byteLength);
+    expect(mp4[stcoOffset + 4]).toBe(0x65);
+  });
+
+  it('encodes animated WebP to MP4 with black (#000000) background, even dimensions, and null chunk duration fallback', async () => {
+    let decodedFrames = 0;
+    let closedFrames = 0;
+    let closedVideoFrames = 0;
+    let encoderClosed = false;
+    let configuredWidth = 0;
+    let configuredHeight = 0;
+
+    class MockImageDecoder {
+      tracks = {
+        ready: Promise.resolve(),
+        selectedTrack: { frameCount: 2 },
+      };
+      async decode({ frameIndex = 0 }: { frameIndex?: number } = {}) {
+        decodedFrames++;
+        return {
+          image: {
+            displayWidth: 41, // Odd width -> must pad to 42
+            displayHeight: 37, // Odd height -> must pad to 38
+            duration: frameIndex === 0 ? 100_000 : 120_000,
+            close() {
+              closedFrames++;
+            },
+          },
+        };
+      }
+      close() {}
+    }
+
+    class MockVideoFrame {
+      timestamp: number;
+      duration: number;
+      constructor(_source: unknown, init: { timestamp: number; duration?: number }) {
+        this.timestamp = init.timestamp;
+        this.duration = init.duration ?? 0;
+      }
+      close() {
+        closedVideoFrames++;
+      }
+    }
+
+    const fakeAvcC = new Uint8Array([
+      0x01, 0x42, 0x00, 0x1f, 0xff, 0xe1, 0x00, 0x04, 0x67, 0x42, 0x00, 0x1f, 0x01, 0x00, 0x02,
+      0x68, 0xce,
+    ]);
+
+    class MockVideoEncoder {
+      static async isConfigSupported(cfg: { codec: string }) {
+        return { supported: cfg.codec.startsWith('avc1.') };
+      }
+      state = 'unconfigured';
+      encodeQueueSize = 0;
+      ondequeue: (() => void) | null = null;
+      private onOutput: (chunk: unknown, meta?: unknown) => void;
+      private encodedTimestamps: number[] = [];
+
+      constructor(init: { output: (chunk: unknown, meta?: unknown) => void }) {
+        this.onOutput = init.output;
+      }
+      configure(cfg: { width: number; height: number }) {
+        this.state = 'configured';
+        configuredWidth = cfg.width;
+        configuredHeight = cfg.height;
+      }
+      encode(frame: MockVideoFrame) {
+        this.encodedTimestamps.push(frame.timestamp);
+      }
+      async flush() {
+        this.encodedTimestamps.forEach((ts, idx) => {
+          const payload = new Uint8Array([0, 0, 0, 2, idx === 0 ? 0x65 : 0x41, 0x99]);
+          this.onOutput(
+            {
+              type: idx === 0 ? 'key' : 'delta',
+              timestamp: ts,
+              duration: null, // Simulate Chrome OpenH264 null chunk.duration
+              byteLength: payload.byteLength,
+              copyTo(dest: Uint8Array) {
+                dest.set(payload);
+              },
+            },
+            idx === 0 ? { decoderConfig: { description: fakeAvcC.buffer } } : undefined
+          );
+        });
+      }
+      close() {
+        this.state = 'closed';
+        encoderClosed = true;
+      }
+    }
+
+    (globalThis as unknown as { ImageDecoder?: unknown }).ImageDecoder = MockImageDecoder;
+    (globalThis as unknown as { VideoEncoder?: unknown }).VideoEncoder = MockVideoEncoder;
+    (globalThis as unknown as { VideoFrame?: unknown }).VideoFrame = MockVideoFrame;
+
+    const fillRectCalls: Array<[number, number, number, number]> = [];
+    const fillStylesSeen: string[] = [];
+    const mockCtx = {
+      _fillStyle: '',
+      set fillStyle(val: string) {
+        this._fillStyle = val;
+        fillStylesSeen.push(val);
+      },
+      get fillStyle() {
+        return this._fillStyle;
+      },
+      fillRect: vi.fn((x: number, y: number, w: number, h: number) => {
+        fillRectCalls.push([x, y, w, h]);
+      }),
+      drawImage: vi.fn(),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx as unknown as CanvasRenderingContext2D
+    );
+
+    expect(await probeMp4EncodingSupport()).toBe(true);
+    expect(isMp4EncodingSupportedSync()).toBe(true);
+
+    const animBlob = new Blob([toArrayBuffer(fromB64(ANIMATED_WEBP_B64))], { type: 'image/webp' });
+    const mp4Blob = await convertAnimatedStickerToMp4(animBlob);
+    expect(mp4Blob.type).toBe('video/mp4');
+    const outBytes = await readBlobBytes(mp4Blob);
+    expect(isMp4Bytes(outBytes)).toBe(true);
+
+    // Dimensions rounded up to even H.264 size and black background painted on every frame
+    expect(configuredWidth).toBe(42);
+    expect(configuredHeight).toBe(38);
+    expect(fillStylesSeen).toEqual(['#000000', '#000000']);
+    expect(fillRectCalls).toEqual([
+      [0, 0, 42, 38],
+      [0, 0, 42, 38],
+    ]);
+    expect(decodedFrames).toBe(2);
+    expect(closedFrames).toBe(2);
+    expect(closedVideoFrames).toBe(2);
+    expect(encoderClosed).toBe(true);
+
+    // Cancellation aborts immediately
+    const cancelled = await convertAnimatedStickerToMp4Bytes(animBlob, {
+      shouldCancel: () => true,
+    });
+    expect(cancelled).toBeNull();
+  });
+
+  it('hides MP4 UI options and falls back cleanly when VideoEncoder is unavailable (e.g. Firefox Android)', async () => {
+    resetMp4SupportCache();
+    delete (globalThis as unknown as { VideoEncoder?: unknown }).VideoEncoder;
+    delete (globalThis as unknown as { VideoFrame?: unknown }).VideoFrame;
+
+    expect(await probeMp4EncodingSupport()).toBe(false);
+    expect(isMp4EncodingSupportedSync()).toBe(false);
+
+    // Even if 'mp4' was stored previously, converter gracefully keeps original WebP
+    setAnimatedFormat('mp4');
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const animBlob = new Blob([toArrayBuffer(fromB64(ANIMATED_WEBP_B64))], { type: 'image/webp' });
+    const fallback = await convertStickerBlob(animBlob, 'webp', {
+      staticFormat: 'original',
+      animatedFormat: 'mp4',
+    });
+    expect(fallback.blob).toBe(animBlob);
+    expect(fallback.ext).toBe('webp');
+    expect(warnSpy).toHaveBeenCalled();
+
+    // Settings modal omits MP4 option when unsupported
+    showSettingsModal({
+      onLanguageChanged: () => {},
+      onResetIndivButtonsVisual: () => {},
+      onRefreshUI: () => {},
+    });
+    const animSelect = document.querySelector(
+      'select[data-setting="animated-format"]'
+    ) as HTMLSelectElement;
+    const optionValues = Array.from(animSelect.options).map((o) => o.value);
+    expect(optionValues).toEqual(['original', 'gif']);
+    expect(animSelect.value).toBe('original');
+
+    // Mobile bottom sheet omits MP4 pill and clamps stored 'mp4' selection to 'original'
+    document.body.innerHTML = '';
+    showMobileDownloadOptionsBottomSheet(
+      2,
+      { staticFormat: 'original', animatedFormat: 'mp4' },
+      () => {}
+    );
+    const mp4MobilePill = document.querySelector(
+      '.tt-mobile-format-card button[data-format-value="mp4"]'
+    );
+    expect(mp4MobilePill).toBeNull();
   });
 });

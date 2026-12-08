@@ -1,3 +1,4 @@
+import { isMp4EncodingSupportedSync } from '../converter';
 import { getDisplayDateTitle, normalizeDateKey, parseDateToTimestamp } from '../dates';
 import { createResponsiveScaler, isMobileDevice } from '../device';
 import { getActiveConversationId } from '../dom';
@@ -1840,14 +1841,21 @@ export const showCustomConfirm = async (
         )
       );
 
+      const mp4Supported = isMp4EncodingSupportedSync();
+      if (!mp4Supported && selectedFormatConfig.animatedFormat === 'mp4') {
+        selectedFormatConfig.animatedFormat = 'original';
+      }
+      const animatedFormatOptions: { value: AnimatedFormat; label: string }[] = [
+        { value: 'original', label: t('formatWebp') },
+        { value: 'gif', label: t('formatGif') },
+        ...(mp4Supported ? [{ value: 'mp4' as const, label: t('formatMp4') }] : []),
+      ];
+
       formatBar.appendChild(
         createSegmentedGroup<AnimatedFormat>(
           'animated',
           t('formatAnimatedShort'),
-          [
-            { value: 'original', label: t('formatWebp') },
-            { value: 'gif', label: t('formatGif') },
-          ],
+          animatedFormatOptions,
           selectedFormatConfig.animatedFormat,
           (val) => {
             selectedFormatConfig.animatedFormat = val;

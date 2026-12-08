@@ -287,6 +287,9 @@
   "formatGif": {
     "message": "GIF"
   },
+  "formatMp4": {
+    "message": "MP4"
+  },
   "downloadFormatTitle": {
     "message": "Baixar como"
   },
@@ -418,5 +421,143 @@
   },
   "deletedExcludedNote": {
     "message": " ({deletedCount} excluídos.)"
+  },
+  "downloadHistoryTitle": {
+    "message": "Histórico de downloads"
+  },
+  "downloadHistoryNavLabel": {
+    "message": "Figurinhas"
+  },
+  "historyFilterAll": {
+    "message": "Todas ({count})"
+  },
+  "historyFilterComments": {
+    "message": "Comentários ({count})"
+  },
+  "historyFilterOther": {
+    "message": "Outras ({count})"
+  },
+  "historyEmptyTitle": {
+    "message": "Nenhuma figurinha baixada ainda"
+  },
+  "historyEmptyHint": {
+    "message": "As figurinhas que você baixar aparecerão aqui para visualizar e baixar novamente quando quiser."
+  },
+  "historyEmptyFilter": {
+    "message": "Nenhuma figurinha baixada corresponde a este filtro."
+  },
+  "historyUnavailableTooltip": {
+    "message": "Fora do cache local e link expirado — indisponível"
+  },
+  "historyRemoveSelected": {
+    "message": "Remover do histórico ({count})"
+  },
+  "historyConfirmRemove": {
+    "message": "Remover {count} figurinha(s) do histórico de downloads? Elas voltarão a aparecer como 'Novas' nos chats."
+  },
+  "formatWebm": {
+    "message": "WebM"
+  },
+  "clipVideoShort": {
+    "message": "Sticker"
+  },
+  "clipVideoTooltip": {
+    "message": "Criar sticker ou clipe deste vídeo"
+  },
+  "clipModalTitle": {
+    "message": "Recortar vídeo"
+  },
+  "clipLoadingVideo": {
+    "message": "Carregando vídeo..."
+  },
+  "clipLoadError": {
+    "message": "Não foi possível carregar este vídeo para recorte. Reproduza-o primeiro ou tente novamente."
+  },
+  "clipRetry": {
+    "message": "Tentar novamente"
+  },
+  "clipPlayPause": {
+    "message": "Reproduzir / Pausar"
+  },
+  "clipMutePreview": {
+    "message": "Silenciar / Ativar prévia"
+  },
+  "clipStartLabel": {
+    "message": "Início:"
+  },
+  "clipDurationLabel": {
+    "message": "Duração:"
+  },
+  "clipEndLabel": {
+    "message": "Fim:"
+  },
+  "clipFormatLabel": {
+    "message": "Salvar como"
+  },
+  "clipFormatUnavailable": {
+    "message": "Indisponível para este vídeo no seu navegador"
+  },
+  "clipIncludeAudio": {
+    "message": "Incluir áudio"
+  },
+  "clipAudioDisabledGif": {
+    "message": "O formato GIF não inclui áudio"
+  },
+  "clipNoAudioTrack": {
+    "message": "Este vídeo não possui faixa de áudio"
+  },
+  "clipSaveBtn": {
+    "message": "Salvar recorte ({format})"
+  },
+  "clipExportingStatus": {
+    "message": "Exportando {format}... {percent}%"
+  },
+  "clipSavedSuccess": {
+    "message": "Recorte salvo com sucesso!"
+  },
+  "clipExportError": {
+    "message": "Não foi possível exportar este recorte. Tente outro formato."
+  },
+  "historyFilterClips": {
+    "message": "Clipes ({count})"
+  },
+  "clipQualityOriginal": {
+    "message": "Original"
+  },
+  "clipFpsLabel": {
+    "message": "FPS"
+  },
+  "clipCropTooltip": {
+    "message": "Recortar área"
+  },
+  "clipCropFree": {
+    "message": "Livre"
+  },
+  "clipCropReset": {
+    "message": "Redefinir"
+  },
+  "clipCropDone": {
+    "message": "Aplicar recorte"
+  },
+  "clipMp4CropUnsupported": {
+    "message": "Recorte em MP4 não é compatível com este navegador. Tente WebM ou GIF."
+  },
+  "clipModeAnimated": {
+    "message": "Animado"
+  },
+  "clipModePhoto": {
+    "message": "Foto"
+  },
+  "clipSettingsFormat": {
+    "message": "Formato"
+  },
+  "clipSettingsResolution": {
+    "message": "Resolução"
+  },
+  "clipSaveFrameBtn": {
+    "message": "Salvar imagem ({format})"
+  },
+  "clipFrameSavedSuccess": {
+    "message": "Imagem salva com sucesso!"
   }
 }

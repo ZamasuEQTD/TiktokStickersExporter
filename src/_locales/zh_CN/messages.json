@@ -287,6 +287,9 @@
   "formatGif": {
     "message": "GIF"
   },
+  "formatMp4": {
+    "message": "MP4"
+  },
   "downloadFormatTitle": {
     "message": "保存为"
   },
@@ -418,5 +421,143 @@
   },
   "deletedExcludedNote": {
     "message": "（已删除 {deletedCount} 个）"
+  },
+  "downloadHistoryTitle": {
+    "message": "下载历史"
+  },
+  "downloadHistoryNavLabel": {
+    "message": "贴纸"
+  },
+  "historyFilterAll": {
+    "message": "全部 ({count})"
+  },
+  "historyFilterComments": {
+    "message": "评论 ({count})"
+  },
+  "historyFilterOther": {
+    "message": "其他 ({count})"
+  },
+  "historyEmptyTitle": {
+    "message": "暂无已下载的贴纸"
+  },
+  "historyEmptyHint": {
+    "message": "你下载的贴纸会显示在这里，方便随时查看和重新下载。"
+  },
+  "historyEmptyFilter": {
+    "message": "没有符合此筛选条件的已下载贴纸。"
+  },
+  "historyUnavailableTooltip": {
+    "message": "未在本地缓存且链接已过期 — 不可用"
+  },
+  "historyRemoveSelected": {
+    "message": "从历史记录移除 ({count})"
+  },
+  "historyConfirmRemove": {
+    "message": "确定要从下载历史中移除 {count} 个贴纸吗？它们将在聊天中重新显示为“新贴纸”。"
+  },
+  "formatWebm": {
+    "message": "WebM"
+  },
+  "clipVideoShort": {
+    "message": "贴纸"
+  },
+  "clipVideoTooltip": {
+    "message": "从此视频制作贴纸或片段"
+  },
+  "clipModalTitle": {
+    "message": "裁剪视频"
+  },
+  "clipLoadingVideo": {
+    "message": "正在加载视频..."
+  },
+  "clipLoadError": {
+    "message": "无法加载此视频。请先播放视频或重试。"
+  },
+  "clipRetry": {
+    "message": "重试"
+  },
+  "clipPlayPause": {
+    "message": "播放 / 暂停"
+  },
+  "clipMutePreview": {
+    "message": "静音 / 取消静音预览"
+  },
+  "clipStartLabel": {
+    "message": "开始："
+  },
+  "clipDurationLabel": {
+    "message": "时长："
+  },
+  "clipEndLabel": {
+    "message": "结束："
+  },
+  "clipFormatLabel": {
+    "message": "保存格式"
+  },
+  "clipFormatUnavailable": {
+    "message": "当前浏览器不支持此视频的该格式"
+  },
+  "clipIncludeAudio": {
+    "message": "包含音频"
+  },
+  "clipAudioDisabledGif": {
+    "message": "GIF 格式不包含音频"
+  },
+  "clipNoAudioTrack": {
+    "message": "该视频没有音频轨道"
+  },
+  "clipSaveBtn": {
+    "message": "保存片段 ({format})"
+  },
+  "clipExportingStatus": {
+    "message": "正在导出 {format}... {percent}%"
+  },
+  "clipSavedSuccess": {
+    "message": "片段已保存！"
+  },
+  "clipExportError": {
+    "message": "导出失败，请尝试其他格式。"
+  },
+  "historyFilterClips": {
+    "message": "视频片段 ({count})"
+  },
+  "clipQualityOriginal": {
+    "message": "原画"
+  },
+  "clipFpsLabel": {
+    "message": "帧率"
+  },
+  "clipCropTooltip": {
+    "message": "裁剪区域"
+  },
+  "clipCropFree": {
+    "message": "自由"
+  },
+  "clipCropReset": {
+    "message": "重置"
+  },
+  "clipCropDone": {
+    "message": "应用裁剪"
+  },
+  "clipMp4CropUnsupported": {
+    "message": "此浏览器不支持 MP4 画面裁剪，请尝试 WebM 或 GIF。"
+  },
+  "clipModeAnimated": {
+    "message": "动图"
+  },
+  "clipModePhoto": {
+    "message": "图片"
+  },
+  "clipSettingsFormat": {
+    "message": "格式"
+  },
+  "clipSettingsResolution": {
+    "message": "分辨率"
+  },
+  "clipSaveFrameBtn": {
+    "message": "保存图片 ({format})"
+  },
+  "clipFrameSavedSuccess": {
+    "message": "图片已保存！"
   }
 }

@@ -1,3 +1,4 @@
+import { isMp4EncodingSupportedSync } from '../converter';
 import { t } from '../i18n';
 import { ELEMENT_IDS } from '../selectors';
 import { ensureModalAnimationsStyle } from '../styles';
@@ -17,9 +18,13 @@ export const showMobileDownloadOptionsBottomSheet = (
 ): void => {
   ensureModalAnimationsStyle();
 
+  const mp4Supported = isMp4EncodingSupportedSync();
   const chosenFormat: DownloadFormatConfig = {
     staticFormat: initialFormatConfig.staticFormat,
-    animatedFormat: initialFormatConfig.animatedFormat,
+    animatedFormat:
+      initialFormatConfig.animatedFormat === 'mp4' && !mp4Supported
+        ? 'original'
+        : initialFormatConfig.animatedFormat,
   };
 
   const overlay = document.createElement('div');
@@ -155,13 +160,16 @@ export const showMobileDownloadOptionsBottomSheet = (
     )
   );
 
+  const animatedFormatOptions: { value: AnimatedFormat; label: string }[] = [
+    { value: 'original', label: t('formatWebp') },
+    { value: 'gif', label: t('formatGif') },
+    ...(mp4Supported ? [{ value: 'mp4' as const, label: t('formatMp4') }] : []),
+  ];
+
   formatCard.appendChild(
     createPillSelectorRow<AnimatedFormat>(
       t('formatAnimatedShort'),
-      [
-        { value: 'original', label: t('formatWebp') },
-        { value: 'gif', label: t('formatGif') },
-      ],
+      animatedFormatOptions,
       chosenFormat.animatedFormat,
       false,
       (val) => {

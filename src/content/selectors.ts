@@ -32,6 +32,13 @@ export const ELEMENT_IDS = {
   headerButtons: 'tiktok-stickers-exporter-header-btns',
   settingsButton: 'tiktok-stickers-exporter-settings-btn',
   backHomeButton: 'tiktok-stickers-back-home-btn',
+  sidebarHistoryNavItem: 'tiktok-stickers-exporter-history-nav-item',
+  sidebarHistoryButton: 'tiktok-stickers-exporter-history-nav-btn',
+  sidebarHistoryTooltip: 'tiktok-stickers-exporter-history-tooltip',
+  mobileHeaderActions: 'tiktok-stickers-exporter-mobile-header-actions',
+  mobileHistoryButton: 'tiktok-stickers-exporter-mobile-history-btn',
+  historyModalOverlay: 'tt-download-history-overlay',
+  videoClipperOverlay: 'tt-video-clipper-overlay',
 } as const;
 
 export const CSS_CLASSES = {
@@ -39,10 +46,20 @@ export const CSS_CLASSES = {
   viewButton: 'btn-view',
   mobileBackToList: 'btn-mobile-back-to-list',
   chatActiveBody: 'tt-chat-active',
+  videoClipActionItem: 'tt-video-clip-action-item',
+  videoClipActionBtn: 'tt-video-clip-action-btn',
 } as const;
 
 export const TIKTOK_SELECTORS = {
   stickerImg: 'img[alt="sticker"]',
+  commentMediaImg:
+    'img[data-e2e="comment-thumbnail"], img[data-e2e="comment-image"], img[data-e2e="comment-photo"], img[data-e2e="comment-sticker"], img[data-e2e="comment-photo-preview"], img[data-e2e="comment-image-preview"], img[src*="comment-sign"]',
+  commentContainer:
+    '[data-e2e*="comment"], div[class*="CommentItem"], div[class*="CommentContent"], div[class*="CommentList"]',
+  ownModalRoot:
+    '[data-tt-exporter-modal="true"], #tt-download-history-overlay, #tt-download-options-overlay, #tt-sticker-format-popover',
+  chatExcludedContainers:
+    '[data-e2e="dm-new-conversation-list"], div[class*="DivConversationList"], div[class*="DivMessageDrawerContainer"], div[class*="--DivChatHeader"], div[class*="ChatHeader"], [data-e2e="chat-header"]',
   timeSeparator: '[data-e2e="dm-new-time-separator"]',
   chatHeaderStrict: 'div[class*="--DivChatHeader"]',
   chatHeader: 'div[class*="--DivChatHeader"], div[class*="ChatHeader"], [data-e2e="chat-header"]',
@@ -63,4 +80,11 @@ export const TIKTOK_SELECTORS = {
     '[data-e2e="nav-profile"], [data-e2e="user-avatar"], [data-e2e="nav-user-profile"]',
   inboxTab: 'div[class*="DivInboxTab"]',
   inboxContent: 'div[class*="DivInboxContentContainer"]',
+  sidebarMessagesAnchors:
+    'a[href="/messages"], a[href^="/messages?"], [data-e2e="nav-messages"], [data-e2e="nav-message"], [data-e2e="message-icon"]',
+  sidebarPrimaryAnchors:
+    '[data-e2e="nav-for-you"], [data-e2e="nav-explore"], [data-e2e="nav-following"], [data-e2e="nav-friends"], [data-e2e="nav-live"], [data-e2e="nav-profile"], [data-e2e="nav-upload"], a[href="/explore"], a[href="/following"], a[href="/friends"], a[href="/live"]',
+  videoActionShareAnchors: '[data-e2e="share-icon"], [data-e2e="browse-share-group"]',
+  videoActionFallbackAnchors:
+    '[data-e2e="favorite-icon"], [data-e2e="like-icon"], [data-e2e="browse-favorite-icon"], [data-e2e="browse-like-icon"]',
 } as const;

@@ -287,6 +287,9 @@
   "formatGif": {
     "message": "GIF"
   },
+  "formatMp4": {
+    "message": "MP4"
+  },
   "downloadFormatTitle": {
     "message": "다른 형식으로 저장"
   },
@@ -418,5 +421,143 @@
   },
   "deletedExcludedNote": {
     "message": " (삭제됨 {deletedCount}개)"
+  },
+  "downloadHistoryTitle": {
+    "message": "다운로드 기록"
+  },
+  "downloadHistoryNavLabel": {
+    "message": "스티커"
+  },
+  "historyFilterAll": {
+    "message": "전체 ({count})"
+  },
+  "historyFilterComments": {
+    "message": "댓글 ({count})"
+  },
+  "historyFilterOther": {
+    "message": "기타 ({count})"
+  },
+  "historyEmptyTitle": {
+    "message": "다운로드한 스티커가 없습니다"
+  },
+  "historyEmptyHint": {
+    "message": "다운로드한 스티커가 여기에 표시되어 언제든지 보고 다시 다운로드할 수 있습니다."
+  },
+  "historyEmptyFilter": {
+    "message": "이 필터와 일치하는 다운로드한 스티커가 없습니다."
+  },
+  "historyUnavailableTooltip": {
+    "message": "로컬 캐시에 없고 링크가 만료됨 — 사용 불가"
+  },
+  "historyRemoveSelected": {
+    "message": "기록에서 제거 ({count})"
+  },
+  "historyConfirmRemove": {
+    "message": "다운로드 기록에서 스티커 {count}개를 제거할까요? 채팅에서 다시 '새 스티커'로 표시됩니다."
+  },
+  "formatWebm": {
+    "message": "WebM"
+  },
+  "clipVideoShort": {
+    "message": "스티커"
+  },
+  "clipVideoTooltip": {
+    "message": "이 동영상으로 스티커 또는 클립 만들기"
+  },
+  "clipModalTitle": {
+    "message": "동영상 자르기"
+  },
+  "clipLoadingVideo": {
+    "message": "동영상 불러오는 중..."
+  },
+  "clipLoadError": {
+    "message": "이 동영상을 불러올 수 없습니다. 먼저 재생한 후 다시 시도해 주세요."
+  },
+  "clipRetry": {
+    "message": "다시 시도"
+  },
+  "clipPlayPause": {
+    "message": "재생 / 일시정지"
+  },
+  "clipMutePreview": {
+    "message": "미리보기 음소거 전환"
+  },
+  "clipStartLabel": {
+    "message": "시작:"
+  },
+  "clipDurationLabel": {
+    "message": "길이:"
+  },
+  "clipEndLabel": {
+    "message": "끝:"
+  },
+  "clipFormatLabel": {
+    "message": "저장 형식"
+  },
+  "clipFormatUnavailable": {
+    "message": "현재 브라우저에서는 이 동영상에 사용할 수 없습니다"
+  },
+  "clipIncludeAudio": {
+    "message": "오디오 포함"
+  },
+  "clipAudioDisabledGif": {
+    "message": "GIF 형식은 오디오를 포함하지 않습니다"
+  },
+  "clipNoAudioTrack": {
+    "message": "이 동영상에는 오디오 트랙이 없습니다"
+  },
+  "clipSaveBtn": {
+    "message": "클립 저장 ({format})"
+  },
+  "clipExportingStatus": {
+    "message": "{format} 내보내는 중... {percent}%"
+  },
+  "clipSavedSuccess": {
+    "message": "클립이 저장되었습니다!"
+  },
+  "clipExportError": {
+    "message": "클립을 내보낼 수 없습니다. 다른 형식을 시도해 주세요."
+  },
+  "historyFilterClips": {
+    "message": "클립 ({count})"
+  },
+  "clipQualityOriginal": {
+    "message": "원본"
+  },
+  "clipFpsLabel": {
+    "message": "FPS"
+  },
+  "clipCropTooltip": {
+    "message": "영역 자르기"
+  },
+  "clipCropFree": {
+    "message": "자유"
+  },
+  "clipCropReset": {
+    "message": "초기화"
+  },
+  "clipCropDone": {
+    "message": "적용"
+  },
+  "clipMp4CropUnsupported": {
+    "message": "이 브라우저에서는 MP4 자르기를 지원하지 않습니다. WebM 또는 GIF를 시도하세요."
+  },
+  "clipModeAnimated": {
+    "message": "애니"
+  },
+  "clipModePhoto": {
+    "message": "사진"
+  },
+  "clipSettingsFormat": {
+    "message": "형식"
+  },
+  "clipSettingsResolution": {
+    "message": "해상도"
+  },
+  "clipSaveFrameBtn": {
+    "message": "이미지 저장 ({format})"
+  },
+  "clipFrameSavedSuccess": {
+    "message": "이미지가 저장되었습니다!"
   }
 }

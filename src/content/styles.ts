@@ -235,7 +235,8 @@ export const ensureModalAnimationsStyle = (): void => {
           transform: scale(1.18);
           z-index: 20;
         }
-        .tt-sticker-grid-item:hover img {
+        .tt-sticker-grid-item:hover img,
+        .tt-sticker-grid-item:hover video {
           box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
         }
         .tt-sticker-grid-item.tt-sticker-expired:hover {
@@ -250,6 +251,819 @@ export const ensureModalAnimationsStyle = (): void => {
         .tt-sticker-grid-item.tt-sticker-deleted:hover::after {
           border-color: rgba(255, 255, 255, 0.22);
         }
+      }
+      .tt-sidebar-history-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        border: none !important;
+        border-radius: 8px !important;
+        background: transparent !important;
+        color: rgba(255, 255, 255, 0.92) !important;
+        cursor: pointer !important;
+        box-sizing: border-box !important;
+        font-family: inherit !important;
+        font-size: 16px !important;
+        font-weight: 600 !important;
+        line-height: 1.2 !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease !important;
+        outline: none !important;
+      }
+      .tt-sidebar-history-btn[data-theme="light"] {
+        color: rgba(22, 24, 35, 0.9) !important;
+      }
+      .tt-sidebar-history-icon {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 24px !important;
+        height: 24px !important;
+        flex-shrink: 0 !important;
+        color: inherit !important;
+      }
+      .tt-sidebar-history-icon svg {
+        display: block !important;
+        width: 24px !important;
+        height: 24px !important;
+        stroke: currentColor !important;
+        fill: none !important;
+      }
+      .tt-sidebar-history-label {
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        color: inherit !important;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-sidebar-history-btn:hover {
+          background-color: rgba(255, 255, 255, 0.08) !important;
+          color: #ffffff !important;
+        }
+        .tt-sidebar-history-btn[data-theme="light"]:hover {
+          background-color: rgba(22, 24, 35, 0.06) !important;
+          color: #161823 !important;
+        }
+        .tt-sidebar-history-btn:hover .tt-sticky-peel {
+          stroke: #fe2c55 !important;
+        }
+      }
+      .tt-sidebar-history-btn[data-active="true"] {
+        color: #fe2c55 !important;
+      }
+      .tt-sidebar-history-btn[data-active="true"] .tt-sticky-peel {
+        stroke: #25f4ee !important;
+      }
+      .tt-sidebar-history-tooltip {
+        background-color: #252525;
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-family: sans-serif;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+        box-shadow: none;
+      }
+      .tt-mobile-history-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background-color: rgba(255, 255, 255, 0.08);
+        color: #ffffff;
+        cursor: pointer;
+        padding: 0;
+        flex-shrink: 0;
+        transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+      }
+      .tt-mobile-history-btn[data-active="true"] {
+        color: #fe2c55;
+        border-color: rgba(254, 44, 85, 0.65);
+        background-color: rgba(254, 44, 85, 0.16);
+      }
+      .tt-mobile-history-btn[data-active="true"] .tt-sticky-peel {
+        stroke: #25f4ee;
+      }
+      .tt-video-clip-action-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        background: transparent;
+        border: none;
+        padding: 0;
+        margin: 2px 0 0 0;
+        cursor: pointer;
+        color: rgba(255, 255, 255, 0.92);
+        font-family: inherit;
+        outline: none;
+        transition: transform 0.14s ease, color 0.14s ease;
+      }
+      .tt-video-clip-action-btn[data-layout="horizontal"] {
+        flex-direction: row;
+        gap: 6px;
+        margin: 0 0 0 8px;
+      }
+      .tt-video-clip-action-btn[data-theme="light"] {
+        color: rgba(22, 24, 35, 0.88);
+      }
+      .tt-video-clip-circle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background-color: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
+        transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+        flex-shrink: 0;
+      }
+      .tt-video-clip-action-btn[data-bare="true"] .tt-video-clip-circle {
+        background-color: transparent !important;
+        border-radius: 0;
+      }
+      .tt-video-clip-action-btn[data-theme="light"] .tt-video-clip-circle {
+        background-color: rgba(22, 24, 35, 0.06);
+        color: #161823;
+      }
+      .tt-video-clip-label {
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 16px;
+        letter-spacing: 0.01em;
+        white-space: nowrap;
+        color: rgba(255, 255, 255, 0.85);
+      }
+      .tt-video-clip-action-btn[data-theme="light"] .tt-video-clip-label {
+        color: rgba(22, 24, 35, 0.78);
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-video-clip-action-btn[data-bare="false"]:hover .tt-video-clip-circle {
+          background-color: #fe2c55;
+          color: #ffffff;
+          transform: scale(1.06);
+        }
+        .tt-video-clip-action-btn[data-bare="true"]:hover .tt-video-clip-circle {
+          color: #fe2c55;
+          transform: scale(1.08);
+        }
+        .tt-video-clip-action-btn:hover .tt-video-clip-label {
+          color: #fe2c55;
+        }
+      }
+      .tt-video-clip-action-btn:active .tt-video-clip-circle {
+        transform: scale(0.94);
+      }
+      .tt-clip-timeline-track {
+        position: relative;
+        height: 24px;
+        user-select: none;
+        touch-action: none;
+        cursor: pointer;
+      }
+      .tt-clip-timeline-rail {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 4px;
+        transform: translateY(-50%);
+        border-radius: 999px;
+        background-color: rgba(255, 255, 255, 0.24);
+        pointer-events: none;
+      }
+      .tt-clip-timeline-selection {
+        position: absolute;
+        top: 50%;
+        height: 4px;
+        transform: translateY(-50%);
+        border-radius: 999px;
+        background-color: #fe2c55;
+        pointer-events: none;
+      }
+      .tt-clip-timeline-playhead {
+        position: absolute;
+        top: 50%;
+        width: 2px;
+        height: 14px;
+        border-radius: 1px;
+        background-color: #ffffff;
+        pointer-events: none;
+        transform: translate(-50%, -50%);
+        z-index: 3;
+      }
+      .tt-clip-timeline-handle {
+        position: absolute;
+        top: 50%;
+        width: 6px;
+        height: 18px;
+        border-radius: 3px;
+        background-color: #ffffff;
+        cursor: ew-resize;
+        z-index: 4;
+        transform: translate(-50%, -50%);
+        transition: background-color 0.12s ease, transform 0.12s ease;
+      }
+      .tt-clip-timeline-handle::before {
+        content: '';
+        position: absolute;
+        top: -6px;
+        bottom: -6px;
+        left: -9px;
+        right: -9px;
+      }
+      .tt-clip-timeline-handle:hover,
+      .tt-clip-timeline-handle[data-dragging="true"] {
+        background-color: #fe2c55;
+        transform: translate(-50%, -50%) scale(1.15);
+      }
+      .tt-clip-frame-handle {
+        position: absolute;
+        top: 50%;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background-color: #fe2c55;
+        border: 2px solid #ffffff;
+        box-sizing: border-box;
+        cursor: ew-resize;
+        z-index: 4;
+        transform: translate(-50%, -50%);
+        transition: transform 0.12s ease;
+      }
+      .tt-clip-frame-handle::before {
+        content: '';
+        position: absolute;
+        top: -8px;
+        bottom: -8px;
+        left: -8px;
+        right: -8px;
+      }
+      .tt-clip-frame-handle:hover,
+      .tt-clip-frame-handle[data-dragging="true"] {
+        transform: translate(-50%, -50%) scale(1.18);
+      }
+      .tt-clip-mode-switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 999px;
+        background-color: rgba(14, 14, 14, 0.72);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+      }
+      .tt-clip-mode-btn {
+        border: none;
+        border-radius: 999px;
+        padding: 5px 11px;
+        background-color: transparent;
+        color: rgba(255, 255, 255, 0.74);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.2;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.14s ease, color 0.14s ease;
+      }
+      .tt-clip-mode-btn:hover:not(:disabled):not([data-selected="true"]) {
+        color: #ffffff;
+        background-color: rgba(255, 255, 255, 0.1);
+      }
+      .tt-clip-mode-btn[data-selected="true"] {
+        background-color: #fe2c55;
+        color: #ffffff;
+        font-weight: 700;
+      }
+      .tt-clip-mode-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .tt-clip-settings-pill-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 34px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: none;
+        background-color: #fe2c55;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: filter 0.14s ease, transform 0.12s ease;
+      }
+      .tt-clip-settings-pill-btn:hover:not(:disabled) {
+        filter: brightness(1.08);
+      }
+      .tt-clip-settings-pill-btn[data-open="true"] {
+        filter: brightness(1.06);
+      }
+      .tt-clip-settings-pill-btn:active:not(:disabled) {
+        transform: scale(0.96);
+      }
+      .tt-clip-settings-pill-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .tt-clip-settings-caret {
+        display: inline-flex;
+        opacity: 0.75;
+        transition: transform 0.15s ease;
+      }
+      .tt-clip-settings-pill-btn[data-open="true"] .tt-clip-settings-caret {
+        transform: rotate(180deg);
+      }
+      .tt-clip-settings-popover {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        width: 214px;
+        padding: 10px;
+        border-radius: 12px;
+        background-color: rgba(16, 16, 18, 0.94);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        z-index: 20;
+        box-sizing: border-box;
+      }
+      .tt-clip-popover-section {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .tt-clip-popover-label {
+        font-size: 11px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.52);
+      }
+      .tt-clip-popover-grid {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 3px;
+        padding: 3px;
+        border-radius: 8px;
+        background-color: rgba(255, 255, 255, 0.06);
+      }
+      .tt-clip-popover-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .tt-clip-format-pill-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 3px;
+        border-radius: 8px;
+        background-color: rgba(14, 14, 14, 0.68);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      .tt-clip-format-btn {
+        border: none;
+        border-radius: 5px;
+        padding: 4px 10px;
+        background-color: transparent;
+        color: rgba(255, 255, 255, 0.78);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.25;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.14s ease, color 0.14s ease;
+      }
+      .tt-clip-format-btn:hover:not(:disabled):not([data-selected="true"]) {
+        background-color: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
+      }
+      .tt-clip-format-btn[data-selected="true"] {
+        background-color: #fe2c55;
+        color: #ffffff;
+        font-weight: 700;
+      }
+      .tt-clip-format-btn:disabled {
+        opacity: 0.38;
+        cursor: not-allowed;
+      }
+      .tt-clip-sub-pill-btn {
+        border: none;
+        border-radius: 5px;
+        padding: 3px 8px;
+        background-color: transparent;
+        color: rgba(255, 255, 255, 0.76);
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.25;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.14s ease, color 0.14s ease;
+      }
+      .tt-clip-sub-pill-btn:hover:not(:disabled):not([data-selected="true"]) {
+        background-color: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
+      }
+      .tt-clip-sub-pill-btn[data-selected="true"] {
+        background-color: #fe2c55;
+        color: #ffffff;
+        font-weight: 700;
+      }
+      .tt-clip-sub-pill-btn:disabled {
+        opacity: 0.38;
+        cursor: not-allowed;
+      }
+      .tt-clip-audio-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 4px 8px 4px 10px;
+        border-radius: 8px;
+        background-color: rgba(14, 14, 14, 0.68);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      .tt-clip-switch {
+        position: relative;
+        width: 32px;
+        height: 18px;
+        border-radius: 999px;
+        background-color: rgba(255, 255, 255, 0.22);
+        border: none;
+        padding: 0;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+        flex-shrink: 0;
+      }
+      .tt-clip-switch[data-checked="true"] {
+        background-color: #fe2c55;
+      }
+      .tt-clip-switch:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .tt-clip-switch-knob {
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background-color: #ffffff;
+        transition: transform 0.15s ease;
+      }
+      .tt-clip-switch[data-checked="true"] .tt-clip-switch-knob {
+        transform: translateX(14px);
+      }
+      .tt-clip-save-icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        border: none;
+        background-color: #fe2c55;
+        color: #ffffff;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-clip-save-icon-btn:hover:not(:disabled) {
+          filter: brightness(1.08);
+          transform: scale(1.06);
+        }
+      }
+      .tt-clip-save-icon-btn:active:not(:disabled) {
+        transform: scale(0.95);
+      }
+      .tt-clip-save-icon-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .tt-clip-crop-action-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        box-sizing: border-box;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background-color: rgba(255, 255, 255, 0.1);
+        color: #ffffff;
+        cursor: pointer;
+        padding: 0;
+        flex-shrink: 0;
+        transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+      }
+      .tt-clip-crop-action-btn[data-active="true"] {
+        color: #fe2c55;
+        background-color: rgba(254, 44, 85, 0.2);
+        border-color: rgba(254, 44, 85, 0.65);
+      }
+      .tt-clip-crop-action-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-clip-crop-action-btn:hover:not(:disabled) {
+          background-color: rgba(255, 255, 255, 0.2);
+          transform: scale(1.05);
+        }
+        .tt-clip-crop-action-btn[data-active="true"]:hover:not(:disabled) {
+          background-color: rgba(254, 44, 85, 0.3);
+        }
+      }
+      .tt-clip-crop-action-btn:active:not(:disabled) {
+        transform: scale(0.94);
+      }
+      .tt-clip-ctrl-icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        border: none;
+        background-color: transparent;
+        color: #ffffff;
+        cursor: pointer;
+        padding: 0;
+        transition: background-color 0.14s ease, color 0.14s ease;
+      }
+      .tt-clip-ctrl-icon-btn[data-active="true"] {
+        color: #fe2c55;
+        background-color: rgba(254, 44, 85, 0.16);
+      }
+      .tt-clip-ctrl-icon-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-clip-ctrl-icon-btn:hover:not(:disabled) {
+          background-color: rgba(255, 255, 255, 0.14);
+        }
+        .tt-clip-ctrl-icon-btn[data-active="true"]:hover:not(:disabled) {
+          background-color: rgba(254, 44, 85, 0.26);
+        }
+      }
+      .tt-clip-crop-preview-layer {
+        position: absolute;
+        pointer-events: none;
+        overflow: hidden;
+        z-index: 2;
+      }
+      .tt-clip-crop-preview-box {
+        position: absolute;
+        box-sizing: border-box;
+        border: 1px dashed rgba(255, 255, 255, 0.6);
+        border-radius: 12px;
+        box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.54);
+      }
+      .tt-clip-crop-layer {
+        position: absolute;
+        overflow: hidden;
+        z-index: 8;
+        touch-action: none;
+        user-select: none;
+        cursor: crosshair;
+      }
+      .tt-clip-crop-box {
+        position: absolute;
+        box-sizing: border-box;
+        border: 1.5px solid rgba(255, 255, 255, 0.9);
+        border-radius: 12px;
+        box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.64);
+        cursor: move;
+      }
+      .tt-clip-crop-grid {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        overflow: hidden;
+        pointer-events: none;
+        opacity: 0.32;
+        transition: opacity 0.14s ease;
+      }
+      .tt-clip-crop-box[data-dragging="true"] .tt-clip-crop-grid {
+        opacity: 0.68;
+      }
+      .tt-clip-crop-grid-line {
+        position: absolute;
+        background-color: rgba(255, 255, 255, 0.42);
+      }
+      .tt-clip-crop-handle {
+        position: absolute;
+        z-index: 2;
+      }
+      .tt-clip-crop-handle-corner {
+        width: 28px;
+        height: 28px;
+        color: #ffffff;
+        transition: color 0.12s ease;
+      }
+      .tt-clip-crop-handle-corner svg {
+        position: absolute;
+        display: block;
+        pointer-events: none;
+      }
+      .tt-clip-crop-handle-corner:hover,
+      .tt-clip-crop-box[data-dragging="true"] .tt-clip-crop-handle-corner {
+        color: #fe2c55;
+      }
+      .tt-clip-crop-handle[data-crop-handle="nw"] {
+        top: -8px;
+        left: -8px;
+        cursor: nwse-resize;
+      }
+      .tt-clip-crop-handle[data-crop-handle="nw"] svg {
+        top: 6.5px;
+        left: 6.5px;
+      }
+      .tt-clip-crop-handle[data-crop-handle="ne"] {
+        top: -8px;
+        right: -8px;
+        cursor: nesw-resize;
+      }
+      .tt-clip-crop-handle[data-crop-handle="ne"] svg {
+        top: 6.5px;
+        right: 6.5px;
+        transform: rotate(90deg);
+      }
+      .tt-clip-crop-handle[data-crop-handle="sw"] {
+        bottom: -8px;
+        left: -8px;
+        cursor: nesw-resize;
+      }
+      .tt-clip-crop-handle[data-crop-handle="sw"] svg {
+        bottom: 6.5px;
+        left: 6.5px;
+        transform: rotate(-90deg);
+      }
+      .tt-clip-crop-handle[data-crop-handle="se"] {
+        bottom: -8px;
+        right: -8px;
+        cursor: nwse-resize;
+      }
+      .tt-clip-crop-handle[data-crop-handle="se"] svg {
+        bottom: 6.5px;
+        right: 6.5px;
+        transform: rotate(180deg);
+      }
+      .tt-clip-crop-handle[data-crop-handle="n"] {
+        top: -7px;
+        left: 22px;
+        right: 22px;
+        height: 14px;
+        cursor: ns-resize;
+      }
+      .tt-clip-crop-handle[data-crop-handle="s"] {
+        bottom: -7px;
+        left: 22px;
+        right: 22px;
+        height: 14px;
+        cursor: ns-resize;
+      }
+      .tt-clip-crop-handle[data-crop-handle="w"] {
+        left: -7px;
+        top: 22px;
+        bottom: 22px;
+        width: 14px;
+        cursor: ew-resize;
+      }
+      .tt-clip-crop-handle[data-crop-handle="e"] {
+        right: -7px;
+        top: 22px;
+        bottom: 22px;
+        width: 14px;
+        cursor: ew-resize;
+      }
+      .tt-clip-crop-hud {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        pointer-events: none;
+        opacity: 1;
+        transition: opacity 0.14s ease;
+      }
+      .tt-clip-crop-hud[data-hidden="true"] {
+        opacity: 0;
+      }
+      .tt-clip-crop-hud[data-hidden="true"] * {
+        pointer-events: none !important;
+      }
+      .tt-clip-crop-back-btn {
+        position: absolute;
+        top: 12px;
+        left: 14px;
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        box-sizing: border-box;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background-color: rgba(14, 14, 14, 0.72);
+        backdrop-filter: blur(8px);
+        color: #ffffff;
+        cursor: pointer;
+        padding: 0;
+        transition: background-color 0.15s ease, transform 0.14s ease;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-clip-crop-back-btn:hover {
+          background-color: #fe2c55;
+        }
+      }
+      .tt-clip-crop-back-btn:active {
+        transform: scale(0.94);
+      }
+      .tt-clip-crop-ratio-btn {
+        position: absolute;
+        top: 12px;
+        right: 14px;
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        box-sizing: border-box;
+        padding: 0;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background-color: rgba(14, 14, 14, 0.76);
+        backdrop-filter: blur(8px);
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.14s ease;
+      }
+      .tt-clip-crop-ratio-btn[data-active="true"] {
+        background-color: #fe2c55;
+        border-color: #fe2c55;
+        color: #ffffff;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-clip-crop-ratio-btn:hover:not([data-active="true"]) {
+          background-color: rgba(255, 255, 255, 0.18);
+          transform: scale(1.05);
+        }
+        .tt-clip-crop-ratio-btn[data-active="true"]:hover {
+          filter: brightness(1.08);
+          transform: scale(1.05);
+        }
+      }
+      .tt-clip-crop-ratio-btn:active {
+        transform: scale(0.94);
+      }
+      .tt-clip-crop-done-btn {
+        position: absolute;
+        bottom: 12px;
+        right: 14px;
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        box-sizing: border-box;
+        border-radius: 50%;
+        border: none;
+        background-color: #fe2c55;
+        color: #ffffff;
+        cursor: pointer;
+        padding: 0;
+        flex-shrink: 0;
+        transition: filter 0.14s ease, transform 0.14s ease;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-clip-crop-done-btn:hover {
+          filter: brightness(1.08);
+          transform: scale(1.05);
+        }
+      }
+      .tt-clip-crop-done-btn:active {
+        transform: scale(0.94);
       }
     `;
     document.head.appendChild(animStyle);

@@ -1,7 +1,15 @@
+import { initCommentImageBridge } from './content/commentImageMeta';
+import { probeMp4EncodingSupport } from './content/converter';
 import { isMobileDevice } from './content/device';
-import { getActiveConversationId, registerStickersFromDOM } from './content/dom';
+import {
+  getActiveConversationId,
+  getActiveConversationLabel,
+  registerStickersFromDOM,
+} from './content/dom';
+import { initDownloadHistory } from './content/downloadHistory';
 import { executeDownload } from './content/downloader';
 import { t } from './content/i18n';
+import { queryChatMediaImages } from './content/mediaDetect';
 import {
   attachMobileFocusGuards,
   cleanupMobileEnhancements,
@@ -11,24 +19,34 @@ import {
   updateMobileLayout,
 } from './content/mobile';
 import { executeChatScan } from './content/scanner';
-import { CSS_CLASSES, ELEMENT_IDS, TIKTOK_SELECTORS } from './content/selectors';
+import { CSS_CLASSES, ELEMENT_IDS } from './content/selectors';
 import { runtimeState } from './content/state';
 import { enqueueStickersForCache, initStickerCache } from './content/stickerCache';
 import { deduplicateStickerUrls, isDownloaded } from './content/storage';
 import { ensureGlobalMessagesLayoutStyles, syncHeaderAndConversationCards } from './content/styles';
 import {
+  addCommentDownloadButtons,
   addDownloadAllButton,
   addIndividualDownloadButtons,
   addSettingsButton,
   resetAllIndivButtonsVisual,
   updateAllUITranslations,
 } from './content/ui/buttons';
+import { showDownloadHistoryModal } from './content/ui/downloadHistoryModal';
 import {
   checkAndShowMessagesRedirectDialog,
   cleanupLegacyRedirectLocks,
 } from './content/ui/redirectDialog';
 import { showSettingsModal } from './content/ui/settingsModal';
+import { syncSidebarHistoryButton } from './content/ui/sidebarHistoryButton';
 import { showCustomConfirm } from './content/ui/stickersModal';
+import {
+  removeAllVideoClipButtons,
+  syncVideoClipButtons,
+  updateVideoClipButtonsTranslations,
+} from './content/ui/videoClipButton';
+import { showVideoClipperModal } from './content/ui/videoClipperModal';
+import { initVideoSourceBridge } from './content/videoSource';
 
 import type { ChatScanOptions } from './content/types';
 
@@ -40,9 +58,13 @@ const isMessagesRoute = (): boolean => window.location.pathname.startsWith('/mes
 const isInboxRoute = (): boolean => window.location.pathname.startsWith('/inbox');
 
 const refreshDownloadUI = (): void => {
-  if (!isMessagesRoute()) return;
-  addDownloadAllButton(openStickersModal);
-  addIndividualDownloadButtons(() => addDownloadAllButton(openStickersModal));
+  if (isMessagesRoute()) {
+    addDownloadAllButton(openStickersModal);
+    addIndividualDownloadButtons(() => addDownloadAllButton(openStickersModal));
+  } else {
+    addCommentDownloadButtons();
+    addIndividualDownloadButtons();
+  }
 };
 
 const runChatScan = (options?: ChatScanOptions): Promise<void> =>
@@ -54,24 +76,50 @@ const runChatScan = (options?: ChatScanOptions): Promise<void> =>
     options
   );
 
-const openSettings = (): void => {
+const openSettings = async (): Promise<void> => {
+  await probeMp4EncodingSupport();
   showSettingsModal({
-    onLanguageChanged: () => updateAllUITranslations(openStickersModal),
+    onLanguageChanged: () => {
+      updateAllUITranslations(openStickersModal);
+      updateVideoClipButtonsTranslations();
+    },
     onResetIndivButtonsVisual: resetAllIndivButtonsVisual,
     onRefreshUI: refreshDownloadUI,
   });
 };
 
+const openDownloadHistoryModal = async (): Promise<void> => {
+  if (runtimeState.isProcessingBatch) return;
+
+  await Promise.all([initStickerCache(), initDownloadHistory(), probeMp4EncodingSupport()]);
+
+  const result = await showDownloadHistoryModal({
+    onHistoryChanged: refreshDownloadUI,
+  });
+  if (!result || !result.urls || result.urls.length === 0) return;
+
+  await executeDownload(
+    result.action,
+    result.urls,
+    {
+      onRefreshUI: refreshDownloadUI,
+    },
+    result.formatConfig,
+    {
+      preserveExistingOrigin: true,
+    }
+  );
+};
+
 const openStickersModal = async (): Promise<void> => {
   if (runtimeState.isProcessingBatch) return;
 
-  await initStickerCache();
+  await Promise.all([initStickerCache(), probeMp4EncodingSupport()]);
 
   const curConvId = getActiveConversationId();
+  const curConvLabel = getActiveConversationLabel();
   const curState = registerStickersFromDOM(curConvId);
-  const currentImages = Array.from(
-    document.querySelectorAll(TIKTOK_SELECTORS.stickerImg)
-  ) as HTMLImageElement[];
+  const currentImages = queryChatMediaImages();
   const domUrls = currentImages.map((img) => img.src);
   const storedUrls = curState.stickers.map((s) => s.url);
   const allUrls = deduplicateStickerUrls([...storedUrls, ...domUrls]);
@@ -101,7 +149,12 @@ const openStickersModal = async (): Promise<void> => {
     {
       onRefreshUI: refreshDownloadUI,
     },
-    result.formatConfig
+    result.formatConfig,
+    {
+      source: 'chat',
+      conversationId: curConvId,
+      conversationLabel: curConvLabel,
+    }
   );
 };
 
@@ -111,11 +164,20 @@ const syncResponsiveMode = (): void => {
 
   if (onMessages) {
     void initStickerCache();
+    void initDownloadHistory();
+    void probeMp4EncodingSupport();
     ensureGlobalMessagesLayoutStyles();
     syncHeaderAndConversationCards();
+  } else {
+    void initDownloadHistory();
+    void probeMp4EncodingSupport();
+    initCommentImageBridge();
+    addCommentDownloadButtons();
+    addIndividualDownloadButtons();
   }
 
   if (isMobileDevice()) {
+    removeAllVideoClipButtons();
     if (onMessages) {
       enforceDesktopViewport();
       setupMobileEnhancements();
@@ -130,13 +192,22 @@ const syncResponsiveMode = (): void => {
         checkAndShowMessagesRedirectDialog();
       }
     }
-  } else if (
-    document.getElementById(ELEMENT_IDS.mobileEnhancementStyles) ||
-    document.body.classList.contains(CSS_CLASSES.chatActiveBody) ||
-    document.getElementById(ELEMENT_IDS.inboxMessagesBanner) ||
-    document.getElementById(ELEMENT_IDS.redirectDialog)
-  ) {
-    cleanupMobileEnhancements();
+  } else {
+    if (
+      document.getElementById(ELEMENT_IDS.mobileEnhancementStyles) ||
+      document.body.classList.contains(CSS_CLASSES.chatActiveBody) ||
+      document.getElementById(ELEMENT_IDS.inboxMessagesBanner) ||
+      document.getElementById(ELEMENT_IDS.redirectDialog)
+    ) {
+      cleanupMobileEnhancements();
+    }
+    initVideoSourceBridge();
+    syncSidebarHistoryButton(openDownloadHistoryModal);
+    if (onMessages) {
+      removeAllVideoClipButtons();
+    } else {
+      syncVideoClipButtons(showVideoClipperModal);
+    }
   }
 };
 
@@ -168,10 +239,25 @@ const scheduleResponsiveSync = (): void => {
   }
 };
 
+let commentObserverScheduled = false;
+
 const observer = new MutationObserver(() => {
   scheduleResponsiveSync();
 
-  if (!isMessagesRoute() || runtimeState.isObserverProcessing) return;
+  if (!isMessagesRoute()) {
+    if (commentObserverScheduled) return;
+    commentObserverScheduled = true;
+    setTimeout(() => {
+      commentObserverScheduled = false;
+      if (!isMessagesRoute()) {
+        addCommentDownloadButtons();
+        addIndividualDownloadButtons();
+      }
+    }, 350);
+    return;
+  }
+
+  if (runtimeState.isObserverProcessing) return;
   runtimeState.isObserverProcessing = true;
 
   setTimeout(() => {
@@ -180,7 +266,7 @@ const observer = new MutationObserver(() => {
     ensureGlobalMessagesLayoutStyles();
     syncHeaderAndConversationCards();
     refreshDownloadUI();
-    addSettingsButton(openSettings);
+    addSettingsButton(openSettings, openDownloadHistoryModal);
   }, 500);
 });
 

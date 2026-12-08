@@ -15,12 +15,17 @@ interface HostInitMessage {
 interface HostJobMessage {
   type: 'job';
   id: number;
-  kind: 'gif' | 'static';
+  kind: 'gif' | 'mp4' | 'static' | 'videoClipGif';
   buffer?: ArrayBuffer;
   base64?: string;
   mimeIn?: string;
   targetFormat?: 'png' | 'jpeg';
   quality?: number;
+  startSec?: number;
+  endSec?: number;
+  fps?: number;
+  maxShortSide?: number | null;
+  crop?: { x: number; y: number; w: number; h: number } | null;
 }
 
 interface HostDisposeMessage {
@@ -33,7 +38,7 @@ interface WorkerSlot {
   worker: Worker;
   busy: boolean;
   currentJobId: number | null;
-  currentKind: 'gif' | 'static' | null;
+  currentKind: 'gif' | 'mp4' | 'static' | 'videoClipGif' | null;
 }
 
 const isAllowedParentOrigin = (origin: string): boolean => {
@@ -49,7 +54,9 @@ const isAllowedParentOrigin = (origin: string): boolean => {
 let parentOrigin = '';
 let workers: WorkerSlot[] = [];
 let maxGifConcurrency = 4;
+let maxMp4Concurrency = 2;
 let activeGifCount = 0;
+let activeMp4Count = 0;
 let useBase64Transport = false;
 const pendingQueue: HostJobMessage[] = [];
 
@@ -76,6 +83,15 @@ const disposeWorkers = () => {
   }
   workers = [];
   activeGifCount = 0;
+  activeMp4Count = 0;
+};
+
+const releaseSlotKind = (kind: WorkerSlot['currentKind']) => {
+  if (kind === 'gif') {
+    activeGifCount = Math.max(0, activeGifCount - 1);
+  } else if (kind === 'mp4') {
+    activeMp4Count = Math.max(0, activeMp4Count - 1);
+  }
 };
 
 const pumpQueue = () => {
@@ -84,9 +100,11 @@ const pumpQueue = () => {
   for (const slot of workers) {
     if (slot.busy) continue;
 
-    // Pick next eligible job (respecting maxGifConcurrency so static jobs never block behind GIFs)
+    // Pick next eligible job (respecting animated concurrency limits so static jobs never block behind GIF/MP4)
     const nextIdx = pendingQueue.findIndex(
-      (job) => job.kind !== 'gif' || activeGifCount < maxGifConcurrency
+      (job) =>
+        (job.kind !== 'gif' || activeGifCount < maxGifConcurrency) &&
+        (job.kind !== 'mp4' || activeMp4Count < maxMp4Concurrency)
     );
     if (nextIdx === -1) break;
 
@@ -96,6 +114,8 @@ const pumpQueue = () => {
     slot.currentKind = job.kind;
     if (job.kind === 'gif') {
       activeGifCount++;
+    } else if (job.kind === 'mp4') {
+      activeMp4Count++;
     }
 
     try {
@@ -117,15 +137,18 @@ const pumpQueue = () => {
           mimeIn: job.mimeIn,
           targetFormat: job.targetFormat,
           quality: job.quality,
+          startSec: job.startSec,
+          endSec: job.endSec,
+          fps: job.fps,
+          maxShortSide: job.maxShortSide,
+          crop: job.crop ?? null,
         },
         [workerBuf]
       );
     } catch (err: unknown) {
       slot.busy = false;
       slot.currentJobId = null;
-      if (slot.currentKind === 'gif') {
-        activeGifCount = Math.max(0, activeGifCount - 1);
-      }
+      releaseSlotKind(slot.currentKind);
       slot.currentKind = null;
       const message = err instanceof Error ? err.message : String(err);
       postToParent({ type: 'result', id: job.id, ok: false, error: message });
@@ -138,6 +161,7 @@ const initPool = (requestedSize: number, requestedMaxGif: number, base64Mode = f
   useBase64Transport = Boolean(base64Mode);
   const safeSize = Math.max(1, Math.min(8, Math.floor(requestedSize || 2)));
   maxGifConcurrency = Math.max(1, Math.min(safeSize, Math.floor(requestedMaxGif || safeSize)));
+  maxMp4Concurrency = Math.max(1, Math.min(2, maxGifConcurrency));
 
   const workerUrl = new URL('gifWorker.js', window.location.href).href;
 
@@ -151,14 +175,25 @@ const initPool = (requestedSize: number, requestedMaxGif: number, base64Mode = f
     };
 
     worker.onmessage = (
-      ev: MessageEvent<{ id: number; ok: boolean; buffer?: ArrayBuffer; ext?: string; error?: string }>
+      ev: MessageEvent<{
+        type?: 'progress';
+        id: number;
+        ok?: boolean;
+        ratio?: number;
+        buffer?: ArrayBuffer;
+        ext?: string;
+        error?: string;
+      }>
     ) => {
       const res = ev.data;
+      if (res?.type === 'progress') {
+        postToParent({ type: 'progress', id: res.id, ratio: res.ratio ?? 0 });
+        return;
+      }
+
       slot.busy = false;
       slot.currentJobId = null;
-      if (slot.currentKind === 'gif') {
-        activeGifCount = Math.max(0, activeGifCount - 1);
-      }
+      releaseSlotKind(slot.currentKind);
       slot.currentKind = null;
 
       if (res && res.ok && res.buffer) {
@@ -191,9 +226,7 @@ const initPool = (requestedSize: number, requestedMaxGif: number, base64Mode = f
       const failedId = slot.currentJobId;
       slot.busy = false;
       slot.currentJobId = null;
-      if (slot.currentKind === 'gif') {
-        activeGifCount = Math.max(0, activeGifCount - 1);
-      }
+      releaseSlotKind(slot.currentKind);
       slot.currentKind = null;
       if (failedId !== null) {
         postToParent({

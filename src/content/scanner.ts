@@ -7,6 +7,7 @@ import {
   triggerScrollToTop,
 } from './dom';
 import { t } from './i18n';
+import { queryChatMediaImages } from './mediaDetect';
 import { ELEMENT_IDS, TIKTOK_SELECTORS } from './selectors';
 import { runtimeState } from './state';
 import { getStickerId, saveConversationScanState } from './storage';
@@ -71,9 +72,7 @@ export const executeChatScan = async (
   const seenIdsDuringScan = new Set<string>();
   let scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan);
 
-  const initialImgs = Array.from(
-    document.querySelectorAll(TIKTOK_SELECTORS.stickerImg)
-  ) as HTMLImageElement[];
+  const initialImgs = queryChatMediaImages();
   if (initialImgs.length > 0) {
     scanState.newestKnownStickerId = getStickerId(initialImgs[initialImgs.length - 1].src);
     saveConversationScanState(scanState);

@@ -6,6 +6,7 @@ import {
   buildHomeHtml,
   buildInboxHtml,
   buildMessagesHtml,
+  buildMessagesHtmlWithSidebar,
   STICKER_PNGS,
   STICKER_URLS,
   STICKER_WEBPS,
@@ -237,4 +238,11 @@ export async function setupMockTikTokPage(
   await page.waitForTimeout(750);
 }
 
-export { buildActiveChatInnerHtml, buildHomeHtml, buildInboxHtml, buildMessagesHtml, STICKER_URLS };
+export {
+  buildActiveChatInnerHtml,
+  buildHomeHtml,
+  buildInboxHtml,
+  buildMessagesHtml,
+  buildMessagesHtmlWithSidebar,
+  STICKER_URLS,
+};

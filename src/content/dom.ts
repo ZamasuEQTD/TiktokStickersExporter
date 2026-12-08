@@ -1,6 +1,7 @@
 import { isMobileDevice } from './device';
 import { isPureTime, parseSeparatorDate } from './dates';
 import { t } from './i18n';
+import { isChatMediaImage, queryChatMediaImages } from './mediaDetect';
 import { TIKTOK_SELECTORS } from './selectors';
 import { getStickerId, isNewerStickerUrl, loadConversationScanState, saveConversationScanState } from './storage';
 import { enqueueStickersForCache } from './stickerCache';
@@ -49,6 +50,32 @@ export function getActiveConversationId(): string {
   return 'current_chat';
 }
 
+export function getActiveConversationLabel(): string | undefined {
+  const headerContainer = document.querySelector(TIKTOK_SELECTORS.chatHeader) as HTMLElement | null;
+  if (headerContainer) {
+    const profileLink = headerContainer.querySelector('a[href*="/@"]') as HTMLAnchorElement | null;
+    const linkText = profileLink?.textContent?.trim();
+    if (linkText) return linkText;
+
+    const titleEl = headerContainer.querySelector(
+      'h1, h2, h3, h4, span[class*="Title"], span[class*="Name"], p[class*="Name"], a'
+    );
+    const titleText = titleEl?.textContent?.trim();
+    if (titleText) return titleText;
+  }
+
+  const activeItem = document.querySelector(TIKTOK_SELECTORS.activeConversationItem);
+  if (activeItem) {
+    const nameEl = activeItem.querySelector(
+      '[class*="Name"], [class*="name"], [class*="Title"], [class*="title"], a'
+    );
+    const nameText = nameEl?.textContent?.trim();
+    if (nameText) return nameText;
+  }
+
+  return undefined;
+}
+
 export const getStickerMessageContext = (
   img: HTMLImageElement
 ): { text?: string; time?: string } => {
@@ -85,7 +112,7 @@ export const registerStickersFromDOM = (
   }
 
   const items = Array.from(
-    document.querySelectorAll(`${TIKTOK_SELECTORS.timeSeparator}, ${TIKTOK_SELECTORS.stickerImg}`)
+    document.querySelectorAll(`${TIKTOK_SELECTORS.timeSeparator}, img`)
   );
   let currentDateKey: string | undefined = undefined;
   let currentRawTime: string | undefined = undefined;
@@ -109,7 +136,7 @@ export const registerStickersFromDOM = (
       continue;
     }
 
-    if (item.tagName === 'IMG' && (item as HTMLImageElement).alt === 'sticker') {
+    if (item.tagName === 'IMG' && isChatMediaImage(item as HTMLImageElement)) {
       const img = item as HTMLImageElement;
       if (img.src) {
         detectedUrls.push(img.src);
@@ -167,8 +194,8 @@ export const registerStickersFromDOM = (
 };
 
 export const findChatScrollable = (): HTMLElement | null => {
-  const stickers = document.querySelectorAll(TIKTOK_SELECTORS.stickerImg);
-  for (const sticker of Array.from(stickers)) {
+  const stickers = queryChatMediaImages();
+  for (const sticker of stickers) {
     let p = sticker.parentElement;
     while (p && p !== document.body) {
       const style = window.getComputedStyle(p);

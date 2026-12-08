@@ -11,6 +11,8 @@ module.exports = (env = {}) => {
     entry: {
       background: './src/background.ts',
       content: './src/content.ts',
+      videoBridge: './src/videoBridge.ts',
+      pageInterceptor: './src/pageInterceptor.ts',
       workerHost: './src/workerHost.ts',
       gifWorker: './src/gifWorker.ts',
     },

@@ -2,9 +2,54 @@ export type SupportedLang = 'en' | 'es' | 'pt_BR' | 'fr' | 'de' | 'it' | 'ja' | 
 
 export type DownloadAction = 'zip' | 'seq';
 
+export type DownloadHistorySource = 'chat' | 'comment' | 'clip' | 'other';
+
+export type DownloadHistoryAction = 'single' | 'zip' | 'seq';
+
+export type DownloadHistoryMediaKind = 'sticker' | 'clip';
+
+export interface DownloadHistoryRecord {
+  id: string;
+  url: string;
+  downloadedAt: number;
+  downloadCount: number;
+  source: DownloadHistorySource;
+  mediaKind?: DownloadHistoryMediaKind;
+  conversationId?: string;
+  conversationLabel?: string;
+  conversationIds?: string[];
+  filename?: string;
+  sizeBytes?: number;
+  lastAction?: DownloadHistoryAction;
+  lastFormat?: string;
+}
+
+export interface DownloadHistoryContext {
+  source?: DownloadHistorySource;
+  conversationId?: string;
+  conversationLabel?: string;
+  preserveExistingOrigin?: boolean;
+}
+
+export interface RecordDownloadInput {
+  id?: string;
+  url: string;
+  source?: DownloadHistorySource;
+  mediaKind?: DownloadHistoryMediaKind;
+  conversationId?: string;
+  conversationLabel?: string;
+  filename?: string;
+  action?: DownloadHistoryAction;
+  format?: string;
+  downloadedAt?: number;
+  preserveExistingOrigin?: boolean;
+  blob?: Blob;
+  blobExt?: string;
+}
+
 export type StaticFormat = 'original' | 'png' | 'jpeg';
 
-export type AnimatedFormat = 'original' | 'gif';
+export type AnimatedFormat = 'original' | 'gif' | 'mp4';
 
 export type CacheMaxCount = 0 | 200 | 500 | 1000 | 2000;
 

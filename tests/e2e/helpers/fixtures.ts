@@ -418,3 +418,34 @@ export function buildHomeHtml(loggedIn: boolean): string {
 </body>
 </html>`;
 }
+
+export function buildMessagesHtmlWithSidebar(): string {
+  return buildMessagesHtml({ includeActiveChat: true }).replace(
+    '<div class="tiktok-DivSideNavContainer">',
+    `<div class="tiktok-DivIconRail" style="width:72px;flex-shrink:0;background:#000000;border-right:1px solid #222;display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:6px;">
+      <nav class="tiktok-DivMainNavContainer" style="width:72px;display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div class="nav-slot" style="width:100%;height:44px;display:flex;align-items:center;justify-content:center;">
+          <a href="/" data-e2e="nav-for-you" aria-label="For You" style="color:#fff;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+          </a>
+        </div>
+        <div class="nav-slot" style="width:100%;height:44px;display:flex;align-items:center;justify-content:center;">
+          <a href="/explore" data-e2e="nav-explore" aria-label="Explore" style="color:#fff;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/></svg>
+          </a>
+        </div>
+        <div class="nav-slot" style="width:100%;height:44px;display:flex;align-items:center;justify-content:center;">
+          <a href="/messages" data-e2e="nav-messages" aria-label="Messages" style="color:#fe2c55;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L3 10.5l7.5 2.8L13.3 21 21 3z"/></svg>
+          </a>
+        </div>
+        <div class="nav-slot" style="width:100%;height:44px;display:flex;align-items:center;justify-content:center;">
+          <button type="button" data-e2e="nav-activity" aria-label="Activity" style="background:none;border:none;color:#fff;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </button>
+        </div>
+      </nav>
+    </div>
+    <div class="tiktok-DivSideNavContainer">`
+  );
+}

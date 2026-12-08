@@ -7,11 +7,30 @@ import {
   isGifBytes,
   type GifEncodeOptions,
 } from './gifEncodeCore';
+import {
+  encodeAnimatedStickerBytesToMp4,
+  hasWebCodecsMp4Apis,
+  isMp4Bytes,
+  isMp4EncodingSupportedSync,
+  probeMp4EncodingSupport,
+  resetMp4SupportCache,
+} from './mp4EncodeCore';
 import type { DownloadFormatConfig } from './types';
 
-export { base64ToBytes, cloneToOwnUint8Array, isAnimatedWebpBytes, isGifBytes };
+export {
+  base64ToBytes,
+  cloneToOwnUint8Array,
+  hasWebCodecsMp4Apis,
+  isAnimatedWebpBytes,
+  isGifBytes,
+  isMp4Bytes,
+  isMp4EncodingSupportedSync,
+  probeMp4EncodingSupport,
+  resetMp4SupportCache,
+};
 
 export type GifConversionOptions = Pick<GifEncodeOptions, 'shouldCancel'>;
+export type Mp4ConversionOptions = Pick<GifEncodeOptions, 'shouldCancel'>;
 
 /**
  * Reads a Blob into a 100% own-realm Uint8Array.
@@ -229,6 +248,36 @@ export const convertAnimatedWebpToGif = async (
   return bytesToBlob(gifBytes, 'image/gif');
 };
 
+/**
+ * Main-thread animated WebP / GIF -> H.264 MP4 encoder returning raw Uint8Array bytes.
+ */
+export const convertAnimatedStickerToMp4Bytes = async (
+  blob: Blob,
+  options?: Mp4ConversionOptions
+): Promise<Uint8Array | null> => {
+  if (options?.shouldCancel?.()) return null;
+  const bytes = await readBlobBytes(blob);
+  if (options?.shouldCancel?.()) return null;
+  return encodeAnimatedStickerBytesToMp4(bytes, createMainThreadCanvas, {
+    shouldCancel: options?.shouldCancel,
+    yieldToMain: true,
+  });
+};
+
+/**
+ * Converts an animated WebP / GIF into an H.264 MP4 Blob (black background for transparency).
+ */
+export const convertAnimatedStickerToMp4 = async (
+  blob: Blob,
+  options?: Mp4ConversionOptions
+): Promise<Blob> => {
+  const mp4Bytes = await convertAnimatedStickerToMp4Bytes(blob, options);
+  if (!mp4Bytes) {
+    throw new Error('MP4 conversion cancelled');
+  }
+  return bytesToBlob(mp4Bytes, 'video/mp4');
+};
+
 export interface ConvertedStickerResult {
   blob: Blob;
   bytes?: Uint8Array;
@@ -267,6 +316,22 @@ export const convertStickerBlob = async (
         };
       } catch (err) {
         console.warn('[Sticky] Animated WebP -> GIF conversion failed, keeping original:', err);
+        return { blob, ext: origExt };
+      }
+    }
+    if (config.animatedFormat === 'mp4' && origExt !== 'mp4') {
+      try {
+        const mp4Bytes = await convertAnimatedStickerToMp4Bytes(blob, options);
+        if (!mp4Bytes) {
+          return { blob, ext: origExt };
+        }
+        return {
+          blob: bytesToBlob(mp4Bytes, 'video/mp4'),
+          bytes: mp4Bytes,
+          ext: 'mp4',
+        };
+      } catch (err) {
+        console.warn('[Sticky] Animated -> MP4 conversion failed, keeping original:', err);
         return { blob, ext: origExt };
       }
     }

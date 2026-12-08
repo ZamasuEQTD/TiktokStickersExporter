@@ -287,6 +287,9 @@
   "formatGif": {
     "message": "GIF"
   },
+  "formatMp4": {
+    "message": "MP4"
+  },
   "downloadFormatTitle": {
     "message": "Télécharger en"
   },
@@ -418,5 +421,143 @@
   },
   "deletedExcludedNote": {
     "message": " ({deletedCount} supprimés.)"
+  },
+  "downloadHistoryTitle": {
+    "message": "Historique des téléchargements"
+  },
+  "downloadHistoryNavLabel": {
+    "message": "Stickers"
+  },
+  "historyFilterAll": {
+    "message": "Tous ({count})"
+  },
+  "historyFilterComments": {
+    "message": "Commentaires ({count})"
+  },
+  "historyFilterOther": {
+    "message": "Autres ({count})"
+  },
+  "historyEmptyTitle": {
+    "message": "Aucun sticker téléchargé"
+  },
+  "historyEmptyHint": {
+    "message": "Les stickers téléchargés apparaîtront ici afin de les consulter et les retélécharger à tout moment."
+  },
+  "historyEmptyFilter": {
+    "message": "Aucun sticker téléchargé ne correspond à ce filtre."
+  },
+  "historyUnavailableTooltip": {
+    "message": "Absent du cache local et lien expiré — indisponible"
+  },
+  "historyRemoveSelected": {
+    "message": "Retirer de l’historique ({count})"
+  },
+  "historyConfirmRemove": {
+    "message": "Retirer {count} sticker(s) de l’historique ? Ils réapparaîtront comme « Nouveaux » dans les discussions."
+  },
+  "formatWebm": {
+    "message": "WebM"
+  },
+  "clipVideoShort": {
+    "message": "Sticker"
+  },
+  "clipVideoTooltip": {
+    "message": "Créer un sticker ou un extrait vidéo"
+  },
+  "clipModalTitle": {
+    "message": "Découper la vidéo"
+  },
+  "clipLoadingVideo": {
+    "message": "Chargement de la vidéo..."
+  },
+  "clipLoadError": {
+    "message": "Impossible de charger cette vidéo. Lancez la lecture puis réessayez."
+  },
+  "clipRetry": {
+    "message": "Réessayer"
+  },
+  "clipPlayPause": {
+    "message": "Lecture / Pause"
+  },
+  "clipMutePreview": {
+    "message": "Couper / Activer le son de l’aperçu"
+  },
+  "clipStartLabel": {
+    "message": "Début :"
+  },
+  "clipDurationLabel": {
+    "message": "Durée :"
+  },
+  "clipEndLabel": {
+    "message": "Fin :"
+  },
+  "clipFormatLabel": {
+    "message": "Enregistrer en"
+  },
+  "clipFormatUnavailable": {
+    "message": "Indisponible pour cette vidéo dans votre navigateur"
+  },
+  "clipIncludeAudio": {
+    "message": "Inclure l’audio"
+  },
+  "clipAudioDisabledGif": {
+    "message": "Le format GIF ne prend pas en charge l’audio"
+  },
+  "clipNoAudioTrack": {
+    "message": "Cette vidéo ne contient pas de piste audio"
+  },
+  "clipSaveBtn": {
+    "message": "Enregistrer ({format})"
+  },
+  "clipExportingStatus": {
+    "message": "Exportation {format}... {percent}%"
+  },
+  "clipSavedSuccess": {
+    "message": "Extrait enregistré avec succès !"
+  },
+  "clipExportError": {
+    "message": "Impossible d’exporter cet extrait. Essayez un autre format."
+  },
+  "historyFilterClips": {
+    "message": "Clips ({count})"
+  },
+  "clipQualityOriginal": {
+    "message": "Original"
+  },
+  "clipFpsLabel": {
+    "message": "FPS"
+  },
+  "clipCropTooltip": {
+    "message": "Recadrer la zone"
+  },
+  "clipCropFree": {
+    "message": "Libre"
+  },
+  "clipCropReset": {
+    "message": "Réinitialiser"
+  },
+  "clipCropDone": {
+    "message": "Appliquer"
+  },
+  "clipMp4CropUnsupported": {
+    "message": "Le recadrage MP4 n'est pas pris en charge par ce navigateur. Essayez WebM ou GIF."
+  },
+  "clipModeAnimated": {
+    "message": "Animé"
+  },
+  "clipModePhoto": {
+    "message": "Photo"
+  },
+  "clipSettingsFormat": {
+    "message": "Format"
+  },
+  "clipSettingsResolution": {
+    "message": "Résolution"
+  },
+  "clipSaveFrameBtn": {
+    "message": "Enregistrer l'image ({format})"
+  },
+  "clipFrameSavedSuccess": {
+    "message": "Image enregistrée !"
   }
 }

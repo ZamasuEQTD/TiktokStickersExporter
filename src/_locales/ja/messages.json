@@ -287,6 +287,9 @@
   "formatGif": {
     "message": "GIF"
   },
+  "formatMp4": {
+    "message": "MP4"
+  },
   "downloadFormatTitle": {
     "message": "形式で保存"
   },
@@ -418,5 +421,143 @@
   },
   "deletedExcludedNote": {
     "message": "（削除済み {deletedCount} 件）"
+  },
+  "downloadHistoryTitle": {
+    "message": "ダウンロード履歴"
+  },
+  "downloadHistoryNavLabel": {
+    "message": "ステッカー"
+  },
+  "historyFilterAll": {
+    "message": "すべて ({count})"
+  },
+  "historyFilterComments": {
+    "message": "コメント ({count})"
+  },
+  "historyFilterOther": {
+    "message": "その他 ({count})"
+  },
+  "historyEmptyTitle": {
+    "message": "ダウンロード済みのステッカーはありません"
+  },
+  "historyEmptyHint": {
+    "message": "ダウンロードしたステッカーがここに表示され、いつでも確認・再ダウンロードできます。"
+  },
+  "historyEmptyFilter": {
+    "message": "このフィルターに一致するステッカーはありません。"
+  },
+  "historyUnavailableTooltip": {
+    "message": "ローカルキャッシュに無くリンク期限切れのため利用不可"
+  },
+  "historyRemoveSelected": {
+    "message": "履歴から削除 ({count})"
+  },
+  "historyConfirmRemove": {
+    "message": "{count}件のステッカーをダウンロード履歴から削除しますか？チャットでは再び「新規」として表示されます。"
+  },
+  "formatWebm": {
+    "message": "WebM"
+  },
+  "clipVideoShort": {
+    "message": "ステッカー"
+  },
+  "clipVideoTooltip": {
+    "message": "この動画からステッカー・クリップを作成"
+  },
+  "clipModalTitle": {
+    "message": "動画を切り抜く"
+  },
+  "clipLoadingVideo": {
+    "message": "動画を読み込み中..."
+  },
+  "clipLoadError": {
+    "message": "この動画を読み込めませんでした。再生してからもう一度お試しください。"
+  },
+  "clipRetry": {
+    "message": "再試行"
+  },
+  "clipPlayPause": {
+    "message": "再生 / 一時停止"
+  },
+  "clipMutePreview": {
+    "message": "プレビューのミュート切替"
+  },
+  "clipStartLabel": {
+    "message": "開始:"
+  },
+  "clipDurationLabel": {
+    "message": "長さ:"
+  },
+  "clipEndLabel": {
+    "message": "終了:"
+  },
+  "clipFormatLabel": {
+    "message": "保存形式"
+  },
+  "clipFormatUnavailable": {
+    "message": "このブラウザではこの形式を利用できません"
+  },
+  "clipIncludeAudio": {
+    "message": "音声を含める"
+  },
+  "clipAudioDisabledGif": {
+    "message": "GIF形式は音声に対応していません"
+  },
+  "clipNoAudioTrack": {
+    "message": "この動画には音声トラックがありません"
+  },
+  "clipSaveBtn": {
+    "message": "クリップを保存 ({format})"
+  },
+  "clipExportingStatus": {
+    "message": "{format} を書き出し中... {percent}%"
+  },
+  "clipSavedSuccess": {
+    "message": "クリップを保存しました！"
+  },
+  "clipExportError": {
+    "message": "クリップを書き出せませんでした。別の形式をお試しください。"
+  },
+  "historyFilterClips": {
+    "message": "クリップ ({count})"
+  },
+  "clipQualityOriginal": {
+    "message": "オリジナル"
+  },
+  "clipFpsLabel": {
+    "message": "FPS"
+  },
+  "clipCropTooltip": {
+    "message": "範囲をトリミング"
+  },
+  "clipCropFree": {
+    "message": "自由"
+  },
+  "clipCropReset": {
+    "message": "リセット"
+  },
+  "clipCropDone": {
+    "message": "適用"
+  },
+  "clipMp4CropUnsupported": {
+    "message": "このブラウザはMP4のトリミングに対応していません。WebMまたはGIFをお試しください。"
+  },
+  "clipModeAnimated": {
+    "message": "アニメ"
+  },
+  "clipModePhoto": {
+    "message": "静止画"
+  },
+  "clipSettingsFormat": {
+    "message": "形式"
+  },
+  "clipSettingsResolution": {
+    "message": "解像度"
+  },
+  "clipSaveFrameBtn": {
+    "message": "画像を保存 ({format})"
+  },
+  "clipFrameSavedSuccess": {
+    "message": "画像を保存しました！"
   }
 }

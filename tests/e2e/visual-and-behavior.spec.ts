@@ -5,6 +5,7 @@ import {
   buildHomeHtml,
   buildInboxHtml,
   buildMessagesHtml,
+  buildMessagesHtmlWithSidebar,
   setupMockTikTokPage,
   STICKER_URLS,
 } from './helpers/harness';
@@ -617,13 +618,13 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     // Real JPEG magic header: FF D8 FF
     expect(jpgDl.bytes.slice(0, 3)).toEqual([0xff, 0xd8, 0xff]);
 
-    // 3) Hover animated WebP sticker + right-click button -> popover detects animated and shows ONLY Original & GIF
+    // 3) Hover animated WebP sticker + right-click button -> popover detects animated and shows WebP, GIF & MP4
     await stickerWraps.nth(1).hover();
     await expect(indivBtns.nth(1)).toHaveCSS('opacity', '1');
     await indivBtns.nth(1).click({ button: 'right' });
     const animPopover = page.locator('#tt-sticker-format-popover[data-sticker-kind="animated"]');
     await expect(animPopover).toBeVisible();
-    await expect(animPopover.locator('.tt-format-option-btn')).toHaveCount(2);
+    await expect(animPopover.locator('.tt-format-option-btn')).toHaveCount(3);
     await animPopover.locator('.tt-format-option-btn[data-format="gif"]').click();
     await expect(animPopover).toHaveCount(0);
 
@@ -683,7 +684,206 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
       expect(f.hasOpaquePixel).toBe(true);
     }
 
+    // 4) Single animated sticker -> MP4 via popover + verify playable H.264 <video> with black (#000000) background
+    await stickerWraps.nth(1).hover();
+    await expect(indivBtns.nth(1)).toHaveCSS('opacity', '1');
+    await indivBtns.nth(1).click({ button: 'right' });
+    await expect(animPopover).toBeVisible();
+    await animPopover.locator('.tt-format-option-btn[data-format="mp4"]').click();
+    await expect(animPopover).toHaveCount(0);
+
+    await page.waitForFunction(() => (window as any).__TRIGGERED_DOWNLOADS__.length === 4);
+    const mp4Dl = await readLatestDownloadBytes();
+    expect(mp4Dl.filename).toMatch(/\.mp4$/);
+    // Real MP4 ISO BMFF ftyp header at bytes 4..7
+    expect(String.fromCharCode(...mp4Dl.bytes.slice(4, 8))).toBe('ftyp');
+
+    const inspectPlayableMp4 = async (rawBytes: number[]) =>
+      page.evaluate(async (bytes: number[]) => {
+        const blob = new Blob([new Uint8Array(bytes)], { type: 'video/mp4' });
+        const url = URL.createObjectURL(blob);
+        const video = document.createElement('video');
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = 'auto';
+        video.src = url;
+        try {
+          await new Promise<void>((resolve, reject) => {
+            video.onloadeddata = () => resolve();
+            video.onerror = () =>
+              reject(new Error(`Video decode error code=${video.error?.code ?? 'unknown'}`));
+          });
+          const canvas = document.createElement('canvas');
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          const ctx = canvas.getContext('2d')!;
+          ctx.drawImage(video, 0, 0);
+          const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+          const centerIdx = (Math.floor(canvas.height / 2) * canvas.width + Math.floor(canvas.width / 2)) * 4;
+          return {
+            width: video.videoWidth,
+            height: video.videoHeight,
+            duration: video.duration,
+            cornerRgb: [data[0], data[1], data[2]],
+            centerRgb: [data[centerIdx], data[centerIdx + 1], data[centerIdx + 2]],
+          };
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }, rawBytes);
+
+    const decodedSingleMp4 = await inspectPlayableMp4(mp4Dl.bytes);
+    expect(decodedSingleMp4.width).toBe(80);
+    expect(decodedSingleMp4.height).toBe(80);
+    expect(decodedSingleMp4.duration).toBeGreaterThan(0.15);
+    expect(decodedSingleMp4.duration).toBeLessThan(1.0);
+    // Transparent corner composited onto solid black (#000000)
+    expect(decodedSingleMp4.cornerRgb[0]).toBeLessThan(20);
+    expect(decodedSingleMp4.cornerRgb[1]).toBeLessThan(20);
+    expect(decodedSingleMp4.cornerRgb[2]).toBeLessThan(20);
+    // Center contains the bright sticker body (not black)
+    expect(Math.max(...decodedSingleMp4.centerRgb)).toBeGreaterThan(100);
+
+    // 5) Bulk ZIP with Animated: MP4 via real multi-core extension Web Worker pool
+    await page.locator('#tiktok-stickers-exporter-header-btns .btn-view').click();
+    await page.getByText('On device (4)').click();
+    await page.getByRole('button', { name: 'Select all' }).click();
+    await page
+      .locator('.tt-desktop-format-bar .tt-format-pill[data-format-group="animated"][data-format-value="mp4"]')
+      .click();
+    await page.getByRole('button', { name: /Download ZIP/ }).click();
+    await expect(
+      page.getByText('ZIP file generated and downloaded successfully.')
+    ).toBeVisible({ timeout: 10000 });
+    await page.locator('button[title="Close"]').first().click();
+
+    await page.waitForFunction(() => (window as any).__TRIGGERED_DOWNLOADS__.length === 5);
+    const mp4ZipDl = await readLatestDownloadBytes();
+    expect(mp4ZipDl.filename).toMatch(/\.zip$/);
+    const mp4Zip = await JSZip.loadAsync(Uint8Array.from(mp4ZipDl.bytes));
+    const mp4EntryName = Object.keys(mp4Zip.files).find((n) => n.endsWith('.mp4'));
+    expect(mp4EntryName).toBeTruthy();
+    const mp4InsideZip = await mp4Zip.file(mp4EntryName!)!.async('uint8array');
+    expect(String.fromCharCode(...mp4InsideZip.slice(4, 8))).toBe('ftyp');
+    const decodedZipMp4 = await inspectPlayableMp4(Array.from(mp4InsideZip));
+    expect(decodedZipMp4.width).toBe(80);
+    expect(decodedZipMp4.height).toBe(80);
+    expect(decodedZipMp4.duration).toBeGreaterThan(0.15);
+
     expect(consoleErrors).toEqual([]);
+  });
+
+  test('hides MP4 format options cleanly when browser lacks WebCodecs VideoEncoder', async ({
+    context,
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      delete (window as any).VideoEncoder;
+      delete (window as any).VideoFrame;
+    });
+
+    const customHtml = buildMessagesHtml({ includeActiveChat: true }).replace(
+      STICKER_URLS.s2,
+      STICKER_URLS.animatedWebp
+    );
+
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/messages',
+      html: customHtml,
+      mobile: false,
+      preDownloadedUrls: [],
+      lang: 'en',
+    });
+
+    // Settings omits MP4
+    await page.locator('#tiktok-stickers-exporter-settings-btn').click();
+    const animOptions = await page
+      .locator('select[data-setting="animated-format"] option')
+      .evaluateAll((opts) => opts.map((o) => (o as HTMLOptionElement).value));
+    expect(animOptions).toEqual(['original', 'gif']);
+    await page.locator('button[title="Close"]').click();
+
+    // Stickers modal format bar omits MP4
+    await page.locator('#tiktok-stickers-exporter-header-btns .btn-view').click();
+    await expect(
+      page.locator('.tt-desktop-format-bar .tt-format-pill[data-format-group="animated"][data-format-value="mp4"]')
+    ).toHaveCount(0);
+    await page.locator('button[title="Close"]').click();
+
+    // Animated popover omits MP4 (only WebP & GIF)
+    await page.locator('.sticker-wrap').nth(1).hover();
+    await page.locator('.tiktok-sticker-indiv-btn').nth(1).click({ button: 'right' });
+    const animPopover = page.locator('#tt-sticker-format-popover[data-sticker-kind="animated"]');
+    await expect(animPopover).toBeVisible();
+    await expect(animPopover.locator('.tt-format-option-btn')).toHaveCount(2);
+    await expect(animPopover.locator('.tt-format-option-btn[data-format="mp4"]')).toHaveCount(0);
+  });
+
+  test('injects Sticky grid icon into left sidebar, records downloads in IndexedDB history, filters by chat, and re-downloads ZIP offline', async ({
+    context,
+    page,
+  }) => {
+    await setupMockTikTokPage(context, page, {
+      url: 'https://www.tiktok.com/messages',
+      html: buildMessagesHtmlWithSidebar(),
+      mobile: false,
+      preDownloadedUrls: [],
+      lang: 'en',
+    });
+
+    // 1. Verify grid icon injected into TikTok's collapsed left sidebar immediately after Messages
+    const sidebarBtn = page.locator('#tiktok-stickers-exporter-history-nav-btn');
+    await expect(sidebarBtn).toBeVisible();
+    await expect(sidebarBtn).toHaveAttribute('data-collapsed', 'true');
+    await expect(sidebarBtn.locator('svg .tt-sticky-peel')).toBeVisible();
+
+    const orderOk = await page.evaluate(() => {
+      const nav = document.querySelector('.tiktok-DivMainNavContainer');
+      if (!nav) return false;
+      const children = Array.from(nav.children);
+      const msgIdx = children.findIndex((c) => Boolean(c.querySelector('[data-e2e="nav-messages"]')));
+      const histIdx = children.findIndex((c) => c.id === 'tiktok-stickers-exporter-history-nav-item');
+      return msgIdx >= 0 && histIdx === msgIdx + 1;
+    });
+    expect(orderOk).toBe(true);
+
+    // 2. Download two stickers from Alice's chat
+    const indivBtns = page.locator('.tiktok-sticker-indiv-btn');
+    await page.locator('.sticker-wrap').nth(0).hover();
+    await expect(indivBtns.nth(0)).toHaveCSS('opacity', '1');
+    await indivBtns.nth(0).click();
+    await page.waitForTimeout(250);
+
+    await page.locator('.sticker-wrap').nth(1).hover();
+    await expect(indivBtns.nth(1)).toHaveCSS('opacity', '1');
+    await indivBtns.nth(1).click();
+    await page.waitForTimeout(250);
+
+    // 3. Click sidebar grid icon -> Global Download History modal opens with both stickers
+    await sidebarBtn.click();
+    const historyOverlay = page.locator('#tt-download-history-overlay');
+    await expect(historyOverlay).toBeVisible();
+    await expect(sidebarBtn).toHaveAttribute('data-active', 'true');
+    await expect(historyOverlay.locator('.tt-history-total-pill')).toHaveText('2');
+    await expect(historyOverlay.locator('.tt-sticker-grid-item')).toHaveCount(2);
+
+    // Filter dropdown shows All (2) and Alice Dev (2)
+    const filterSelect = historyOverlay.locator('.tt-history-filter-select');
+    await expect(filterSelect).toBeVisible();
+    await filterSelect.selectOption('chat:alice_dev');
+    await expect(historyOverlay.locator('.tt-sticker-grid-item')).toHaveCount(2);
+
+    // Select both and re-download as ZIP directly from Download History
+    await historyOverlay.locator('.tt-history-toggle-all-btn').click();
+    await expect(historyOverlay.getByRole('button', { name: 'Download ZIP (2)' })).toBeEnabled();
+    await historyOverlay.getByRole('button', { name: 'Download ZIP (2)' }).click();
+    await expect(page.getByText('Completed!')).toBeVisible({ timeout: 5000 });
+    await expect(sidebarBtn).toHaveAttribute('data-active', 'false');
+
+    const zipDownloads = await page.evaluate(() =>
+      (window as any).__TRIGGERED_DOWNLOADS__.filter((d: any) => d.filename.endsWith('.zip'))
+    );
+    expect(zipDownloads.length).toBe(1);
   });
 });
 
@@ -895,9 +1095,18 @@ test.describe('Mobile — Visual & Functional Regression', () => {
 
     const animPopover = page.locator('#tt-sticker-format-popover[data-sticker-kind="animated"]');
     await expect(animPopover).toBeVisible();
-    await expect(animPopover.locator('.tt-format-option-btn')).toHaveCount(2);
-    await animPopover.locator('.tt-format-option-btn[data-format="gif"]').click();
+    await expect(animPopover.locator('.tt-format-option-btn')).toHaveCount(3);
+    await animPopover.locator('.tt-format-option-btn[data-format="mp4"]').click();
     await page.waitForFunction(() => (window as any).__TRIGGERED_DOWNLOADS__.length === 2);
+    const mobileMp4 = await page.evaluate(async () => {
+      const list = (window as any).__TRIGGERED_DOWNLOADS__ as { filename: string; href: string }[];
+      const latest = list[list.length - 1];
+      const res = await fetch(latest.href);
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      return { filename: latest.filename, ftyp: String.fromCharCode(...bytes.slice(4, 8)) };
+    });
+    expect(mobileMp4.filename).toMatch(/\.mp4$/);
+    expect(mobileMp4.ftyp).toBe('ftyp');
 
     expect(consoleErrors).toEqual([]);
   });

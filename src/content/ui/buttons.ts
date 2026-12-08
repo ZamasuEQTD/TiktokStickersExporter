@@ -1,12 +1,26 @@
+import { resolveBestCommentImageUrl } from '../commentImageMeta';
 import { convertStickerBlob, readBlobBytes } from '../converter';
 import { isMobileDevice } from '../device';
-import { getActiveConversationId, registerStickersFromDOM } from '../dom';
+import {
+  getActiveConversationId,
+  getActiveConversationLabel,
+  registerStickersFromDOM,
+} from '../dom';
+import { recordDownloadHistory } from '../downloadHistory';
 import {
   isLikelyHtmlOrEmptyBytes,
   loadStickerBlob,
   triggerBlobDownload,
 } from '../downloader';
 import { t } from '../i18n';
+import {
+  queryChatMediaImages,
+  queryChatMediaTargets,
+  queryCommentMediaTargets,
+  type DetectedMediaKind,
+  type DetectedMediaSource,
+  type DetectedMediaTarget,
+} from '../mediaDetect';
 import { CSS_CLASSES, ELEMENT_IDS, TIKTOK_SELECTORS } from '../selectors';
 import { runtimeState } from '../state';
 import {
@@ -15,9 +29,20 @@ import {
   isDownloaded,
   markAsDownloaded,
 } from '../storage';
-import { findMessagesHeading, syncHeaderAndConversationCards } from '../styles';
+import {
+  ensureModalAnimationsStyle,
+  findMessagesHeading,
+  syncHeaderAndConversationCards,
+} from '../styles';
 import type { DownloadFormatConfig } from '../types';
-import { getCheckmarkSvg, getDownloadIconSvg, setElementSvg, SVG_CHEVRON_LEFT } from './icons';
+import {
+  getCheckmarkSvg,
+  getDownloadIconSvg,
+  setElementSvg,
+  SVG_CHEVRON_LEFT,
+  SVG_STICKY_GRID_SM,
+} from './icons';
+import { updateSidebarHistoryButtonTranslation } from './sidebarHistoryButton';
 import { closeSingleFormatPopover, openSingleFormatPopover } from './singleFormatPopover';
 
 export const updateIndivButtonVisual = (btn: HTMLElement, isDone: boolean): void => {
@@ -58,9 +83,7 @@ export const addDownloadAllButton = (onOpenStickersModal: () => void): void => {
   const convId = getActiveConversationId();
   const state = registerStickersFromDOM(convId);
 
-  const stickerImages = Array.from(
-    document.querySelectorAll(TIKTOK_SELECTORS.stickerImg)
-  ) as HTMLImageElement[];
+  const stickerImages = queryChatMediaImages();
   const domUrls = stickerImages.map((img) => img.src);
   const storedUrls = state.stickers.map((s) => s.url);
   const allStickers = deduplicateStickerUrls([...storedUrls, ...domUrls]);
@@ -137,154 +160,323 @@ export const addDownloadAllButton = (onOpenStickersModal: () => void): void => {
   }
 };
 
-export const addIndividualDownloadButtons = (onAfterDownload: () => void): void => {
-  const stickerImages = document.querySelectorAll(TIKTOK_SELECTORS.stickerImg);
+const getDirectIndivButton = (parent: HTMLElement): HTMLElement | null => {
+  for (const child of Array.from(parent.children)) {
+    if (child instanceof HTMLElement && child.classList.contains(CSS_CLASSES.indivButton)) {
+      return child;
+    }
+  }
+  return parent.querySelector(`.${CSS_CLASSES.indivButton}`) as HTMLElement | null;
+};
 
-  stickerImages.forEach((img) => {
-    const htmlImg = img as HTMLImageElement;
-    const parent = htmlImg.parentElement;
-    if (!parent) return;
+const isParentTightWrapper = (parent: HTMLElement, img: HTMLImageElement): boolean => {
+  if (parent.clientWidth === 0 || img.offsetWidth === 0 || img.offsetHeight === 0) {
+    return true;
+  }
+  return parent.clientWidth <= img.offsetWidth + 16;
+};
 
-    if (htmlImg.dataset.exporterAdded === 'true') {
-      const existingBtn = parent.querySelector(`.${CSS_CLASSES.indivButton}`) as HTMLElement | null;
-      if (existingBtn) {
-        updateIndivButtonVisual(existingBtn, isDownloaded(htmlImg.src));
-        const isMob = isMobileDevice();
-        const curSize = `${isMob ? 38 : 28}px`;
-        if (existingBtn.style.width !== curSize) {
-          existingBtn.style.width = curSize;
-          existingBtn.style.height = curSize;
-          existingBtn.style.bottom = isMob ? '8px' : '6px';
-          existingBtn.style.right = isMob ? '8px' : '6px';
-        }
-      }
+const syncIndivButtonPosition = (
+  btn: HTMLElement,
+  parent: HTMLElement,
+  img: HTMLImageElement,
+  isMobile: boolean
+): void => {
+  const btnSize = isMobile ? 38 : 28;
+  const margin = isMobile ? 8 : 6;
+  const sizePx = `${btnSize}px`;
+  if (btn.style.width !== sizePx) {
+    btn.style.width = sizePx;
+    btn.style.height = sizePx;
+  }
+
+  if (!isParentTightWrapper(parent, img)) {
+    const left = Math.max(margin, img.offsetLeft + img.offsetWidth - btnSize - margin);
+    const top = Math.max(margin, img.offsetTop + img.offsetHeight - btnSize - margin);
+    btn.style.left = `${Math.round(left)}px`;
+    btn.style.top = `${Math.round(top)}px`;
+    btn.style.right = 'auto';
+    btn.style.bottom = 'auto';
+  } else {
+    btn.style.bottom = `${margin}px`;
+    btn.style.right = `${margin}px`;
+    btn.style.left = 'auto';
+    btn.style.top = 'auto';
+  }
+};
+
+const buildSingleDownloadFilename = (
+  source: DetectedMediaSource,
+  kind: DetectedMediaKind,
+  ext: string
+): string => {
+  const ts = Date.now();
+  if (source === 'comment') {
+    return kind === 'sticker'
+      ? `tiktok-comment-sticker-${ts}.${ext}`
+      : `tiktok-comment-image-${ts}.${ext}`;
+  }
+  return kind === 'sticker' ? `tiktok-sticker-${ts}.${ext}` : `tiktok-chat-image-${ts}.${ext}`;
+};
+
+const attachIndividualDownloadButton = (
+  target: DetectedMediaTarget,
+  onAfterDownload?: () => void
+): void => {
+  const { img: htmlImg, source, kind } = target;
+  const parent = htmlImg.parentElement;
+  if (!parent) return;
+
+  const resolveTargetUrls = (): { domUrl: string; primaryUrl: string } => {
+    const domUrl = htmlImg.src;
+    const primaryUrl = source === 'comment' ? resolveBestCommentImageUrl(domUrl) : domUrl;
+    return { domUrl, primaryUrl };
+  };
+
+  const isTargetDownloaded = (): boolean => {
+    const { domUrl, primaryUrl } = resolveTargetUrls();
+    return isDownloaded(primaryUrl) || (primaryUrl !== domUrl && isDownloaded(domUrl));
+  };
+
+  if (htmlImg.dataset.exporterAdded === 'true') {
+    const existingBtn = getDirectIndivButton(parent);
+    if (existingBtn) {
+      updateIndivButtonVisual(existingBtn, isTargetDownloaded());
+      syncIndivButtonPosition(existingBtn, parent, htmlImg, isMobileDevice());
       return;
     }
-    htmlImg.dataset.exporterAdded = 'true';
+    delete htmlImg.dataset.exporterAdded;
+  }
+  htmlImg.dataset.exporterAdded = 'true';
 
-    const parentStyle = window.getComputedStyle(parent);
-    if (parentStyle.position === 'static') {
-      parent.style.position = 'relative';
+  const parentStyle = window.getComputedStyle(parent);
+  if (parentStyle.position === 'static') {
+    parent.style.position = 'relative';
+  }
+
+  const isMobile = isMobileDevice();
+  const iconSize = isMobile ? 18 : 14;
+  const strokeWidth = isMobile ? 2.8 : 2.5;
+
+  const btn = document.createElement('div');
+  btn.role = 'button';
+  btn.tabIndex = 0;
+  btn.className = CSS_CLASSES.indivButton;
+  btn.dataset.mediaSource = source;
+  btn.dataset.mediaKind = kind;
+  btn.style.position = 'absolute';
+  btn.style.cursor = 'pointer';
+  btn.style.borderRadius = '50%';
+  btn.style.display = 'flex';
+  btn.style.alignItems = 'center';
+  btn.style.justifyContent = 'center';
+  btn.style.backdropFilter = 'blur(4px)';
+  btn.style.boxShadow = '0 2px 6px rgba(0,0,0,0.5)';
+  btn.style.zIndex = '25';
+  btn.style.transition =
+    'opacity 0.16s ease, transform 0.2s, background-color 0.2s, border-color 0.2s';
+  btn.style.touchAction = 'manipulation';
+  (btn.style as CSSStyleDeclaration & { webkitTapHighlightColor?: string }).webkitTapHighlightColor =
+    'transparent';
+
+  syncIndivButtonPosition(btn, parent, htmlImg, isMobile);
+
+  if (!isMobile) {
+    btn.style.opacity = '0';
+    btn.style.pointerEvents = 'none';
+  }
+
+  updateIndivButtonVisual(btn, isTargetDownloaded());
+
+  htmlImg.addEventListener('load', () => {
+    syncIndivButtonPosition(btn, parent, htmlImg, isMobileDevice());
+  });
+
+  let isBusy = false;
+  let isMediaHovered = false;
+  let isBtnHovered = false;
+  let isPopoverOpenForBtn = false;
+  let hoverOpenTimer: ReturnType<typeof setTimeout> | null = null;
+  let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearHoverTimers = () => {
+    if (hoverOpenTimer !== null) {
+      clearTimeout(hoverOpenTimer);
+      hoverOpenTimer = null;
     }
+    if (hoverCloseTimer !== null) {
+      clearTimeout(hoverCloseTimer);
+      hoverCloseTimer = null;
+    }
+  };
 
-    const isMobile = isMobileDevice();
-    const btnSize = isMobile ? 38 : 28;
-    const iconSize = isMobile ? 18 : 14;
-    const strokeWidth = isMobile ? 2.8 : 2.5;
-
-    const btn = document.createElement('div');
-    btn.role = 'button';
-    btn.className = CSS_CLASSES.indivButton;
-    btn.style.position = 'absolute';
-    btn.style.bottom = isMobile ? '8px' : '6px';
-    btn.style.right = isMobile ? '8px' : '6px';
-    btn.style.cursor = 'pointer';
-    btn.style.width = `${btnSize}px`;
-    btn.style.height = `${btnSize}px`;
-    btn.style.borderRadius = '50%';
-    btn.style.display = 'flex';
-    btn.style.alignItems = 'center';
-    btn.style.justifyContent = 'center';
-    btn.style.backdropFilter = 'blur(4px)';
-    btn.style.boxShadow = '0 2px 6px rgba(0,0,0,0.5)';
-    btn.style.zIndex = '25';
-    btn.style.transition =
-      'opacity 0.16s ease, transform 0.2s, background-color 0.2s, border-color 0.2s';
-    btn.style.touchAction = 'manipulation';
-    (btn.style as CSSStyleDeclaration & { webkitTapHighlightColor?: string }).webkitTapHighlightColor =
-      'transparent';
-
-    if (!isMobile) {
+  const syncDesktopBtnVisibility = () => {
+    if (isMobile) return;
+    if (isMediaHovered || isBtnHovered || isPopoverOpenForBtn || isBusy) {
+      btn.style.opacity = isBusy ? '0.55' : '1';
+      btn.style.pointerEvents = 'auto';
+    } else {
       btn.style.opacity = '0';
       btn.style.pointerEvents = 'none';
     }
+  };
 
-    const alreadyDownloaded = isDownloaded(htmlImg.src);
-    updateIndivButtonVisual(btn, alreadyDownloaded);
-
-    let isBusy = false;
-    let isStickerHovered = false;
-    let isPopoverOpenForBtn = false;
-    let hoverOpenTimer: ReturnType<typeof setTimeout> | null = null;
-    let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const clearHoverTimers = () => {
-      if (hoverOpenTimer !== null) {
-        clearTimeout(hoverOpenTimer);
-        hoverOpenTimer = null;
+  const scheduleHoverClose = () => {
+    if (isMobile) return;
+    if (hoverCloseTimer !== null) clearTimeout(hoverCloseTimer);
+    hoverCloseTimer = setTimeout(() => {
+      hoverCloseTimer = null;
+      if (isPopoverOpenForBtn) {
+        closeSingleFormatPopover();
       }
-      if (hoverCloseTimer !== null) {
-        clearTimeout(hoverCloseTimer);
-        hoverCloseTimer = null;
-      }
-    };
+    }, 200);
+  };
 
-    const syncDesktopBtnVisibility = () => {
-      if (isMobile) return;
-      if (isStickerHovered || isPopoverOpenForBtn || isBusy) {
-        btn.style.opacity = isBusy ? '0.55' : '1';
-        btn.style.pointerEvents = 'auto';
+  const downloadSingleMedia = async (
+    formatConfig: DownloadFormatConfig,
+    prefetched?: { blob: Blob; ext: string; url?: string }
+  ) => {
+    if (isBusy) return;
+    isBusy = true;
+    btn.style.opacity = '0.55';
+    const { domUrl, primaryUrl } = resolveTargetUrls();
+    const skipChatCacheWrite = source === 'comment';
+    let usedUrl = prefetched?.url || primaryUrl;
+
+    try {
+      let rawBlob: Blob;
+      let origExt: string;
+      if (prefetched) {
+        rawBlob = prefetched.blob;
+        origExt = prefetched.ext;
       } else {
-        btn.style.opacity = '0';
-        btn.style.pointerEvents = 'none';
-      }
-    };
-
-    const scheduleHoverClose = () => {
-      if (isMobile) return;
-      if (hoverCloseTimer !== null) clearTimeout(hoverCloseTimer);
-      hoverCloseTimer = setTimeout(() => {
-        hoverCloseTimer = null;
-        if (isPopoverOpenForBtn) {
-          closeSingleFormatPopover();
-        }
-      }, 200);
-    };
-
-    const openPopoverForBtn = () => {
-      clearHoverTimers();
-      isPopoverOpenForBtn = true;
-      syncDesktopBtnVisibility();
-      openSingleFormatPopover({
-        anchor: btn,
-        stickerUrl: htmlImg.src,
-        isMobile: isMobileDevice(),
-        onSelect: (cfg, prefetched) => {
-          void downloadSingleSticker(cfg, prefetched);
-        },
-        onMouseEnter: () => {
-          if (hoverCloseTimer !== null) {
-            clearTimeout(hoverCloseTimer);
-            hoverCloseTimer = null;
+        const loadOpts = skipChatCacheWrite ? { skipChatCacheWrite: true } : undefined;
+        try {
+          const loaded = await loadStickerBlob(primaryUrl, loadOpts);
+          rawBlob = loaded.blob;
+          origExt = loaded.ext;
+          usedUrl = primaryUrl;
+        } catch (primaryErr) {
+          if (primaryUrl !== domUrl) {
+            const fallbackLoaded = await loadStickerBlob(domUrl, loadOpts);
+            rawBlob = fallbackLoaded.blob;
+            origExt = fallbackLoaded.ext;
+            usedUrl = domUrl;
+          } else {
+            throw primaryErr;
           }
-        },
-        onMouseLeave: () => {
-          scheduleHoverClose();
-        },
-        onClose: () => {
-          isPopoverOpenForBtn = false;
-          syncDesktopBtnVisibility();
-        },
-      });
-    };
+        }
+      }
 
-    if (!isMobile) {
-      parent.addEventListener('mouseenter', () => {
-        isStickerHovered = true;
+      const headerBytes = await readBlobBytes(rawBlob.slice(0, 32));
+      if (isLikelyHtmlOrEmptyBytes(headerBytes)) {
+        throw new Error('Invalid non-image sticker payload');
+      }
+      const { blob, ext } = await convertStickerBlob(rawBlob, origExt, formatConfig);
+      triggerBlobDownload(blob, buildSingleDownloadFilename(source, kind, ext));
+
+      markAsDownloaded(usedUrl);
+      void recordDownloadHistory([
+        source === 'comment'
+          ? {
+              url: usedUrl,
+              source: 'comment',
+              action: 'single',
+              format: ext,
+              blob: rawBlob,
+              blobExt: origExt,
+            }
+          : {
+              url: usedUrl,
+              source: 'chat',
+              conversationId: getActiveConversationId(),
+              conversationLabel: getActiveConversationLabel(),
+              action: 'single',
+              format: ext,
+              blob: rawBlob,
+              blobExt: origExt,
+            },
+      ]);
+      updateIndivButtonVisual(btn, true);
+      onAfterDownload?.();
+    } catch {
+      console.error('Error al descargar el elemento:', usedUrl);
+      alert(t('expiredDownloadFailed'));
+    } finally {
+      isBusy = false;
+      if (isMobile) {
+        btn.style.opacity = '1';
+      } else {
         syncDesktopBtnVisibility();
-      });
-      parent.addEventListener('mouseleave', () => {
-        isStickerHovered = false;
-        syncDesktopBtnVisibility();
-      });
+      }
     }
+  };
 
-    btn.addEventListener('mouseenter', () => {
-      btn.style.transform = 'scale(1.15)';
-      btn.style.backgroundColor = '#fe2c55';
-      btn.style.borderColor = '#fe2c55';
-      setElementSvg(btn, getDownloadIconSvg(iconSize, strokeWidth));
-      if (!isMobile && !isBusy) {
+  const openPopoverForBtn = () => {
+    clearHoverTimers();
+    isPopoverOpenForBtn = true;
+    syncDesktopBtnVisibility();
+    const { domUrl, primaryUrl } = resolveTargetUrls();
+    openSingleFormatPopover({
+      anchor: btn,
+      stickerUrl: primaryUrl,
+      fallbackUrl: primaryUrl !== domUrl ? domUrl : undefined,
+      isMobile: isMobileDevice(),
+      mediaKind: kind,
+      skipChatCacheWrite: source === 'comment',
+      onSelect: (cfg, prefetched) => {
+        void downloadSingleMedia(cfg, prefetched);
+      },
+      onMouseEnter: () => {
+        if (hoverCloseTimer !== null) {
+          clearTimeout(hoverCloseTimer);
+          hoverCloseTimer = null;
+        }
+      },
+      onMouseLeave: () => {
+        scheduleHoverClose();
+      },
+      onClose: () => {
+        isPopoverOpenForBtn = false;
+        syncDesktopBtnVisibility();
+      },
+    });
+  };
+
+  if (!isMobile) {
+    parent.addEventListener('mouseenter', () => {
+      if (isParentTightWrapper(parent, htmlImg)) {
+        isMediaHovered = true;
+        syncIndivButtonPosition(btn, parent, htmlImg, false);
+        syncDesktopBtnVisibility();
+      }
+    });
+    parent.addEventListener('mouseleave', () => {
+      isMediaHovered = false;
+      syncDesktopBtnVisibility();
+    });
+    htmlImg.addEventListener('mouseenter', () => {
+      isMediaHovered = true;
+      syncIndivButtonPosition(btn, parent, htmlImg, false);
+      syncDesktopBtnVisibility();
+    });
+    htmlImg.addEventListener('mouseleave', () => {
+      if (!isParentTightWrapper(parent, htmlImg)) {
+        isMediaHovered = false;
+        syncDesktopBtnVisibility();
+      }
+    });
+  }
+
+  btn.addEventListener('mouseenter', () => {
+    isBtnHovered = true;
+    btn.style.transform = 'scale(1.15)';
+    btn.style.backgroundColor = '#fe2c55';
+    btn.style.borderColor = '#fe2c55';
+    setElementSvg(btn, getDownloadIconSvg(iconSize, strokeWidth));
+    if (!isMobile) {
+      syncDesktopBtnVisibility();
+      if (!isBusy) {
         if (hoverCloseTimer !== null) {
           clearTimeout(hoverCloseTimer);
           hoverCloseTimer = null;
@@ -297,165 +489,168 @@ export const addIndividualDownloadButtons = (onAfterDownload: () => void): void 
           }, 130);
         }
       }
-    });
-    btn.addEventListener('mouseleave', () => {
-      btn.style.transform = 'scale(1)';
-      updateIndivButtonVisual(btn, isDownloaded(htmlImg.src));
-      if (!isMobile) {
-        if (hoverOpenTimer !== null) {
-          clearTimeout(hoverOpenTimer);
-          hoverOpenTimer = null;
-        }
-        if (isPopoverOpenForBtn) {
-          scheduleHoverClose();
-        }
+    }
+  });
+  btn.addEventListener('mouseleave', () => {
+    isBtnHovered = false;
+    btn.style.transform = 'scale(1)';
+    updateIndivButtonVisual(btn, isTargetDownloaded());
+    if (!isMobile) {
+      syncDesktopBtnVisibility();
+      if (hoverOpenTimer !== null) {
+        clearTimeout(hoverOpenTimer);
+        hoverOpenTimer = null;
       }
-    });
-
-    const downloadSingleSticker = async (
-      formatConfig: DownloadFormatConfig,
-      prefetched?: { blob: Blob; ext: string }
-    ) => {
-      if (isBusy) return;
-      isBusy = true;
-      btn.style.opacity = '0.55';
-      const stickerUrl = htmlImg.src;
-      try {
-        let rawBlob: Blob;
-        let origExt: string;
-        if (prefetched) {
-          rawBlob = prefetched.blob;
-          origExt = prefetched.ext;
-        } else {
-          const loaded = await loadStickerBlob(stickerUrl);
-          rawBlob = loaded.blob;
-          origExt = loaded.ext;
-        }
-        const headerBytes = await readBlobBytes(rawBlob.slice(0, 32));
-        if (isLikelyHtmlOrEmptyBytes(headerBytes)) {
-          throw new Error('Invalid non-image sticker payload');
-        }
-        const { blob, ext } = await convertStickerBlob(rawBlob, origExt, formatConfig);
-        triggerBlobDownload(blob, `tiktok-sticker-${Date.now()}.${ext}`);
-
-        markAsDownloaded(stickerUrl);
-        updateIndivButtonVisual(btn, true);
-        onAfterDownload();
-      } catch {
-        console.error('Error al descargar el sticker:', stickerUrl);
-        alert(t('expiredDownloadFailed'));
-      } finally {
-        isBusy = false;
-        if (isMobile) {
-          btn.style.opacity = '1';
-        } else {
-          syncDesktopBtnVisibility();
-        }
+      if (isPopoverOpenForBtn) {
+        scheduleHoverClose();
       }
-    };
+    }
+  });
 
-    let longPressTimer: ReturnType<typeof setTimeout> | null = null;
-    let longPressTriggered = false;
-    let touchStartX = 0;
-    let touchStartY = 0;
+  let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+  let longPressTriggered = false;
+  let touchStartX = 0;
+  let touchStartY = 0;
 
-    const clearLongPress = () => {
-      if (longPressTimer !== null) {
-        clearTimeout(longPressTimer);
+  const clearLongPress = () => {
+    if (longPressTimer !== null) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+  };
+
+  btn.addEventListener(
+    'touchstart',
+    (e: TouchEvent) => {
+      e.stopPropagation();
+      btn.style.transform = 'scale(0.92)';
+      longPressTriggered = false;
+      const touch = e.touches[0];
+      if (touch) {
+        touchStartX = touch.clientX;
+        touchStartY = touch.clientY;
+      }
+      clearLongPress();
+      longPressTimer = setTimeout(() => {
         longPressTimer = null;
+        longPressTriggered = true;
+        btn.style.transform = 'scale(1)';
+        const { domUrl, primaryUrl } = resolveTargetUrls();
+        openSingleFormatPopover({
+          anchor: btn,
+          stickerUrl: primaryUrl,
+          fallbackUrl: primaryUrl !== domUrl ? domUrl : undefined,
+          isMobile: true,
+          mediaKind: kind,
+          skipChatCacheWrite: source === 'comment',
+          onSelect: (cfg, prefetched) => {
+            void downloadSingleMedia(cfg, prefetched);
+          },
+        });
+      }, 400);
+    },
+    { passive: true }
+  );
+  btn.addEventListener(
+    'touchmove',
+    (e: TouchEvent) => {
+      if (longPressTimer === null) return;
+      const touch = e.touches[0];
+      if (
+        touch &&
+        (Math.abs(touch.clientX - touchStartX) > 10 || Math.abs(touch.clientY - touchStartY) > 10)
+      ) {
+        clearLongPress();
       }
-    };
+    },
+    { passive: true }
+  );
+  btn.addEventListener(
+    'touchend',
+    () => {
+      clearLongPress();
+      btn.style.transform = 'scale(1)';
+    },
+    { passive: true }
+  );
+  btn.addEventListener(
+    'touchcancel',
+    () => {
+      clearLongPress();
+      btn.style.transform = 'scale(1)';
+    },
+    { passive: true }
+  );
 
-    btn.addEventListener(
-      'touchstart',
-      (e: TouchEvent) => {
-        btn.style.transform = 'scale(0.92)';
-        longPressTriggered = false;
-        const touch = e.touches[0];
-        if (touch) {
-          touchStartX = touch.clientX;
-          touchStartY = touch.clientY;
-        }
-        clearLongPress();
-        longPressTimer = setTimeout(() => {
-          longPressTimer = null;
-          longPressTriggered = true;
-          btn.style.transform = 'scale(1)';
-          openSingleFormatPopover({
-            anchor: btn,
-            stickerUrl: htmlImg.src,
-            isMobile: true,
-            onSelect: (cfg, prefetched) => {
-              void downloadSingleSticker(cfg, prefetched);
-            },
-          });
-        }, 400);
-      },
-      { passive: true }
-    );
-    btn.addEventListener(
-      'touchmove',
-      (e: TouchEvent) => {
-        if (longPressTimer === null) return;
-        const touch = e.touches[0];
-        if (
-          touch &&
-          (Math.abs(touch.clientX - touchStartX) > 10 ||
-            Math.abs(touch.clientY - touchStartY) > 10)
-        ) {
-          clearLongPress();
-        }
-      },
-      { passive: true }
-    );
-    btn.addEventListener(
-      'touchend',
-      () => {
-        clearLongPress();
-        btn.style.transform = 'scale(1)';
-      },
-      { passive: true }
-    );
-    btn.addEventListener(
-      'touchcancel',
-      () => {
-        clearLongPress();
-        btn.style.transform = 'scale(1)';
-      },
-      { passive: true }
-    );
+  // Stop pointer/mouse down so TikTok's parent lightbox trigger (e.g. comment thumbnail div) does not fire
+  btn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+  });
+  btn.addEventListener('mousedown', (e) => {
+    e.stopPropagation();
+  });
 
-    btn.addEventListener('contextmenu', (e) => {
+  btn.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openPopoverForBtn();
+  });
+
+  btn.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       e.stopPropagation();
-      openPopoverForBtn();
-    });
-
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      if (longPressTriggered) {
-        longPressTriggered = false;
-        return;
-      }
       clearHoverTimers();
       if (isPopoverOpenForBtn) {
         closeSingleFormatPopover();
       }
-      void downloadSingleSticker(getDefaultDownloadFormatConfig());
-    });
-
-    parent.appendChild(btn);
+      void downloadSingleMedia(getDefaultDownloadFormatConfig());
+    }
   });
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (longPressTriggered) {
+      longPressTriggered = false;
+      return;
+    }
+    clearHoverTimers();
+    if (isPopoverOpenForBtn) {
+      closeSingleFormatPopover();
+    }
+    void downloadSingleMedia(getDefaultDownloadFormatConfig());
+  });
+
+  parent.appendChild(btn);
 };
 
-export const addSettingsButton = (onOpenSettings: () => void): void => {
+export const addIndividualDownloadButtons = (onAfterDownload?: () => void): void => {
+  const targets = queryChatMediaTargets();
+  for (const target of targets) {
+    attachIndividualDownloadButton(target, onAfterDownload);
+  }
+};
+
+export const addCommentDownloadButtons = (): void => {
+  const targets = queryCommentMediaTargets();
+  for (const target of targets) {
+    attachIndividualDownloadButton(target);
+  }
+};
+
+export const addSettingsButton = (
+  onOpenSettings: () => void,
+  onOpenHistory?: () => void
+): void => {
   const messagesH2 = findMessagesHeading();
   if (!messagesH2) return;
   const targetContainer = messagesH2.parentElement;
   if (!targetContainer) return;
 
-  if (isMobileDevice()) {
+  const isMobile = isMobileDevice();
+
+  if (isMobile) {
     if (!document.getElementById(ELEMENT_IDS.backHomeButton)) {
       const btnHome = document.createElement('button');
       btnHome.id = ELEMENT_IDS.backHomeButton;
@@ -481,54 +676,117 @@ export const addSettingsButton = (onOpenSettings: () => void): void => {
   } else {
     const existingHome = document.getElementById(ELEMENT_IDS.backHomeButton);
     if (existingHome) existingHome.remove();
+    const existingMobileHist = document.getElementById(ELEMENT_IDS.mobileHistoryButton);
+    if (existingMobileHist) existingMobileHist.remove();
+    const existingActions = document.getElementById(ELEMENT_IDS.mobileHeaderActions);
+    const existingSettings = document.getElementById(ELEMENT_IDS.settingsButton);
+    if (existingActions && existingSettings && existingSettings.parentElement === existingActions) {
+      existingSettings.style.marginLeft = '12px';
+      targetContainer.appendChild(existingSettings);
+      existingActions.remove();
+    }
   }
 
-  if (document.getElementById(ELEMENT_IDS.settingsButton)) return;
+  let btn = document.getElementById(ELEMENT_IDS.settingsButton) as HTMLButtonElement | null;
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.id = ELEMENT_IDS.settingsButton;
+    btn.innerText = t('settings');
+    btn.style.cursor = 'pointer';
+    btn.style.marginLeft = isMobile ? '0' : '12px';
+    btn.style.display = 'inline-flex';
+    btn.style.alignItems = 'center';
+    btn.style.justifyContent = 'center';
+    btn.style.backgroundColor = '#fe2c55';
+    btn.style.border = '1px solid #fe2c55';
+    btn.style.color = 'white';
+    btn.style.padding = '6px 12px';
+    btn.style.borderRadius = '8px';
+    btn.style.fontWeight = 'bold';
+    btn.style.fontSize = '13px';
+    btn.style.transition = 'transform 0.2s, background-color 0.2s';
+    btn.style.zIndex = '50';
 
-  const btn = document.createElement('button');
-  btn.id = ELEMENT_IDS.settingsButton;
-  btn.innerText = t('settings');
-  btn.style.cursor = 'pointer';
-  btn.style.marginLeft = '12px';
-  btn.style.display = 'inline-flex';
-  btn.style.alignItems = 'center';
-  btn.style.justifyContent = 'center';
-  btn.style.backgroundColor = '#fe2c55';
-  btn.style.border = '1px solid #fe2c55';
-  btn.style.color = 'white';
-  btn.style.padding = '6px 12px';
-  btn.style.borderRadius = '8px';
-  btn.style.fontWeight = 'bold';
-  btn.style.fontSize = '13px';
-  btn.style.transition = 'transform 0.2s, background-color 0.2s';
-  btn.style.zIndex = '50';
+    btn.addEventListener('mouseenter', () => {
+      if (btn) btn.style.transform = 'scale(1.05)';
+    });
+    btn.addEventListener('mouseleave', () => {
+      if (btn) btn.style.transform = 'scale(1)';
+    });
+    btn.onclick = onOpenSettings;
 
-  btn.addEventListener('mouseenter', () => {
-    btn.style.transform = 'scale(1.05)';
-  });
-  btn.addEventListener('mouseleave', () => {
-    btn.style.transform = 'scale(1)';
-  });
-  btn.onclick = onOpenSettings;
+    let headerParent: HTMLElement | null = targetContainer;
+    for (let i = 0; i < 6 && headerParent; i++) {
+      if (headerParent === document.body || headerParent.id === 'main-content-messages') break;
+      headerParent.style.setProperty('background-color', '#121212', 'important');
+      headerParent.style.setProperty('background', '#121212', 'important');
+      headerParent.style.setProperty('box-shadow', 'none', 'important');
+      headerParent.style.setProperty('border', 'none', 'important');
+      headerParent.style.setProperty('border-bottom', 'none', 'important');
+      headerParent = headerParent.parentElement;
+    }
 
-  let headerParent: HTMLElement | null = targetContainer;
-  for (let i = 0; i < 6 && headerParent; i++) {
-    if (headerParent === document.body || headerParent.id === 'main-content-messages') break;
-    headerParent.style.setProperty('background-color', '#121212', 'important');
-    headerParent.style.setProperty('background', '#121212', 'important');
-    headerParent.style.setProperty('box-shadow', 'none', 'important');
-    headerParent.style.setProperty('border', 'none', 'important');
-    headerParent.style.setProperty('border-bottom', 'none', 'important');
-    headerParent = headerParent.parentElement;
+    btn.style.setProperty('background-color', '#FE004F', 'important');
+    btn.style.setProperty('border', '1px solid #FE004F', 'important');
+
+    targetContainer.style.display = 'flex';
+    targetContainer.style.alignItems = 'center';
+    targetContainer.style.justifyContent = 'space-between';
+
+    if (!isMobile || !onOpenHistory) {
+      targetContainer.appendChild(btn);
+    }
   }
 
-  btn.style.setProperty('background-color', '#FE004F', 'important');
-  btn.style.setProperty('border', '1px solid #FE004F', 'important');
+  if (isMobile && onOpenHistory) {
+    let actionsGroup = document.getElementById(
+      ELEMENT_IDS.mobileHeaderActions
+    ) as HTMLDivElement | null;
+    if (!actionsGroup) {
+      actionsGroup = document.createElement('div');
+      actionsGroup.id = ELEMENT_IDS.mobileHeaderActions;
+      actionsGroup.style.display = 'inline-flex';
+      actionsGroup.style.alignItems = 'center';
+      actionsGroup.style.gap = '8px';
+      actionsGroup.style.flexShrink = '0';
+      targetContainer.appendChild(actionsGroup);
+    }
 
-  targetContainer.style.display = 'flex';
-  targetContainer.style.alignItems = 'center';
-  targetContainer.style.justifyContent = 'space-between';
-  targetContainer.appendChild(btn);
+    let mobileHistBtn = document.getElementById(
+      ELEMENT_IDS.mobileHistoryButton
+    ) as HTMLButtonElement | null;
+    if (!mobileHistBtn) {
+      ensureModalAnimationsStyle();
+      mobileHistBtn = document.createElement('button');
+      mobileHistBtn.type = 'button';
+      mobileHistBtn.id = ELEMENT_IDS.mobileHistoryButton;
+      mobileHistBtn.className = 'tt-mobile-history-btn';
+      mobileHistBtn.title = t('downloadHistoryTitle');
+      mobileHistBtn.setAttribute('aria-label', t('downloadHistoryTitle'));
+      mobileHistBtn.style.display = 'inline-flex';
+      mobileHistBtn.style.alignItems = 'center';
+      mobileHistBtn.style.justifyContent = 'center';
+      mobileHistBtn.style.width = '36px';
+      mobileHistBtn.style.height = '31px';
+      mobileHistBtn.style.borderRadius = '16px';
+      mobileHistBtn.style.border = '1px solid rgba(255, 255, 255, 0.2)';
+      mobileHistBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+      mobileHistBtn.style.color = '#ffffff';
+      mobileHistBtn.style.padding = '0';
+      mobileHistBtn.style.cursor = 'pointer';
+      setElementSvg(mobileHistBtn, SVG_STICKY_GRID_SM);
+      mobileHistBtn.onclick = (e) => {
+        e.stopPropagation();
+        onOpenHistory();
+      };
+      actionsGroup.appendChild(mobileHistBtn);
+    }
+
+    btn.style.marginLeft = '0';
+    if (btn.parentElement !== actionsGroup) {
+      actionsGroup.appendChild(btn);
+    }
+  }
 
   syncHeaderAndConversationCards();
 };
@@ -538,6 +796,8 @@ export const updateAllUITranslations = (onOpenStickersModal: () => void): void =
   if (settingsBtn) {
     settingsBtn.innerText = t('settings');
   }
+
+  updateSidebarHistoryButtonTranslation();
 
   const backHomeBtn = document.getElementById(ELEMENT_IDS.backHomeButton);
   if (backHomeBtn) {

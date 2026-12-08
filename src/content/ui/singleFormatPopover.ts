@@ -1,4 +1,4 @@
-import { isAnimatedStickerBlob } from '../converter';
+import { isAnimatedStickerBlob, isMp4EncodingSupportedSync } from '../converter';
 import { loadStickerBlob } from '../downloader';
 import { t } from '../i18n';
 import { ELEMENT_IDS } from '../selectors';
@@ -9,10 +9,13 @@ import type { DownloadFormatConfig } from '../types';
 export interface SingleFormatPopoverOptions {
   anchor: HTMLElement;
   stickerUrl: string;
+  fallbackUrl?: string;
   isMobile: boolean;
+  mediaKind?: 'sticker' | 'image';
+  skipChatCacheWrite?: boolean;
   onSelect: (
     formatConfig: DownloadFormatConfig,
-    prefetched?: { blob: Blob; ext: string }
+    prefetched?: { blob: Blob; ext: string; url?: string }
   ) => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
@@ -31,7 +34,18 @@ export const closeSingleFormatPopover = (): void => {
 export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): void => {
   closeSingleFormatPopover();
 
-  const { anchor, stickerUrl, isMobile, onSelect, onMouseEnter, onMouseLeave, onClose } = options;
+  const {
+    anchor,
+    stickerUrl,
+    fallbackUrl,
+    isMobile,
+    mediaKind = 'sticker',
+    skipChatCacheWrite = false,
+    onSelect,
+    onMouseEnter,
+    onMouseLeave,
+    onClose,
+  } = options;
   const defaults = getDefaultDownloadFormatConfig();
 
   const popover = document.createElement('div');
@@ -52,6 +66,8 @@ export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): vo
   popover.style.flexDirection = 'column';
   popover.style.gap = '3px';
   popover.style.boxSizing = 'border-box';
+  popover.addEventListener('pointerdown', (e) => e.stopPropagation());
+  popover.addEventListener('mousedown', (e) => e.stopPropagation());
   popover.onclick = (e) => e.stopPropagation();
   popover.oncontextmenu = (e) => e.preventDefault();
   if (onMouseEnter) {
@@ -133,44 +149,108 @@ export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): vo
     popover.style.top = `${Math.round(top)}px`;
   };
 
+  const inferExtFromUrl = (url: string): string | undefined => {
+    const clean = url.split('?')[0].toLowerCase();
+    if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'jpg';
+    if (clean.endsWith('.png')) return 'png';
+    if (clean.endsWith('.gif')) return 'gif';
+    if (clean.endsWith('.webp')) return 'webp';
+    return undefined;
+  };
+
   const renderOptions = (
     isAnimated: boolean,
-    prefetched?: { blob: Blob; ext: string }
+    prefetched?: { blob: Blob; ext: string; url?: string }
   ) => {
     if (closed) return;
     listEl.textContent = '';
+
+    const mp4Supported = isMp4EncodingSupportedSync();
+    const effectiveDefaultAnimated =
+      defaults.animatedFormat === 'mp4' && !mp4Supported ? 'original' : defaults.animatedFormat;
+
+    const nativeExt = prefetched?.ext || inferExtFromUrl(stickerUrl);
+
+    const buildStaticItems = (): {
+      label: string;
+      badge?: string;
+      isDefault: boolean;
+      config: DownloadFormatConfig;
+    }[] => {
+      if (mediaKind === 'image' && nativeExt === 'jpg') {
+        return [
+          {
+            label: t('formatJpg'),
+            isDefault: defaults.staticFormat === 'original' || defaults.staticFormat === 'jpeg',
+            config: { staticFormat: 'original', animatedFormat: 'original' },
+          },
+          {
+            label: t('formatPng'),
+            isDefault: defaults.staticFormat === 'png',
+            config: { staticFormat: 'png', animatedFormat: 'original' },
+          },
+        ];
+      }
+      if (mediaKind === 'image' && nativeExt === 'png') {
+        return [
+          {
+            label: t('formatPng'),
+            isDefault: defaults.staticFormat === 'original' || defaults.staticFormat === 'png',
+            config: { staticFormat: 'original', animatedFormat: 'original' },
+          },
+          {
+            label: t('formatJpg'),
+            isDefault: defaults.staticFormat === 'jpeg',
+            config: { staticFormat: 'jpeg', animatedFormat: 'original' },
+          },
+        ];
+      }
+      return [
+        {
+          label: t('formatWebp'),
+          isDefault: defaults.staticFormat === 'original',
+          config: { staticFormat: 'original', animatedFormat: 'original' },
+        },
+        {
+          label: t('formatPng'),
+          isDefault: defaults.staticFormat === 'png',
+          config: { staticFormat: 'png', animatedFormat: 'original' },
+        },
+        {
+          label: t('formatJpg'),
+          isDefault: defaults.staticFormat === 'jpeg',
+          config: { staticFormat: 'jpeg', animatedFormat: 'original' },
+        },
+      ];
+    };
 
     const items: { label: string; badge?: string; isDefault: boolean; config: DownloadFormatConfig }[] =
       isAnimated
         ? [
             {
               label: t('formatWebp'),
-              isDefault: defaults.animatedFormat === 'original',
+              isDefault: effectiveDefaultAnimated === 'original',
               config: { staticFormat: 'original', animatedFormat: 'original' },
             },
             {
               label: t('formatGif'),
-              isDefault: defaults.animatedFormat === 'gif',
+              isDefault: effectiveDefaultAnimated === 'gif',
               config: { staticFormat: 'original', animatedFormat: 'gif' },
             },
+            ...(mp4Supported
+              ? [
+                  {
+                    label: t('formatMp4'),
+                    isDefault: effectiveDefaultAnimated === 'mp4',
+                    config: {
+                      staticFormat: 'original' as const,
+                      animatedFormat: 'mp4' as const,
+                    },
+                  },
+                ]
+              : []),
           ]
-        : [
-            {
-              label: t('formatWebp'),
-              isDefault: defaults.staticFormat === 'original',
-              config: { staticFormat: 'original', animatedFormat: 'original' },
-            },
-            {
-              label: t('formatPng'),
-              isDefault: defaults.staticFormat === 'png',
-              config: { staticFormat: 'png', animatedFormat: 'original' },
-            },
-            {
-              label: t('formatJpg'),
-              isDefault: defaults.staticFormat === 'jpeg',
-              config: { staticFormat: 'jpeg', animatedFormat: 'original' },
-            },
-          ];
+        : buildStaticItems();
 
     popover.dataset.stickerKind = isAnimated ? 'animated' : 'static';
 
@@ -253,12 +333,24 @@ export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): vo
   }, 0);
 
   void (async () => {
+    const loadOpts = skipChatCacheWrite ? { skipChatCacheWrite: true } : undefined;
     try {
-      const { blob, ext } = await loadStickerBlob(stickerUrl);
+      let loaded: { blob: Blob; ext: string };
+      let usedUrl = stickerUrl;
+      try {
+        loaded = await loadStickerBlob(stickerUrl, loadOpts);
+      } catch (primaryErr) {
+        if (fallbackUrl && fallbackUrl !== stickerUrl) {
+          usedUrl = fallbackUrl;
+          loaded = await loadStickerBlob(fallbackUrl, loadOpts);
+        } else {
+          throw primaryErr;
+        }
+      }
       if (closed) return;
-      const animated = await isAnimatedStickerBlob(blob, ext);
-      setCachedStickerAnimated(stickerUrl, animated);
-      renderOptions(animated, { blob, ext });
+      const animated = await isAnimatedStickerBlob(loaded.blob, loaded.ext);
+      setCachedStickerAnimated(usedUrl, animated);
+      renderOptions(animated, { blob: loaded.blob, ext: loaded.ext, url: usedUrl });
       revealPopover();
     } catch {
       if (closed) return;

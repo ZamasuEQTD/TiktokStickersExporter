@@ -138,6 +138,21 @@ export const markAsDownloaded = (url: string): void => {
   }
 };
 
+export const unmarkAsDownloaded = (urlsOrIds: string[]): void => {
+  if (urlsOrIds.length === 0) return;
+  const set = getDownloadedSet();
+  let changed = false;
+  for (const item of urlsOrIds) {
+    const id = getStickerId(item);
+    if (id && set.delete(id)) {
+      changed = true;
+    }
+  }
+  if (changed) {
+    saveDownloadedSet();
+  }
+};
+
 export const deduplicateStickerUrls = (urls: string[]): string[] => {
   const seen = new Set<string>();
   const unique: string[] = [];
@@ -174,7 +189,7 @@ export const setStaticFormat = (format: StaticFormat): void => {
 
 export const getAnimatedFormat = (): AnimatedFormat => {
   const stored = localStorage.getItem(STORAGE_KEYS.animatedFormat);
-  if (stored === 'gif' || stored === 'original') {
+  if (stored === 'gif' || stored === 'mp4' || stored === 'original') {
     return stored;
   }
   return 'original';
@@ -305,6 +320,27 @@ export const saveConversationScanState = (state: ConversationScanState): void =>
   } catch (e) {
     console.error('Error al guardar estado del escaneo del chat:', e);
   }
+};
+
+export const getAllStoredChatScanStates = (): ConversationScanState[] => {
+  const results: ConversationScanState[] = [];
+  const seen = new Set<string>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(STORAGE_KEYS.chatScanPrefix)) continue;
+      const convId = key.slice(STORAGE_KEYS.chatScanPrefix.length);
+      if (!convId || seen.has(convId)) continue;
+      seen.add(convId);
+      const state = loadConversationScanState(convId);
+      if (state && Array.isArray(state.stickers)) {
+        results.push(state);
+      }
+    }
+  } catch {
+    // Restricted storage environment
+  }
+  return results;
 };
 
 export const clearDownloadHistoryStorage = (): void => {

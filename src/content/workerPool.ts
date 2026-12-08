@@ -14,12 +14,14 @@ export interface WorkerConversionResult {
 
 interface PendingJobResolver {
   resolve: (res: WorkerConversionResult | null) => void;
+  onProgress?: (ratio: number) => void;
 }
 
 interface HostResponseMessage {
-  type: 'host-loaded' | 'ready' | 'result';
+  type: 'host-loaded' | 'ready' | 'result' | 'progress';
   id?: number;
   ok?: boolean;
+  ratio?: number;
   buffer?: ArrayBuffer;
   base64?: string;
   ext?: string;
@@ -129,6 +131,11 @@ export class ExtensionWorkerPool {
           });
         } else if (msg.type === 'ready') {
           finishInit(true);
+        } else if (msg.type === 'progress' && typeof msg.id === 'number') {
+          const entry = this.pending.get(msg.id);
+          if (entry?.onProgress && typeof msg.ratio === 'number') {
+            entry.onProgress(msg.ratio);
+          }
         } else if (msg.type === 'result' && typeof msg.id === 'number') {
           const entry = this.pending.get(msg.id);
           if (!entry) return;
@@ -176,6 +183,18 @@ export class ExtensionWorkerPool {
     return this.dispatchJob({ type: 'job', kind: 'gif', buffer: transferBuf }, transferBuf);
   }
 
+  public async convertMp4(rawBytes: Uint8Array): Promise<WorkerConversionResult | null> {
+    if (!this.ready || this.disposed || !this.iframe?.contentWindow) return null;
+    if (this.useBase64Transport) {
+      return this.dispatchJob({ type: 'job', kind: 'mp4', base64: bytesToBase64(rawBytes) });
+    }
+    const transferBuf = rawBytes.buffer.slice(
+      rawBytes.byteOffset,
+      rawBytes.byteOffset + rawBytes.byteLength
+    ) as ArrayBuffer;
+    return this.dispatchJob({ type: 'job', kind: 'mp4', buffer: transferBuf }, transferBuf);
+  }
+
   public async convertStatic(
     rawBytes: Uint8Array,
     origExt: string,
@@ -216,9 +235,58 @@ export class ExtensionWorkerPool {
     );
   }
 
+  public async convertVideoClipGif(
+    mp4Bytes: Uint8Array,
+    opts: {
+      startSec: number;
+      endSec: number;
+      fps?: number;
+      maxShortSide?: number | null;
+      crop?: { x: number; y: number; w: number; h: number } | null;
+      onProgress?: (ratio: number) => void;
+    }
+  ): Promise<WorkerConversionResult | null> {
+    if (!this.ready || this.disposed || !this.iframe?.contentWindow) return null;
+    if (this.useBase64Transport) {
+      return this.dispatchJob(
+        {
+          type: 'job',
+          kind: 'videoClipGif',
+          base64: bytesToBase64(mp4Bytes),
+          startSec: opts.startSec,
+          endSec: opts.endSec,
+          fps: opts.fps,
+          maxShortSide: opts.maxShortSide ?? null,
+          crop: opts.crop ?? null,
+        },
+        undefined,
+        opts.onProgress
+      );
+    }
+    const transferBuf = mp4Bytes.buffer.slice(
+      mp4Bytes.byteOffset,
+      mp4Bytes.byteOffset + mp4Bytes.byteLength
+    ) as ArrayBuffer;
+    return this.dispatchJob(
+      {
+        type: 'job',
+        kind: 'videoClipGif',
+        buffer: transferBuf,
+        startSec: opts.startSec,
+        endSec: opts.endSec,
+        fps: opts.fps,
+        maxShortSide: opts.maxShortSide ?? null,
+        crop: opts.crop ?? null,
+      },
+      transferBuf,
+      opts.onProgress
+    );
+  }
+
   private dispatchJob(
     payloadWithoutId: Record<string, unknown>,
-    transferBuf?: ArrayBuffer
+    transferBuf?: ArrayBuffer,
+    onProgress?: (ratio: number) => void
   ): Promise<WorkerConversionResult | null> {
     const win = this.iframe?.contentWindow;
     if (!win || this.disposed) return Promise.resolve(null);
@@ -227,7 +295,7 @@ export class ExtensionWorkerPool {
     const msg = { ...payloadWithoutId, id };
 
     return new Promise<WorkerConversionResult | null>((resolve) => {
-      this.pending.set(id, { resolve });
+      this.pending.set(id, { resolve, onProgress });
       try {
         if (transferBuf) {
           win.postMessage(msg, this.hostOrigin, [transferBuf]);

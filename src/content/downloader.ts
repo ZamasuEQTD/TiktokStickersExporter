@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import {
+  convertAnimatedStickerToMp4Bytes,
   convertAnimatedWebpToGifBytes,
   convertStaticBlob,
   convertStickerBlob,
@@ -7,6 +8,12 @@ import {
   isGifBytes,
   readBlobBytes,
 } from './converter';
+import {
+  getHistoryBlob,
+  getHistoryRecordSync,
+  hasHistoryBlobSync,
+  recordDownloadHistory,
+} from './downloadHistory';
 import { t } from './i18n';
 import { runtimeState } from './state';
 import {
@@ -15,7 +22,7 @@ import {
   resumeBackgroundCacheQueue,
 } from './stickerCache';
 import { getDefaultDownloadFormatConfig, getDelay, markAsDownloaded } from './storage';
-import type { DownloadAction, DownloadFormatConfig } from './types';
+import type { DownloadAction, DownloadFormatConfig, DownloadHistoryContext } from './types';
 import { showProgressModal } from './ui/progressModal';
 import { ExtensionWorkerPool } from './workerPool';
 
@@ -85,40 +92,95 @@ export const isLikelyHtmlOrEmptyBytes = (bytes: Uint8Array): boolean => {
   return idx >= bytes.length || bytes[idx] === 0x3c;
 };
 
+export const detectExtFromHeaderBytes = (bytes: Uint8Array, fallbackExt: string): string => {
+  if (!bytes || bytes.length < 4) return fallbackExt;
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
+  // PNG: 89 50 4E 47
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return 'png';
+  }
+  // GIF: 47 49 46 38
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    return 'gif';
+  }
+  // WebP: RIFF....WEBP
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'webp';
+  }
+  return fallbackExt;
+};
+
 export const fetchStickerWithCacheFallback = async (stickerUrl: string): Promise<Response> => {
   try {
     const cached = await fetch(stickerUrl, { cache: 'force-cache' });
     assertValidStickerResponse(cached);
     return cached;
   } catch {
-    const fresh = await fetch(stickerUrl);
-    assertValidStickerResponse(fresh);
-    return fresh;
+    try {
+      const fresh = await fetch(stickerUrl);
+      assertValidStickerResponse(fresh);
+      return fresh;
+    } catch (freshErr) {
+      // Final safety net if a TikTok media CDN requires credentials for CORS
+      if (/tiktok(?:cdn)?|ibyteimg|byteoversea/i.test(stickerUrl)) {
+        const withCreds = await fetch(stickerUrl, { credentials: 'include' });
+        assertValidStickerResponse(withCreds);
+        return withCreds;
+      }
+      throw freshErr;
+    }
   }
 };
 
+export interface LoadStickerBlobOptions {
+  skipChatCacheWrite?: boolean;
+}
+
 /**
- * Loads a sticker Blob checking local IndexedDB cache FIRST (0 ms, offline-safe),
- * falling back to HTTP fetch and persisting newly fetched stickers into IndexedDB.
+ * Loads a media Blob checking independent Download History FIRST (0 ms, offline-safe, works
+ * even when Chat Cache is disabled/cleared), then Chat Cache (0 ms), then HTTP fetch.
  */
 export const loadStickerBlob = async (
-  stickerUrl: string
+  stickerUrl: string,
+  options?: LoadStickerBlobOptions
 ): Promise<{ blob: Blob; ext: string; fromCache: boolean }> => {
+  const fromHistory = await getHistoryBlob(stickerUrl);
+  if (fromHistory && fromHistory.blob && fromHistory.blob.size > 0) {
+    return { blob: fromHistory.blob, ext: fromHistory.ext, fromCache: true };
+  }
+
   const cached = await getCachedSticker(stickerUrl);
   if (cached && cached.blob && cached.blob.size > 0) {
     return { blob: cached.blob, ext: cached.ext, fromCache: true };
   }
 
   const res = await fetchStickerWithCacheFallback(stickerUrl);
-  const ext = getExtension(res);
+  const rawCt = (res.headers?.get('content-type') || '').toLowerCase();
+  let ext = getExtension(res);
   const blob = await res.blob();
   const headerBytes = await readBlobBytes(blob.slice(0, 32));
   if (isLikelyHtmlOrEmptyBytes(headerBytes)) {
     throw new Error('Invalid non-image sticker payload');
   }
+  if (!rawCt || rawCt.includes('octet-stream')) {
+    ext = detectExtFromHeaderBytes(headerBytes, ext);
+  }
 
-  // Persist into local IndexedDB without blocking the download pipeline
-  void putCachedSticker(stickerUrl, blob, ext);
+  // Persist into optional local chat cache without blocking the download pipeline
+  if (!options?.skipChatCacheWrite) {
+    void putCachedSticker(stickerUrl, blob, ext);
+  }
   return { blob, ext, fromCache: false };
 };
 
@@ -130,7 +192,8 @@ export const executeDownload = async (
   action: DownloadAction,
   selectedUrls: string[],
   callbacks: ExecuteDownloadCallbacks,
-  formatConfig?: DownloadFormatConfig
+  formatConfig?: DownloadFormatConfig,
+  historyContext?: DownloadHistoryContext
 ): Promise<void> => {
   if (runtimeState.isProcessingBatch || selectedUrls.length === 0) return;
   runtimeState.isProcessingBatch = true;
@@ -153,7 +216,13 @@ export const executeDownload = async (
   try {
     if (isZip) {
       const zip = new JSZip();
-      const packedUrls: string[] = [];
+      const packedEntries: Array<{
+        url: string;
+        ext: string;
+        origExt: string;
+        rawBlob?: Blob;
+        isClip: boolean;
+      }> = [];
       let failedCount = 0;
       let completedCount = 0;
       let activeIndex = 0;
@@ -201,8 +270,14 @@ export const executeDownload = async (
 
             let outBytes: Uint8Array = rawBytes;
             let outExt = origExt;
+            const historyRec = getHistoryRecordSync(stickerUrl);
+            const isClip =
+              stickerUrl.startsWith('clip:') ||
+              historyRec?.mediaKind === 'clip' ||
+              origExt === 'mp4' ||
+              origExt === 'webm';
 
-            if (needsConversion) {
+            if (needsConversion && !isClip) {
               const isAnimated =
                 origExt === 'gif' || isAnimatedWebpBytes(rawBytes) || isGifBytes(rawBytes);
 
@@ -224,6 +299,32 @@ export const executeDownload = async (
                     } catch (err) {
                       console.warn(
                         '[Sticky] Animated WebP -> GIF conversion failed, keeping original:',
+                        err
+                      );
+                    }
+                  }
+
+                  if (converted) {
+                    outBytes = converted.bytes;
+                    outExt = converted.ext;
+                  }
+                } else if (effectiveFormat.animatedFormat === 'mp4' && origExt !== 'mp4') {
+                  let converted =
+                    poolReady && workerPool ? await workerPool.convertMp4(rawBytes) : null;
+
+                  if (!converted && !progressModal.isCancelled()) {
+                    try {
+                      const fallbackBytes = await runSerializedMainGif(() =>
+                        convertAnimatedStickerToMp4Bytes(rawBlob, {
+                          shouldCancel: progressModal.isCancelled,
+                        })
+                      );
+                      if (fallbackBytes) {
+                        converted = { bytes: fallbackBytes, ext: 'mp4' };
+                      }
+                    } catch (err) {
+                      console.warn(
+                        '[Sticky] Animated -> MP4 conversion failed, keeping original:',
                         err
                       );
                     }
@@ -271,8 +372,17 @@ export const executeDownload = async (
 
             // Pass own-realm Uint8Array directly to JSZip (zero Base64, GeckoView/Xray-safe).
             // Do NOT mark as downloaded yet — only mark once the ZIP is actually built & triggered!
-            zip.file(`tiktok-sticker-${itemIndex}.${outExt}`, outBytes);
-            packedUrls.push(stickerUrl);
+            const zipEntryName = isClip
+              ? historyRec?.filename || `tiktok-clip-${itemIndex}.${outExt}`
+              : `tiktok-sticker-${itemIndex}.${outExt}`;
+            zip.file(zipEntryName, outBytes);
+            packedEntries.push({
+              url: stickerUrl,
+              ext: outExt,
+              origExt,
+              rawBlob: hasHistoryBlobSync(stickerUrl) ? undefined : rawBlob,
+              isClip,
+            });
           } catch {
             failedCount++;
             console.error(t('errorDownload'), stickerUrl);
@@ -299,7 +409,7 @@ export const executeDownload = async (
         return;
       }
 
-      if (packedUrls.length > 0) {
+      if (packedEntries.length > 0) {
         try {
           progressModal.setStatus(t('generatingZip'));
           const blob = await zip.generateAsync({
@@ -311,9 +421,24 @@ export const executeDownload = async (
           triggerBlobDownload(blob, `tiktok-stickers-${Date.now()}.zip`);
 
           // Mark packed stickers as downloaded ONLY after the ZIP has been delivered to the browser
-          for (const url of packedUrls) {
-            markAsDownloaded(url);
+          for (const entry of packedEntries) {
+            if (!entry.isClip) {
+              markAsDownloaded(entry.url);
+            }
           }
+          void recordDownloadHistory(
+            packedEntries.map((entry) => ({
+              url: entry.url,
+              source: historyContext?.source,
+              conversationId: historyContext?.conversationId,
+              conversationLabel: historyContext?.conversationLabel,
+              preserveExistingOrigin: historyContext?.preserveExistingOrigin,
+              action: 'zip',
+              format: entry.ext,
+              blob: entry.rawBlob,
+              blobExt: entry.origExt,
+            }))
+          );
 
           callbacks.onRefreshUI();
           progressModal.complete(
@@ -346,13 +471,44 @@ export const executeDownload = async (
           const { blob: rawBlob, ext: origExt } = await loadStickerBlob(stickerUrl);
           if (progressModal.isCancelled()) break;
 
-          const { blob, ext } = await convertStickerBlob(rawBlob, origExt, effectiveFormat, {
-            shouldCancel: progressModal.isCancelled,
-          });
-          if (progressModal.isCancelled()) break;
+          const historyRec = getHistoryRecordSync(stickerUrl);
+          const isClip =
+            stickerUrl.startsWith('clip:') ||
+            historyRec?.mediaKind === 'clip' ||
+            origExt === 'mp4' ||
+            origExt === 'webm';
 
-          triggerBlobDownload(blob, `tiktok-sticker-${Date.now()}-${index}.${ext}`);
-          markAsDownloaded(stickerUrl);
+          let blob = rawBlob;
+          let ext = origExt;
+          if (!isClip) {
+            const converted = await convertStickerBlob(rawBlob, origExt, effectiveFormat, {
+              shouldCancel: progressModal.isCancelled,
+            });
+            if (progressModal.isCancelled()) break;
+            blob = converted.blob;
+            ext = converted.ext;
+          }
+
+          const filename = isClip
+            ? historyRec?.filename || `tiktok-clip-${Date.now()}-${index}.${ext}`
+            : `tiktok-sticker-${Date.now()}-${index}.${ext}`;
+          triggerBlobDownload(blob, filename);
+          if (!isClip) {
+            markAsDownloaded(stickerUrl);
+          }
+          void recordDownloadHistory([
+            {
+              url: stickerUrl,
+              source: historyContext?.source,
+              conversationId: historyContext?.conversationId,
+              conversationLabel: historyContext?.conversationLabel,
+              preserveExistingOrigin: historyContext?.preserveExistingOrigin,
+              action: 'seq',
+              format: ext,
+              blob: hasHistoryBlobSync(stickerUrl) ? undefined : rawBlob,
+              blobExt: origExt,
+            },
+          ]);
           downloadedCount++;
 
           const delayMs = getDelay() * 1000;

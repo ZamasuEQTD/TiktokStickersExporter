@@ -1,12 +1,25 @@
 import { encodeAnimatedWebpBytesToGif, getImageDecoderCtor } from './content/gifEncodeCore';
+import {
+  encodeAnimatedStickerBytesToMp4,
+  hasWebCodecsMp4Apis,
+} from './content/mp4EncodeCore';
+import {
+  tryEncodeVideoRangeToGifBytesWebCodecs,
+  type NormalizedCropRect,
+} from './content/webCodecsClipExport';
 
 interface GifWorkerJob {
   id: number;
-  kind: 'gif' | 'static';
+  kind: 'gif' | 'mp4' | 'static' | 'videoClipGif';
   buffer: ArrayBuffer;
   mimeIn?: string;
   targetFormat?: 'png' | 'jpeg';
   quality?: number;
+  startSec?: number;
+  endSec?: number;
+  fps?: number;
+  maxShortSide?: number | null;
+  crop?: NormalizedCropRect | null;
 }
 
 interface WorkerScopeLike {
@@ -68,6 +81,68 @@ workerSelf.onmessage = async (event: MessageEvent<GifWorkerJob>) => {
       );
       if (!gifBytes) {
         workerSelf.postMessage({ id: job.id, ok: false, error: 'GIF encoding aborted' });
+        return;
+      }
+      const outBuf =
+        gifBytes.byteOffset === 0 && gifBytes.byteLength === gifBytes.buffer.byteLength
+          ? (gifBytes.buffer as ArrayBuffer)
+          : (gifBytes.buffer.slice(
+              gifBytes.byteOffset,
+              gifBytes.byteOffset + gifBytes.byteLength
+            ) as ArrayBuffer);
+      workerSelf.postMessage({ id: job.id, ok: true, buffer: outBuf, ext: 'gif' }, [outBuf]);
+      return;
+    }
+
+    if (job.kind === 'mp4') {
+      if (typeof OffscreenCanvas === 'undefined' || !hasWebCodecsMp4Apis()) {
+        throw new Error('ImageDecoder/VideoEncoder/OffscreenCanvas unavailable in worker');
+      }
+      const inBytes = new Uint8Array(job.buffer);
+      const mp4Bytes = await encodeAnimatedStickerBytesToMp4(
+        inBytes,
+        (w, h) => new OffscreenCanvas(w, h),
+        { yieldToMain: false }
+      );
+      if (!mp4Bytes) {
+        workerSelf.postMessage({ id: job.id, ok: false, error: 'MP4 encoding aborted' });
+        return;
+      }
+      const outBuf =
+        mp4Bytes.byteOffset === 0 && mp4Bytes.byteLength === mp4Bytes.buffer.byteLength
+          ? (mp4Bytes.buffer as ArrayBuffer)
+          : (mp4Bytes.buffer.slice(
+              mp4Bytes.byteOffset,
+              mp4Bytes.byteOffset + mp4Bytes.byteLength
+            ) as ArrayBuffer);
+      workerSelf.postMessage({ id: job.id, ok: true, buffer: outBuf, ext: 'mp4' }, [outBuf]);
+      return;
+    }
+
+    if (job.kind === 'videoClipGif') {
+      if (typeof OffscreenCanvas === 'undefined') {
+        throw new Error('OffscreenCanvas unavailable in worker');
+      }
+      const inBytes = new Uint8Array(job.buffer);
+      let lastReportedRatio = -1;
+      const gifBytes = await tryEncodeVideoRangeToGifBytesWebCodecs(inBytes, {
+        startSec: job.startSec ?? 0,
+        endSec: job.endSec ?? 10,
+        includeAudio: false,
+        fps: job.fps,
+        maxShortSide: job.maxShortSide ?? null,
+        crop: job.crop ?? null,
+        createCanvas: (w, h) => new OffscreenCanvas(w, h),
+        yieldToMain: false,
+        onProgress: (ratio: number) => {
+          if (ratio - lastReportedRatio >= 0.02 || ratio >= 1) {
+            lastReportedRatio = ratio;
+            workerSelf.postMessage({ type: 'progress', id: job.id, ratio });
+          }
+        },
+      });
+      if (!gifBytes) {
+        workerSelf.postMessage({ id: job.id, ok: false, error: 'WebCodecs GIF unsupported in worker' });
         return;
       }
       const outBuf =

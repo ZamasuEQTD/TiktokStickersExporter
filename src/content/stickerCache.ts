@@ -4,6 +4,7 @@ import {
   getCacheEnabled,
   getCacheMaxCount,
   getCacheRetentionDays,
+  getDownloadedSet,
   getStickerExpiresAtMs,
   getStickerId,
   isStickerUrlExpired,
@@ -200,11 +201,24 @@ const readAllMeta = async (db: IDBDatabase): Promise<StickerMetaRecord[]> => {
   });
 };
 
+const compareMetaForEviction = (
+  a: StickerMetaRecord,
+  b: StickerMetaRecord,
+  downloadedSet: Set<string>
+): number => {
+  // Prioritize keeping downloaded stickers cached so Download History stays available offline
+  const aDl = downloadedSet.has(a.id) ? 1 : 0;
+  const bDl = downloadedSet.has(b.id) ? 1 : 0;
+  if (aDl !== bDl) return aDl - bDl;
+  return (a.lastAccessedAt || a.savedAt) - (b.lastAccessedAt || b.savedAt);
+};
+
 const evictOldestEntries = async (db: IDBDatabase, countToEvict: number): Promise<void> => {
   if (countToEvict <= 0) return;
   const metas = await readAllMeta(db);
   if (metas.length === 0) return;
-  metas.sort((a, b) => (a.lastAccessedAt || a.savedAt) - (b.lastAccessedAt || b.savedAt));
+  const downloadedSet = getDownloadedSet();
+  metas.sort((a, b) => compareMetaForEviction(a, b, downloadedSet));
   const ids = metas.slice(0, Math.min(countToEvict, metas.length)).map((m) => m.id);
   await deleteIdsFromDb(db, ids);
 };
@@ -237,7 +251,8 @@ export const pruneStickerCache = async (): Promise<void> => {
   if (maxCount > 0) {
     const survivors = metas.filter((m) => !toDelete.has(m.id));
     if (survivors.length > maxCount) {
-      survivors.sort((a, b) => (a.lastAccessedAt || a.savedAt) - (b.lastAccessedAt || b.savedAt));
+      const downloadedSet = getDownloadedSet();
+      survivors.sort((a, b) => compareMetaForEviction(a, b, downloadedSet));
       const excess = survivors.length - maxCount;
       for (let i = 0; i < excess; i++) {
         toDelete.add(survivors[i].id);

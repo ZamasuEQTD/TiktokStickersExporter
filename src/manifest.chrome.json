@@ -17,6 +17,15 @@
         "*://*.tiktok.com/*"
       ],
       "js": [
+        "videoBridge.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "*://*.tiktok.com/*"
+      ],
+      "js": [
         "content.js"
       ]
     }
@@ -27,7 +36,8 @@
         "icons/*",
         "workerHost.html",
         "workerHost.js",
-        "gifWorker.js"
+        "gifWorker.js",
+        "pageInterceptor.js"
       ],
       "matches": [
         "*://*.tiktok.com/*"
