@@ -5,12 +5,15 @@ import { trimMp4Bytes } from './mp4Trimmer';
 import type { LoadedClipVideo } from './videoSource';
 import {
   computeSizeForShortSide,
+  decodeMp4AudioSegmentAt48kHz,
   normalizeCropRect,
+  normalizeTimeSegments,
   resolveCropPixelBox,
   tryExportResizedMp4WebCodecs,
   tryExportVideoRangeToGifWebCodecs,
   tryExportVideoRangeToWebmWebCodecs,
   type NormalizedCropRect,
+  type TimeSegment,
 } from './webCodecsClipExport';
 import { ExtensionWorkerPool } from './workerPool';
 
@@ -23,6 +26,8 @@ export interface FrameExportOptions {
   frameTimeSec: number;
   /** Target short-side resolution (e.g. 512, 360). Null/undefined keeps original size & aspect ratio. */
   maxShortSide?: number | null;
+  /** When true (platform presets), scales up smaller crops to exact maxShortSide. */
+  allowUpscale?: boolean;
   /** Optional normalized spatial crop rectangle (0..1). Null/undefined keeps full video frame. */
   crop?: NormalizedCropRect | null;
 }
@@ -37,9 +42,13 @@ export interface ClipExportOptions {
   format: ClipOutputFormat;
   startSec: number;
   endSec: number;
+  /** Optional multi-segment list to concatenate into a single sticker (skipping gaps). */
+  segments?: TimeSegment[] | null;
   includeAudio: boolean;
   /** Target short-side resolution (e.g. 240, 360, 480, 720). Null/undefined keeps original resolution. */
   maxShortSide?: number | null;
+  /** When true (platform presets), scales up smaller crops to exact maxShortSide. */
+  allowUpscale?: boolean;
   /** Optional normalized spatial crop rectangle (0..1). Null/undefined keeps full video frame. */
   crop?: NormalizedCropRect | null;
   /** Target GIF framerate (e.g. 8, 12, 15). */
@@ -306,7 +315,6 @@ const exportVideoRangeToWebm = async (
     throw new Error('WEBM_NOT_SUPPORTED');
   }
 
-  const clipDurationSec = Math.max(0.1, endSec - startSec);
   const { video, isOwned, restoreState } = await createOffscreenVideoFromSource(
     loaded,
     shouldCancel
@@ -315,7 +323,12 @@ const exportVideoRangeToWebm = async (
   const srcW = video.videoWidth || loaded.width;
   const srcH = video.videoHeight || loaded.height;
   const cropBox = resolveCropPixelBox(srcW, srcH, options.crop);
-  const { width, height } = computeSizeForShortSide(cropBox.sw, cropBox.sh, options.maxShortSide);
+  const { width, height } = computeSizeForShortSide(
+    cropBox.sw,
+    cropBox.sh,
+    options.maxShortSide,
+    Boolean(options.allowUpscale)
+  );
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -365,21 +378,58 @@ const exportVideoRangeToWebm = async (
     const combinedTracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
 
     if (wantAudio && isOwned) {
-      const AudioCtxCtor =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtxCtor) {
-        audioCtx = new AudioCtxCtor();
-        if (audioCtx.state === 'suspended') {
-          await audioCtx.resume().catch(() => undefined);
+      // Mount offscreen video invisibly so Firefox decodes and routes its audio graph reliably
+      video.style.position = 'fixed';
+      video.style.left = '-9999px';
+      video.style.top = '-9999px';
+      video.style.width = '1px';
+      video.style.height = '1px';
+      video.style.opacity = '0';
+      video.style.pointerEvents = 'none';
+      if (!video.isConnected && document.body) {
+        document.body.appendChild(video);
+      }
+
+      video.muted = false;
+      video.volume = 1;
+
+      // In Firefox, mozCaptureStream() only exposes audio tracks once playback starts
+      // (and automatically mutes speaker output). On Chrome, AudioContext captures audio silently.
+      const videoWithMoz = video as HTMLVideoElement & {
+        mozCaptureStream?: () => MediaStream;
+      };
+      let capturedAudioTracks: MediaStreamTrack[] = [];
+      if (typeof videoWithMoz.mozCaptureStream === 'function') {
+        try {
+          await video.play();
+          const mediaStream = videoWithMoz.mozCaptureStream();
+          capturedAudioTracks = mediaStream.getAudioTracks();
+          video.pause();
+          await seekVideoTo(video, startSec, shouldCancel);
+        } catch {
+          capturedAudioTracks = [];
         }
-        video.muted = false;
-        video.volume = 1;
-        const sourceNode = audioCtx.createMediaElementSource(video);
-        const destNode = audioCtx.createMediaStreamDestination();
-        sourceNode.connect(destNode);
-        for (const track of destNode.stream.getAudioTracks()) {
+      }
+
+      if (capturedAudioTracks.length > 0) {
+        for (const track of capturedAudioTracks) {
           combinedTracks.push(track);
+        }
+      } else {
+        const AudioCtxCtor =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtxCtor) {
+          audioCtx = new AudioCtxCtor();
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume().catch(() => undefined);
+          }
+          const sourceNode = audioCtx.createMediaElementSource(video);
+          const destNode = audioCtx.createMediaStreamDestination();
+          sourceNode.connect(destNode);
+          for (const track of destNode.stream.getAudioTracks()) {
+            combinedTracks.push(track);
+          }
         }
       }
     } else {
@@ -443,6 +493,14 @@ const exportVideoRangeToWebm = async (
         resolve(new Blob(chunks, { type: mimeType.split(';')[0] || 'video/webm' }));
       };
 
+      const segs = normalizeTimeSegments(startSec, endSec, options.segments);
+      const totalSegDur = Math.max(
+        0.1,
+        segs.reduce((acc, s) => acc + Math.max(0, s.end - s.start), 0)
+      );
+      let segIdx = 0;
+      let completedSegDur = 0;
+      let jumpingSegment = false;
       const startedWallMs = nowMs();
       const renderTick = () => {
         if (finished) return;
@@ -450,19 +508,55 @@ const exportVideoRangeToWebm = async (
           finishRecording(true);
           return;
         }
+        if (jumpingSegment) {
+          rafId = requestAnimationFrame(renderTick);
+          return;
+        }
 
+        const curSeg = segs[segIdx];
         drawCroppedVideo();
-        const elapsedSec = Math.max(0, video.currentTime - startSec);
-        const ratio = Math.min(0.99, elapsedSec / clipDurationSec);
+        const inSegElapsed = Math.max(0, video.currentTime - curSeg.start);
+        const ratio = Math.min(0.99, (completedSegDur + inSegElapsed) / totalSegDur);
         onProgress?.(ratio);
 
-        if (video.currentTime >= endSec - 0.02 || video.ended) {
+        if (video.currentTime >= curSeg.end - 0.02 || video.ended) {
+          if (segIdx + 1 < segs.length && !video.ended) {
+            completedSegDur += Math.max(0, curSeg.end - curSeg.start);
+            segIdx++;
+            jumpingSegment = true;
+            video.pause();
+            if (recorder && recorder.state === 'recording') {
+              try {
+                recorder.pause();
+              } catch {
+                // Ignore pause unsupported
+              }
+            }
+            void seekVideoTo(video, segs[segIdx].start, shouldCancel)
+              .then(() => {
+                if (finished) return;
+                if (recorder && recorder.state === 'paused') {
+                  try {
+                    recorder.resume();
+                  } catch {
+                    // Ignore resume unsupported
+                  }
+                }
+                jumpingSegment = false;
+                return video.play();
+              })
+              .catch(() => {
+                finishRecording(false);
+              });
+            rafId = requestAnimationFrame(renderTick);
+            return;
+          }
           onProgress?.(1);
           finishRecording(false);
           return;
         }
 
-        if (nowMs() - startedWallMs > (clipDurationSec + 8) * 1000) {
+        if (nowMs() - startedWallMs > (totalSegDur + 12) * 1000) {
           finishRecording(false);
           return;
         }
@@ -472,7 +566,7 @@ const exportVideoRangeToWebm = async (
 
       safetyTimer = setTimeout(
         () => finishRecording(false),
-        Math.ceil((clipDurationSec + 6) * 1000)
+        Math.ceil((totalSegDur + 10) * 1000)
       );
 
       recorder.start(250);
@@ -512,6 +606,9 @@ const exportVideoRangeToWebm = async (
       video.pause();
       video.src = '';
       video.load();
+      if (video.parentElement) {
+        video.remove();
+      }
     } else {
       restoreState?.();
     }
@@ -739,8 +836,15 @@ const tryExportGifInExtensionWorker = async (
     const res = await pool.convertVideoClipGif(trimmed.bytes, {
       startSec: trimmed.keyframePreRollSec,
       endSec: trimmed.keyframePreRollSec + trimmed.clipDurationSec,
+      segments: options.segments
+        ? options.segments.map((s) => ({
+            start: trimmed.keyframePreRollSec + Math.max(0, s.start - options.startSec),
+            end: trimmed.keyframePreRollSec + Math.max(0, s.end - options.startSec),
+          }))
+        : null,
       fps: options.fps,
       maxShortSide: options.maxShortSide ?? null,
+      allowUpscale: Boolean(options.allowUpscale),
       crop: options.crop ?? null,
       onProgress: options.onProgress,
     });
@@ -770,7 +874,11 @@ const tryExportVideoRangeToGifPlaybackCapture = async (
   options: ClipExportOptions
 ): Promise<Blob | null> => {
   const { startSec, endSec, onProgress, shouldCancel } = options;
-  const clipDurationSec = Math.max(0.1, endSec - startSec);
+  const segs = normalizeTimeSegments(startSec, endSec, options.segments);
+  const clipDurationSec = Math.max(
+    0.1,
+    segs.reduce((acc, s) => acc + Math.max(0, s.end - s.start), 0)
+  );
   // Very short clips (< 0.8s) are faster & more accurate with direct seeks
   if (clipDurationSec < 0.8) return null;
 
@@ -781,7 +889,12 @@ const tryExportVideoRangeToGifPlaybackCapture = async (
   const srcW = video.videoWidth || loaded.width;
   const srcH = video.videoHeight || loaded.height;
   const cropBox = resolveCropPixelBox(srcW, srcH, options.crop);
-  const { width, height } = computeSizeForShortSide(cropBox.sw, cropBox.sh, options.maxShortSide);
+  const { width, height } = computeSizeForShortSide(
+    cropBox.sw,
+    cropBox.sh,
+    options.maxShortSide,
+    Boolean(options.allowUpscale)
+  );
 
   const targetFps = Math.max(5, Math.min(30, Math.round(options.fps || DEFAULT_GIF_FPS)));
   const targetFrames = Math.max(
@@ -955,7 +1068,11 @@ const exportVideoRangeToGifSeekFallback = async (
   options: ClipExportOptions
 ): Promise<Blob> => {
   const { startSec, endSec, onProgress, shouldCancel } = options;
-  const clipDurationSec = Math.max(0.1, endSec - startSec);
+  const segs = normalizeTimeSegments(startSec, endSec, options.segments);
+  const clipDurationSec = Math.max(
+    0.1,
+    segs.reduce((acc, s) => acc + Math.max(0, s.end - s.start), 0)
+  );
   const { video, isOwned, restoreState } = await createOffscreenVideoFromSource(
     loaded,
     shouldCancel
@@ -964,7 +1081,12 @@ const exportVideoRangeToGifSeekFallback = async (
   const srcW = video.videoWidth || loaded.width;
   const srcH = video.videoHeight || loaded.height;
   const cropBox = resolveCropPixelBox(srcW, srcH, options.crop);
-  const { width, height } = computeSizeForShortSide(cropBox.sw, cropBox.sh, options.maxShortSide);
+  const { width, height } = computeSizeForShortSide(
+    cropBox.sw,
+    cropBox.sh,
+    options.maxShortSide,
+    Boolean(options.allowUpscale)
+  );
 
   const targetFps = Math.max(5, Math.min(30, Math.round(options.fps || DEFAULT_GIF_FPS)));
   const targetFrames = Math.max(
@@ -1011,10 +1133,22 @@ const exportVideoRangeToGifSeekFallback = async (
     const encoder = createStreamingGifEncoder(width, height, palette, transparentIndex);
     let lastYield = nowMs();
 
+    const mapOutTimeToSrc = (outT: number): number => {
+      let rem = outT;
+      for (const seg of segs) {
+        const dur = Math.max(0, seg.end - seg.start);
+        if (rem <= dur || seg === segs[segs.length - 1]) {
+          return Math.min(seg.end, seg.start + rem);
+        }
+        rem -= dur;
+      }
+      return segs[segs.length - 1].end;
+    };
+
     for (let f = 0; f < targetFrames; f++) {
       if (shouldCancel?.()) throw new Error('CLIP_CANCELLED');
 
-      const frameTime = startSec + f * stepSec;
+      const frameTime = mapOutTimeToSrc(f * stepSec);
       await seekVideoTo(video, frameTime, shouldCancel);
       drawCroppedVideo();
       const rgba = ctx.getImageData(0, 0, width, height).data;
@@ -1039,6 +1173,9 @@ const exportVideoRangeToGifSeekFallback = async (
       video.pause();
       video.src = '';
       video.load();
+      if (video.parentElement) {
+        video.remove();
+      }
     } else {
       restoreState?.();
     }
@@ -1072,12 +1209,15 @@ export const exportTrimmedVideoClip = async (
     if (!loaded.mp4Bytes) {
       throw new Error('MP4_STREAM_UNAVAILABLE');
     }
-    if (normCrop || (options.maxShortSide && options.maxShortSide > 0)) {
+    const hasMultiSegments = Boolean(options.segments && options.segments.length > 1);
+    if (hasMultiSegments || normCrop || (options.maxShortSide && options.maxShortSide > 0)) {
       const transcodedBlob = await tryExportResizedMp4WebCodecs(loaded.mp4Bytes, {
         startSec: options.startSec,
         endSec: options.endSec,
-        includeAudio: options.includeAudio && loaded.hasAudio,
+        segments: options.segments ?? null,
+        includeAudio: !hasMultiSegments && options.includeAudio && loaded.hasAudio,
         maxShortSide: options.maxShortSide,
+        allowUpscale: Boolean(options.allowUpscale),
         crop: normCrop,
         onProgress: options.onProgress,
         shouldCancel: options.shouldCancel,
@@ -1112,11 +1252,64 @@ export const exportTrimmedVideoClip = async (
 
   if (options.format === 'webm') {
     if (loaded.mp4Bytes) {
+      const wantAudio = options.includeAudio && loaded.hasAudio;
+      // 1) Extension Web Worker WebCodecs (zero Xray overhead on Firefox, off main thread)
+      const webmPool = new ExtensionWorkerPool();
+      try {
+        const poolReady = await webmPool.init();
+        if (poolReady) {
+          const audioPcm = wantAudio
+            ? await decodeMp4AudioSegmentAt48kHz(
+                loaded.mp4Bytes,
+                options.startSec,
+                options.endSec,
+                options.segments
+              )
+            : null;
+          if (options.shouldCancel?.()) {
+            throw new Error('CLIP_CANCELLED');
+          }
+          if (!wantAudio || audioPcm) {
+            const workerRes = await webmPool.encodeVideoClipToWebm(loaded.mp4Bytes, {
+              startSec: options.startSec,
+              endSec: options.endSec,
+              segments: options.segments ?? null,
+              includeAudio: Boolean(wantAudio && audioPcm),
+              audioPcm,
+              maxShortSide: options.maxShortSide ?? null,
+              allowUpscale: Boolean(options.allowUpscale),
+              crop: normCrop,
+              onProgress: options.onProgress,
+            });
+            if (options.shouldCancel?.()) {
+              throw new Error('CLIP_CANCELLED');
+            }
+            if (workerRes && workerRes.bytes.byteLength > 0) {
+              options.onProgress?.(1);
+              return {
+                blob: bytesToBlob(workerRes.bytes, 'video/webm'),
+                ext: 'webm',
+                filename,
+              };
+            }
+          }
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message === 'CLIP_CANCELLED') {
+          throw err;
+        }
+      } finally {
+        webmPool.dispose();
+      }
+
+      // 2) Main-thread WebCodecs fallback
       const fastWebm = await tryExportVideoRangeToWebmWebCodecs(loaded.mp4Bytes, {
         startSec: options.startSec,
         endSec: options.endSec,
-        includeAudio: options.includeAudio && loaded.hasAudio,
+        segments: options.segments ?? null,
+        includeAudio: wantAudio,
         maxShortSide: options.maxShortSide ?? null,
+        allowUpscale: Boolean(options.allowUpscale),
         crop: normCrop,
         onProgress: options.onProgress,
         shouldCancel: options.shouldCancel,
@@ -1149,9 +1342,11 @@ export const exportTrimmedVideoClip = async (
     const fastMainGif = await tryExportVideoRangeToGifWebCodecs(loaded.mp4Bytes, {
       startSec: options.startSec,
       endSec: options.endSec,
+      segments: options.segments ?? null,
       includeAudio: false,
       fps: options.fps,
       maxShortSide: options.maxShortSide ?? null,
+      allowUpscale: Boolean(options.allowUpscale),
       crop: normCrop,
       onProgress: options.onProgress,
       shouldCancel: options.shouldCancel,
@@ -1164,9 +1359,12 @@ export const exportTrimmedVideoClip = async (
     }
   }
 
-  const playbackGif = await tryExportVideoRangeToGifPlaybackCapture(loaded, effectiveOptions);
-  if (playbackGif) {
-    return { blob: playbackGif, ext: 'gif', filename };
+  const hasMultiSegments = Boolean(options.segments && options.segments.length > 1);
+  if (!hasMultiSegments) {
+    const playbackGif = await tryExportVideoRangeToGifPlaybackCapture(loaded, effectiveOptions);
+    if (playbackGif) {
+      return { blob: playbackGif, ext: 'gif', filename };
+    }
   }
   if (options.shouldCancel?.()) {
     throw new Error('CLIP_CANCELLED');
@@ -1219,7 +1417,12 @@ export const exportVideoFrameImage = async (
   }
 
   const cropBox = resolveCropPixelBox(srcW, srcH, normCrop);
-  const { width, height } = computeSizeForShortSide(cropBox.sw, cropBox.sh, options.maxShortSide);
+  const { width, height } = computeSizeForShortSide(
+    cropBox.sw,
+    cropBox.sh,
+    options.maxShortSide,
+    Boolean(options.allowUpscale)
+  );
 
   const canvas = document.createElement('canvas');
   canvas.width = width;

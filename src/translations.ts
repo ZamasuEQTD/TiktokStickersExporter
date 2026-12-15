@@ -188,7 +188,15 @@ export const translations: Record<string, Record<string, string>> = {
     "clipSettingsFormat": "Format",
     "clipSettingsResolution": "Resolution",
     "clipSaveFrameBtn": "Save image ({format})",
-    "clipFrameSavedSuccess": "Image saved successfully!"
+    "clipFrameSavedSuccess": "Image saved successfully!",
+    "clipDownloadSticker": "Download Sticker",
+    "clipSettingsPreset": "Preset",
+    "clipSplitAtPlayhead": "Split at playhead",
+    "clipResetSegments": "Reset",
+    "filterMediaStatic": "Static",
+    "hubFilterCreated": "Created",
+    "hubSelectSources": "Select",
+    "badgeNew": "NEW"
   },
   "es": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -377,7 +385,15 @@ export const translations: Record<string, Record<string, string>> = {
     "clipSettingsFormat": "Formato",
     "clipSettingsResolution": "Resolución",
     "clipSaveFrameBtn": "Guardar imagen ({format})",
-    "clipFrameSavedSuccess": "¡Imagen guardada!"
+    "clipFrameSavedSuccess": "¡Imagen guardada!",
+    "clipDownloadSticker": "Descargar Sticker",
+    "clipSettingsPreset": "Preajuste",
+    "clipSplitAtPlayhead": "Dividir en el cursor",
+    "clipResetSegments": "Restablecer",
+    "filterMediaStatic": "Estáticos",
+    "hubFilterCreated": "Creados",
+    "hubSelectSources": "Seleccionar",
+    "badgeNew": "NUEVO"
   },
   "pt_BR": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -566,7 +582,15 @@ export const translations: Record<string, Record<string, string>> = {
     "clipSettingsFormat": "Formato",
     "clipSettingsResolution": "Resolução",
     "clipSaveFrameBtn": "Salvar imagem ({format})",
-    "clipFrameSavedSuccess": "Imagem salva com sucesso!"
+    "clipFrameSavedSuccess": "Imagem salva com sucesso!",
+    "clipDownloadSticker": "Baixar Sticker",
+    "clipSettingsPreset": "Predefinição",
+    "clipSplitAtPlayhead": "Dividir no cursor",
+    "clipResetSegments": "Redefinir",
+    "filterMediaStatic": "Estáticos",
+    "hubFilterCreated": "Criados",
+    "hubSelectSources": "Selecionar",
+    "badgeNew": "NOVO"
   },
   "fr": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -755,7 +779,15 @@ export const translations: Record<string, Record<string, string>> = {
     "clipSettingsFormat": "Format",
     "clipSettingsResolution": "Résolution",
     "clipSaveFrameBtn": "Enregistrer l'image ({format})",
-    "clipFrameSavedSuccess": "Image enregistrée !"
+    "clipFrameSavedSuccess": "Image enregistrée !",
+    "clipDownloadSticker": "Télécharger le sticker",
+    "clipSettingsPreset": "Préréglage",
+    "clipSplitAtPlayhead": "Couper au curseur",
+    "clipResetSegments": "Réinitialiser",
+    "filterMediaStatic": "Statiques",
+    "hubFilterCreated": "Créés",
+    "hubSelectSources": "Sélectionner",
+    "badgeNew": "NOUVEAU"
   },
   "de": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -944,7 +976,15 @@ export const translations: Record<string, Record<string, string>> = {
     "clipSettingsFormat": "Format",
     "clipSettingsResolution": "Auflösung",
     "clipSaveFrameBtn": "Bild speichern ({format})",
-    "clipFrameSavedSuccess": "Bild erfolgreich gespeichert!"
+    "clipFrameSavedSuccess": "Bild erfolgreich gespeichert!",
+    "clipDownloadSticker": "Sticker herunterladen",
+    "clipSettingsPreset": "Vorlage",
+    "clipSplitAtPlayhead": "Am Cursor teilen",
+    "clipResetSegments": "Zurücksetzen",
+    "filterMediaStatic": "Statisch",
+    "hubFilterCreated": "Erstellt",
+    "hubSelectSources": "Auswählen",
+    "badgeNew": "NEU"
   },
   "it": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -1133,7 +1173,15 @@ export const translations: Record<string, Record<string, string>> = {
     "clipSettingsFormat": "Formato",
     "clipSettingsResolution": "Risoluzione",
     "clipSaveFrameBtn": "Salva immagine ({format})",
-    "clipFrameSavedSuccess": "Immagine salvata!"
+    "clipFrameSavedSuccess": "Immagine salvata!",
+    "clipDownloadSticker": "Scarica sticker",
+    "clipSettingsPreset": "Preimpostazione",
+    "clipSplitAtPlayhead": "Dividi al cursore",
+    "clipResetSegments": "Ripristina",
+    "filterMediaStatic": "Statici",
+    "hubFilterCreated": "Creati",
+    "hubSelectSources": "Seleziona",
+    "badgeNew": "NUOVO"
   },
   "ja": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -1322,7 +1370,15 @@ export const translations: Record<string, Record<string, string>> = {
     "clipSettingsFormat": "形式",
     "clipSettingsResolution": "解像度",
     "clipSaveFrameBtn": "画像を保存 ({format})",
-    "clipFrameSavedSuccess": "画像を保存しました！"
+    "clipFrameSavedSuccess": "画像を保存しました！",
+    "clipDownloadSticker": "ステッカーを保存",
+    "clipSettingsPreset": "プリセット",
+    "clipSplitAtPlayhead": "再生位置で分割",
+    "clipResetSegments": "リセット",
+    "filterMediaStatic": "静止画",
+    "hubFilterCreated": "作成済み",
+    "hubSelectSources": "選択",
+    "badgeNew": "新着"
   },
   "ko": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -1511,7 +1567,15 @@ export const translations: Record<string, Record<string, string>> = {
     "clipSettingsFormat": "형식",
     "clipSettingsResolution": "해상도",
     "clipSaveFrameBtn": "이미지 저장 ({format})",
-    "clipFrameSavedSuccess": "이미지가 저장되었습니다!"
+    "clipFrameSavedSuccess": "이미지가 저장되었습니다!",
+    "clipDownloadSticker": "스티커 다운로드",
+    "clipSettingsPreset": "프리셋",
+    "clipSplitAtPlayhead": "재생 위치에서 분할",
+    "clipResetSegments": "초기화",
+    "filterMediaStatic": "정지",
+    "hubFilterCreated": "생성됨",
+    "hubSelectSources": "선택",
+    "badgeNew": "신규"
   },
   "zh_CN": {
     "appName": "Sticky: TikTok Stickers Exporter",
@@ -1700,6 +1764,14 @@ export const translations: Record<string, Record<string, string>> = {
     "clipSettingsFormat": "格式",
     "clipSettingsResolution": "分辨率",
     "clipSaveFrameBtn": "保存图片 ({format})",
-    "clipFrameSavedSuccess": "图片已保存！"
+    "clipFrameSavedSuccess": "图片已保存！",
+    "clipDownloadSticker": "下载贴纸",
+    "clipSettingsPreset": "预设",
+    "clipSplitAtPlayhead": "在播放头处分割",
+    "clipResetSegments": "重置",
+    "filterMediaStatic": "静态",
+    "hubFilterCreated": "已创建",
+    "hubSelectSources": "选择",
+    "badgeNew": "新"
   }
 };

@@ -22,6 +22,7 @@ export interface DownloadHistoryRecord {
   sizeBytes?: number;
   lastAction?: DownloadHistoryAction;
   lastFormat?: string;
+  isAnimated?: boolean;
 }
 
 export interface DownloadHistoryContext {

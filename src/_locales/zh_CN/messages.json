@@ -559,5 +559,29 @@
   },
   "clipFrameSavedSuccess": {
     "message": "图片已保存！"
+  },
+  "clipDownloadSticker": {
+    "message": "下载贴纸"
+  },
+  "clipSettingsPreset": {
+    "message": "预设"
+  },
+  "clipSplitAtPlayhead": {
+    "message": "在播放头处分割"
+  },
+  "clipResetSegments": {
+    "message": "重置"
+  },
+  "filterMediaStatic": {
+    "message": "静态"
+  },
+  "hubFilterCreated": {
+    "message": "已创建"
+  },
+  "hubSelectSources": {
+    "message": "选择"
+  },
+  "badgeNew": {
+    "message": "新"
   }
 }

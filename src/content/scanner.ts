@@ -287,9 +287,9 @@ export const executeChatScan = async (
   let sweptFromBottom = wasAtOrNearBottom;
 
   try {
-    // For targeted renewal or full scans, start from the newest messages at the bottom
-    // so every sticker from today up to the target/beginning is guaranteed to be seen.
-    if ((scanMode === 'full' || scanMode === 'untilDate') && !wasAtOrNearBottom) {
+    // Always start from the newest messages at the bottom if the user was scrolled up,
+    // so every sticker from today up to the guaranteed boundary / beginning is guaranteed to be seen.
+    if (!wasAtOrNearBottom) {
       container.scrollTop = container.scrollHeight;
       await new Promise((r) => setTimeout(r, 180));
       scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan);
@@ -392,7 +392,9 @@ export const executeChatScan = async (
         if (unchangedTries >= maxUnchanged) {
           reachedRealBeginning = true;
           scanState.hasReachedBeginning = true;
-          scanState.guaranteedUntilTimestamp = startOfToday.getTime();
+          if (sweptFromBottom) {
+            scanState.guaranteedUntilTimestamp = startOfToday.getTime();
+          }
           scanState.lastScanTimestamp = Date.now();
           saveConversationScanState(scanState);
           console.log('[TiktokStickersExporter] Se alcanzó el inicio real de la conversación.');

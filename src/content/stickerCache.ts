@@ -616,6 +616,7 @@ export const clearStickerCache = async (): Promise<void> => {
   sessionFailedIds.clear();
   lastTouchedMap.clear();
   cachedIdsSet.clear();
+  cachedAnimatedMap.clear();
 
   const db = await openDb();
   if (!db) return;

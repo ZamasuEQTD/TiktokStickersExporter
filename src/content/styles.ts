@@ -63,6 +63,70 @@ export const ensureModalAnimationsStyle = (): void => {
         background-color: transparent;
         transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
       }
+      .tt-grid-edit-btn {
+        position: absolute;
+        right: 5px;
+        bottom: 5px;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: 7px;
+        background-color: rgba(18, 18, 22, 0.86);
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        opacity: 0;
+        z-index: 6;
+        transition: opacity 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+      }
+      .tt-sticker-grid-item:hover .tt-grid-edit-btn,
+      .tt-grid-edit-btn:focus-visible {
+        opacity: 1;
+      }
+      .tt-grid-edit-btn:hover {
+        background-color: #fe2c55;
+        border-color: #fe2c55;
+        transform: scale(1.06);
+      }
+      .tt-grid-edit-btn:active {
+        transform: scale(0.94);
+      }
+      .tt-media-type-filter {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
+        border-radius: 8px;
+        background-color: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        flex-shrink: 0;
+      }
+      .tt-media-type-filter-btn {
+        height: 24px;
+        padding: 0 9px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.68);
+        font-size: 12px;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.14s ease, color 0.14s ease;
+      }
+      .tt-media-type-filter-btn:hover:not([data-active="true"]) {
+        color: #ffffff;
+        background-color: rgba(255, 255, 255, 0.08);
+      }
+      .tt-media-type-filter-btn[data-active="true"] {
+        background-color: #fe2c55;
+        color: #ffffff;
+        font-weight: 700;
+      }
       .tt-sticker-grid-item.tt-sticker-expired {
         overflow: hidden;
         background-color: #1b1b1b;
@@ -350,6 +414,7 @@ export const ensureModalAnimationsStyle = (): void => {
         stroke: #25f4ee;
       }
       .tt-video-clip-action-btn {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -369,6 +434,60 @@ export const ensureModalAnimationsStyle = (): void => {
         flex-direction: row;
         gap: 6px;
         margin: 0 0 0 8px;
+      }
+      .tt-video-clip-action-btn[data-layout="browse-inline"] {
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        align-self: stretch;
+        padding: 0 12px;
+        margin: 0;
+        border: none;
+        border-left: 1px solid rgba(255, 255, 255, 0.12);
+        background: transparent;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 700;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        transition: background-color 0.16s ease, color 0.16s ease;
+      }
+      .tt-video-clip-action-btn[data-layout="browse-inline"][data-theme="light"] {
+        border-left-color: rgba(22, 24, 35, 0.12);
+        color: #161823;
+      }
+      .tt-video-clip-action-btn[data-layout="browse-inline"] .tt-video-clip-label {
+        font-size: 13px;
+        font-weight: 700;
+        color: inherit;
+      }
+      .tt-video-clip-action-btn[data-layout="browse-inline"]:hover {
+        background-color: rgba(254, 44, 85, 0.14);
+        color: #fe2c55;
+      }
+      .tt-new-feature-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background-color: #fe2c55;
+        color: #ffffff;
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.4px;
+        line-height: 14px;
+        text-transform: uppercase;
+        pointer-events: none;
+        flex-shrink: 0;
+      }
+      .tt-video-clip-action-btn[data-layout="vertical"] .tt-new-feature-badge {
+        position: absolute;
+        top: -5px;
+        right: -10px;
+        z-index: 2;
       }
       .tt-video-clip-action-btn[data-theme="light"] {
         color: rgba(22, 24, 35, 0.88);
@@ -445,6 +564,184 @@ export const ensureModalAnimationsStyle = (): void => {
         border-radius: 999px;
         background-color: #fe2c55;
         pointer-events: none;
+      }
+      .tt-clip-segments-layer {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 16px;
+        transform: translateY(-50%);
+        pointer-events: none;
+        z-index: 2;
+      }
+      .tt-clip-segment-block {
+        position: absolute;
+        top: 0;
+        height: 16px;
+        border-radius: 4px;
+        background-color: rgba(254, 44, 85, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        color: #ffffff;
+        font-size: 9px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: visible;
+        cursor: pointer;
+        pointer-events: auto;
+        box-sizing: border-box;
+        transition: background-color 0.12s ease, border-color 0.12s ease;
+      }
+      .tt-clip-segment-block:hover {
+        background-color: #fe2c55;
+        border-color: rgba(255, 255, 255, 0.55);
+      }
+      .tt-clip-segment-block[data-selected="true"] {
+        background-color: #fe2c55;
+        border-color: #ffffff;
+      }
+      .tt-clip-seg-edge {
+        position: absolute;
+        top: 50%;
+        width: 10px;
+        height: 26px;
+        transform: translateY(-50%);
+        cursor: ew-resize;
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .tt-clip-seg-edge::after {
+        content: '';
+        width: 4px;
+        height: 22px;
+        border-radius: 999px;
+        background-color: #ffffff;
+        transition: background-color 0.12s ease, transform 0.12s ease;
+      }
+      .tt-clip-seg-edge-l {
+        left: -5px;
+      }
+      .tt-clip-seg-edge-r {
+        right: -5px;
+      }
+      .tt-clip-seg-edge:hover::after {
+        background-color: #25f4ee;
+        transform: scaleX(1.25);
+      }
+      .tt-clip-segment-chip-del {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        margin-left: 2px;
+        border-radius: 999px;
+        border: none;
+        background: rgba(255, 255, 255, 0.14);
+        color: rgba(255, 255, 255, 0.85);
+        font-size: 10px;
+        line-height: 1;
+        padding: 0;
+        cursor: pointer;
+      }
+      .tt-clip-segment-chip-del:hover {
+        background: #fe2c55;
+        color: #ffffff;
+      }
+      .tt-clip-segments-bar {
+        display: none;
+        align-items: center;
+        gap: 6px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .tt-clip-segments-bar::-webkit-scrollbar {
+        display: none;
+      }
+      .tt-clip-segment-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 8px;
+        border-radius: 7px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background-color: rgba(255, 255, 255, 0.06);
+        color: rgba(255, 255, 255, 0.85);
+        font-size: 11px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+      }
+      .tt-clip-segment-chip:hover {
+        border-color: rgba(255, 255, 255, 0.35);
+        color: #ffffff;
+      }
+      .tt-clip-segment-chip[data-selected="true"] {
+        border-color: #fe2c55;
+        background-color: rgba(254, 44, 85, 0.16);
+        color: #ffffff;
+      }
+      .tt-clip-segment-clear {
+        margin-left: auto;
+        padding: 3px 8px;
+        border-radius: 7px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: transparent;
+        color: rgba(255, 255, 255, 0.65);
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .tt-clip-segment-clear:hover {
+        border-color: #fe2c55;
+        color: #fe2c55;
+      }
+      .tt-clip-split-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
+        border-radius: 999px;
+        background-color: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+      }
+      .tt-clip-split-btn {
+        height: 28px;
+        min-width: 28px;
+        padding: 0 8px;
+        border: none;
+        border-radius: 999px;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.82);
+        font-size: 11px;
+        font-weight: 700;
+        font-family: inherit;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background-color 0.14s ease, color 0.14s ease;
+      }
+      .tt-clip-split-btn:hover:not(:disabled) {
+        background-color: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
+      }
+      .tt-clip-split-btn[data-active="true"] {
+        background-color: #fe2c55;
+        color: #ffffff;
+      }
+      .tt-clip-split-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
       }
       .tt-clip-timeline-playhead {
         position: absolute;
@@ -607,6 +904,49 @@ export const ensureModalAnimationsStyle = (): void => {
         font-size: 11px;
         font-weight: 600;
         color: rgba(255, 255, 255, 0.52);
+      }
+      .tt-clip-preset-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .tt-clip-preset-dims {
+        font-size: 11px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: rgba(255, 255, 255, 0.5);
+      }
+      .tt-clip-preset-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+      }
+      .tt-clip-preset-btn {
+        height: 36px;
+        padding: 0;
+        border-radius: 9px;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        background-color: rgba(255, 255, 255, 0.06);
+        color: rgba(255, 255, 255, 0.72);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+      }
+      .tt-clip-preset-btn:hover:not(:disabled):not([data-active="true"]) {
+        background-color: rgba(255, 255, 255, 0.11);
+        border-color: rgba(255, 255, 255, 0.3);
+        color: #ffffff;
+      }
+      .tt-clip-preset-btn:active:not(:disabled) {
+        transform: scale(0.95);
+      }
+      .tt-clip-preset-btn[data-active="true"] {
+        background-color: #fe2c55;
+        border-color: #fe2c55;
+        color: #ffffff;
       }
       .tt-clip-popover-grid {
         display: grid;
@@ -831,7 +1171,7 @@ export const ensureModalAnimationsStyle = (): void => {
         position: absolute;
         box-sizing: border-box;
         border: 1px dashed rgba(255, 255, 255, 0.6);
-        border-radius: 12px;
+        border-radius: 0;
         box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.54);
       }
       .tt-clip-crop-layer {
@@ -846,7 +1186,7 @@ export const ensureModalAnimationsStyle = (): void => {
         position: absolute;
         box-sizing: border-box;
         border: 1.5px solid rgba(255, 255, 255, 0.9);
-        border-radius: 12px;
+        border-radius: 0;
         box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.64);
         cursor: move;
       }
@@ -994,10 +1334,18 @@ export const ensureModalAnimationsStyle = (): void => {
       .tt-clip-crop-back-btn:active {
         transform: scale(0.94);
       }
-      .tt-clip-crop-ratio-btn {
+      .tt-clip-crop-top-right {
         position: absolute;
         top: 12px;
         right: 14px;
+        pointer-events: auto;
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      .tt-clip-crop-ratio-btn {
+        position: relative;
         pointer-events: auto;
         display: inline-flex;
         align-items: center;
@@ -1064,6 +1412,119 @@ export const ensureModalAnimationsStyle = (): void => {
       }
       .tt-clip-crop-done-btn:active {
         transform: scale(0.94);
+      }
+      .tt-clip-studio {
+        width: min(92vw, 860px);
+        max-width: 100%;
+        height: min(84vh, 600px);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 276px;
+        background-color: #141417;
+        overflow: hidden;
+        box-sizing: border-box;
+      }
+      .tt-clip-left-col {
+        display: flex;
+        flex-direction: column;
+        background-color: #0a0a0c;
+        min-width: 0;
+        min-height: 0;
+      }
+      .tt-clip-right-col {
+        background-color: #18181c;
+        border-left: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        overflow-y: auto;
+        box-sizing: border-box;
+      }
+      .tt-clip-sidebar-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .tt-clip-sidebar-title {
+        font-size: 15px;
+        font-weight: 700;
+        color: #ffffff;
+        letter-spacing: -0.01em;
+      }
+      .tt-clip-preset-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+      }
+      .tt-clip-preset-btn {
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background-color: rgba(255, 255, 255, 0.05);
+        color: rgba(255, 255, 255, 0.8);
+        padding: 7px 4px;
+        border-radius: 8px;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: center;
+        line-height: 1.2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      }
+      .tt-clip-preset-btn small {
+        font-size: 9.5px;
+        font-weight: 500;
+        opacity: 0.72;
+      }
+      .tt-clip-preset-btn[data-selected="true"] {
+        background-color: #fe2c55;
+        border-color: #fe2c55;
+        color: #ffffff;
+        font-weight: 700;
+      }
+      .tt-clip-preset-btn[data-selected="true"] small {
+        opacity: 0.92;
+      }
+      .tt-clip-preset-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .tt-clip-studio-save-btn {
+        width: 100%;
+        height: 46px;
+        border-radius: 11px;
+        border: none;
+        background-color: #fe2c55;
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        transition: filter 0.14s ease, transform 0.12s ease, opacity 0.14s ease;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .tt-clip-studio-save-btn:hover:not(:disabled) {
+          filter: brightness(1.07);
+        }
+      }
+      .tt-clip-studio-save-btn:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+      .tt-clip-studio-save-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .tt-clip-meta-hint {
+        text-align: center;
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.48);
+        font-variant-numeric: tabular-nums;
       }
     `;
     document.head.appendChild(animStyle);

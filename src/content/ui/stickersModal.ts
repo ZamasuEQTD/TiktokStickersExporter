@@ -5,6 +5,7 @@ import { getActiveConversationId } from '../dom';
 import { getLang, t } from '../i18n';
 import {
   getCachedSticker,
+  getCachedStickerAnimatedSync,
   getCachedStickersBatch,
   isStickerCachedSync,
 } from '../stickerCache';
@@ -35,6 +36,7 @@ import {
   showExpiredStickerDialog,
   type PreviewStickerItem,
 } from './expiredStickerDialog';
+import { showVideoClipperModal } from './videoClipperModal';
 import {
   createSvgElement,
   setButtonIconAndLabel,
@@ -43,6 +45,7 @@ import {
   SVG_CALENDAR,
   SVG_CALENDAR_CHECK,
   SVG_CHEVRON_ACCORDION,
+  SVG_EDIT_PENCIL,
   SVG_DOWNLOAD_MODAL,
   SVG_EXPIRED_BADGE,
   SVG_SEARCH_MODAL,
@@ -887,6 +890,64 @@ export const showCustomConfirm = async (
       };
 
       leftControls.appendChild(btnCalendar);
+
+      type MediaTypeFilter = 'all' | 'static' | 'animated';
+      let mediaTypeFilter: MediaTypeFilter = 'all';
+      const mediaFilterGroup = document.createElement('div');
+      mediaFilterGroup.className = 'tt-media-type-filter';
+      mediaFilterGroup.dataset.ttMediaTypeFilter = 'true';
+      const mediaFilterDefs: Array<{ id: MediaTypeFilter; label: string }> = [
+        { id: 'all', label: t('historyFilterAll', { count: 0 }).replace(/\s*\(\d+\)\s*$/, '') || 'All' },
+        { id: 'static', label: t('filterMediaStatic') },
+        { id: 'animated', label: t('clipModeAnimated') },
+      ];
+      const mediaFilterBtns: Partial<Record<MediaTypeFilter, HTMLButtonElement>> = {};
+      const applyMediaTypeFilter = () => {
+        for (const def of mediaFilterDefs) {
+          const b = mediaFilterBtns[def.id];
+          if (!b) continue;
+          const active = mediaTypeFilter === def.id;
+          b.dataset.active = active ? 'true' : 'false';
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+        for (const ctrl of dayControllers) {
+          let visibleCount = 0;
+          for (const slot of ctrl.slots) {
+            let show = true;
+            if (mediaTypeFilter !== 'all') {
+              const anim = getCachedStickerAnimatedSync(slot.url);
+              const isAnim = typeof anim === 'boolean' ? anim : /\.gif(\?|$)/i.test(slot.url);
+              show = mediaTypeFilter === 'animated' ? isAnim : !isAnim;
+            }
+            slot.container.style.display = show ? '' : 'none';
+            if (show) visibleCount++;
+          }
+          ctrl.groupBlock.style.display = visibleCount > 0 ? '' : 'none';
+        }
+        invalidateLayout();
+        syncVisibleRows();
+        scheduleEvictionAfterSettle();
+      };
+      for (const def of mediaFilterDefs) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tt-media-type-filter-btn';
+        b.dataset.mediaType = def.id;
+        b.textContent = def.label;
+        b.onclick = () => {
+          if (mediaTypeFilter === def.id) return;
+          mediaTypeFilter = def.id;
+          applyMediaTypeFilter();
+        };
+        mediaFilterBtns[def.id] = b;
+        mediaFilterGroup.appendChild(b);
+      }
+      if (mediaFilterBtns.all) {
+        mediaFilterBtns.all.dataset.active = 'true';
+        mediaFilterBtns.all.setAttribute('aria-pressed', 'true');
+      }
+      leftControls.appendChild(mediaFilterGroup);
+
       if (isMobile) {
         leftControls.appendChild(btnSelectDates);
       } else {
@@ -1476,6 +1537,38 @@ export const showCustomConfirm = async (
           }
 
           const slot: CellSlot = { container, url, img: null, objectUrl: null, mountGen: 0 };
+
+          if (!isMobile && !isDeleted && !isExpired) {
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'tt-grid-edit-btn';
+            editBtn.dataset.ttGridEditBtn = 'true';
+            editBtn.title = t('editSticker');
+            editBtn.setAttribute('aria-label', t('editSticker'));
+            const editSvg = createSvgElement(SVG_EDIT_PENCIL);
+            editSvg.setAttribute('width', '12');
+            editSvg.setAttribute('height', '12');
+            editBtn.appendChild(editSvg);
+            editBtn.onclick = (e: MouseEvent) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void (async () => {
+                const cached = await getCachedSticker(url);
+                showVideoClipperModal({
+                  actionBar: container,
+                  videoEl: null,
+                  videoId: null,
+                  videoPageUrl: window.location.href,
+                  directVideoUrl: null,
+                  ...(cached
+                    ? { localBlob: cached.blob, localBlobExt: cached.ext }
+                    : { photoUrls: [url], initialPhotoIndex: 0 }),
+                });
+              })();
+            };
+            container.appendChild(editBtn);
+          }
+
           applySlotVisualState(slot, selectedUrls.has(url));
           slots.push(slot);
 

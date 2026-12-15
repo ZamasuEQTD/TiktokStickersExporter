@@ -554,14 +554,19 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
     btnClear.style.backgroundColor = 'transparent';
   });
 
-  btnClear.onclick = () => {
+  btnClear.onclick = async () => {
     if (confirm(t('confirmClear'))) {
-      clearDownloadHistoryStorage();
-      void clearDownloadHistoryDb();
-      callbacks.onResetIndivButtonsVisual();
-      alert(t('historyCleared'));
-      close();
-      callbacks.onRefreshUI();
+      btnClear.disabled = true;
+      try {
+        clearDownloadHistoryStorage();
+        await clearDownloadHistoryDb();
+        callbacks.onResetIndivButtonsVisual();
+        alert(t('historyCleared'));
+        close();
+        callbacks.onRefreshUI();
+      } finally {
+        btnClear.disabled = false;
+      }
     }
   };
   modal.appendChild(btnClear);
@@ -585,15 +590,19 @@ export const showSettingsModal = (callbacks: SettingsModalCallbacks): void => {
     btnClearAll.style.backgroundColor = 'transparent';
   });
 
-  btnClearAll.onclick = () => {
+  btnClearAll.onclick = async () => {
     if (confirm(t('confirmClearAllData'))) {
-      clearAllAppStorage();
-      void clearStickerCache();
-      void clearDownloadHistoryDb();
-      callbacks.onResetIndivButtonsVisual();
-      alert(t('allDataCleared'));
-      close();
-      callbacks.onRefreshUI();
+      btnClearAll.disabled = true;
+      try {
+        clearAllAppStorage();
+        await Promise.all([clearStickerCache(), clearDownloadHistoryDb()]);
+        callbacks.onResetIndivButtonsVisual();
+        alert(t('allDataCleared'));
+        close();
+        callbacks.onRefreshUI();
+      } finally {
+        btnClearAll.disabled = false;
+      }
     }
   };
   modal.appendChild(btnClearAll);

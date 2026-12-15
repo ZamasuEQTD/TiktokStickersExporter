@@ -29,18 +29,60 @@ export interface CropPixelBox {
   isCropped: boolean;
 }
 
+export interface TimeSegment {
+  start: number;
+  end: number;
+}
+
+export const normalizeTimeSegments = (
+  startSec: number,
+  endSec: number,
+  segments?: TimeSegment[] | null
+): TimeSegment[] => {
+  if (!segments || segments.length === 0) {
+    return [{ start: startSec, end: endSec }];
+  }
+  const valid = segments
+    .filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start + 0.05)
+    .sort((a, b) => a.start - b.start);
+  return valid.length > 0 ? valid : [{ start: startSec, end: endSec }];
+};
+
+const mapSourceUsToOutputUs = (srcUs: number, segs: TimeSegment[]): number | null => {
+  let accUs = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const sUs = Math.round(segs[i].start * 1_000_000);
+    const eUs = Math.round(segs[i].end * 1_000_000);
+    if (srcUs >= sUs - 5_000 && srcUs <= eUs + 5_000) {
+      return accUs + Math.max(0, srcUs - sUs);
+    }
+    accUs += Math.max(0, eUs - sUs);
+  }
+  return null;
+};
+
 export interface FastClipExportOptions {
   startSec: number;
   endSec: number;
+  /** Optional multi-segment list to concatenate into a single output sticker (skipping gaps). */
+  segments?: TimeSegment[] | null;
   includeAudio: boolean;
   /** Target short-side resolution in pixels (e.g. 240, 360, 480, 720). Null/undefined keeps original size. */
   maxShortSide?: number | null;
+  /** When true (platform sticker presets), allows upscaling smaller crops up to exact maxShortSide. */
+  allowUpscale?: boolean;
   /** Optional normalized spatial crop rectangle (0..1). Null/undefined exports full frame. */
   crop?: NormalizedCropRect | null;
   /** Target GIF framerate (e.g. 8, 12, 15). */
   fps?: number;
   /** Optional custom canvas factory (e.g. OffscreenCanvas inside Dedicated Web Workers). */
   createCanvas?: (width: number, height: number) => Any2DCanvas;
+  /** Optional pre-decoded 48kHz f32-planar PCM audio segment (for Web Workers without AudioContext). */
+  predecodedAudio?: {
+    planar: Float32Array;
+    numberOfChannels: number;
+    numberOfFrames: number;
+  } | null;
   /** Disable main-thread setTimeout yields when running inside a Dedicated Web Worker. */
   yieldToMain?: boolean;
   onProgress?: (ratio: number) => void;
@@ -60,21 +102,23 @@ const nowMs = (): number =>
     : Date.now();
 
 /**
- * Scales dimensions proportionally so `min(width, height) <= maxShortSide` (never upscales),
+ * Scales dimensions proportionally so `min(width, height)` matches `maxShortSide`
+ * (downscale-only by default, or exact scaling when `allowUpscale` is true for platform presets),
  * rounding both dimensions to even integers for universal codec compatibility.
  */
 export const computeSizeForShortSide = (
   srcWidth: number,
   srcHeight: number,
-  maxShortSide: number | null | undefined
+  maxShortSide: number | null | undefined,
+  allowUpscale = false
 ): { width: number; height: number } => {
   const w = Math.max(16, Math.round(srcWidth || 576));
   const h = Math.max(16, Math.round(srcHeight || 1024));
   const shortSide = Math.min(w, h);
-  const scale =
-    maxShortSide && maxShortSide > 0 && shortSide > maxShortSide
-      ? maxShortSide / shortSide
-      : 1;
+  const shouldScale =
+    Boolean(maxShortSide && maxShortSide > 0) &&
+    (allowUpscale ? shortSide !== maxShortSide : shortSide > (maxShortSide as number));
+  const scale = shouldScale ? (maxShortSide as number) / shortSide : 1;
   const outW = Math.max(16, Math.round((w * scale) / 2) * 2);
   const outH = Math.max(16, Math.round((h * scale) / 2) * 2);
   return { width: outW, height: outH };
@@ -584,9 +628,13 @@ export const tryEncodeVideoRangeToGifBytesWebCodecs = async (
   const yieldToMain = options.yieldToMain ?? true;
   const createCanvas = options.createCanvas ?? defaultCreateCanvas;
 
+  const segs = normalizeTimeSegments(startSec, endSec, options.segments);
+  const decodeStart = segs[0].start;
+  const decodeEnd = segs[segs.length - 1].end;
+
   let plan: Mp4VideoDecodePlan | null = null;
   try {
-    plan = extractMp4VideoDecoderTrack(mp4Bytes, startSec, endSec);
+    plan = extractMp4VideoDecoderTrack(mp4Bytes, decodeStart, decodeEnd);
   } catch {
     return null;
   }
@@ -595,12 +643,16 @@ export const tryEncodeVideoRangeToGifBytesWebCodecs = async (
   const decoderConfig = await probeVideoDecoderConfig(plan);
   if (!decoderConfig) return null;
 
-  const clipDurationSec = Math.max(0.1, endSec - startSec);
+  const clipDurationSec = Math.max(
+    0.1,
+    segs.reduce((acc, s) => acc + Math.max(0, s.end - s.start), 0)
+  );
   const cropBox = resolveCropPixelBox(plan.displayWidth, plan.displayHeight, options.crop);
   const { width, height } = computeSizeForShortSide(
     cropBox.sw,
     cropBox.sh,
-    options.maxShortSide
+    options.maxShortSide,
+    Boolean(options.allowUpscale)
   );
   const pixelCount = width * height;
   const targetFps = Math.max(5, Math.min(30, Math.round(options.fps || DEFAULT_GIF_FPS)));
@@ -718,20 +770,20 @@ export const tryEncodeVideoRangeToGifBytesWebCodecs = async (
     // ── Pass 2: Single linear streaming decode pass (zero seeks!) ──
     let streamError: Error | null = null;
     let emittedFrames = 0;
-    let nextTargetUs = activePlan.startUs;
+    let nextTargetUs = 0;
 
     streamDecoder = new VideoDecoder({
       output: (frame: VideoFrame) => {
         try {
           if (shouldCancel?.() || streamError) return;
-          const ts = frame.timestamp;
-          if (ts < activePlan.startUs - 5_000 || ts > activePlan.endUs + 5_000) {
+          const outUs = mapSourceUsToOutputUs(frame.timestamp, segs);
+          if (outUs === null) {
             return;
           }
           if (emittedFrames >= targetFrames) {
             return;
           }
-          if (emittedFrames > 0 && ts < nextTargetUs - 8_000) {
+          if (emittedFrames > 0 && outUs < nextTargetUs - 8_000) {
             return;
           }
 
@@ -831,7 +883,7 @@ export const tryEncodeVideoRangeToGifBytesWebCodecs = async (
           prevIdx = currIdx;
           currIdx = tmp;
           emittedFrames++;
-          nextTargetUs = Math.max(nextTargetUs + stepUs, ts + Math.round(stepUs * 0.5));
+          nextTargetUs = Math.max(nextTargetUs + stepUs, outUs + Math.round(stepUs * 0.5));
         } catch (err) {
           streamError = err instanceof Error ? err : new Error(String(err));
         } finally {
@@ -932,12 +984,13 @@ export const tryExportResizedMp4WebCodecs = async (
   options: FastClipExportOptions
 ): Promise<Blob | null> => {
   const { startSec, endSec, includeAudio, maxShortSide, crop, onProgress, shouldCancel } = options;
+  const segs = normalizeTimeSegments(startSec, endSec, options.segments);
   const normCrop = normalizeCropRect(crop);
-  if (!normCrop && (!maxShortSide || maxShortSide <= 0)) return null;
+  if (segs.length <= 1 && !normCrop && (!maxShortSide || maxShortSide <= 0)) return null;
 
   let plan: Mp4VideoDecodePlan | null = null;
   try {
-    plan = extractMp4VideoDecoderTrack(mp4Bytes, startSec, endSec);
+    plan = extractMp4VideoDecoderTrack(mp4Bytes, segs[0].start, segs[segs.length - 1].end);
   } catch {
     return null;
   }
@@ -947,7 +1000,8 @@ export const tryExportResizedMp4WebCodecs = async (
   const { width: outW, height: outH } = computeSizeForShortSide(
     cropBox.sw,
     cropBox.sh,
-    maxShortSide
+    maxShortSide,
+    Boolean(options.allowUpscale)
   );
   // If neither cropping nor downscaling, caller can use instant lossless trim instead
   if (!cropBox.isCropped && outW >= plan.displayWidth && outH >= plan.displayHeight) {
@@ -1009,7 +1063,6 @@ export const tryExportResizedMp4WebCodecs = async (
     });
     videoEncoder.configure(encoderConfig);
 
-    let firstKeptTsUs: number | null = null;
     let lastEncodedTsUs = -1;
     let encodedFrameCount = 0;
 
@@ -1017,12 +1070,11 @@ export const tryExportResizedMp4WebCodecs = async (
       output: (frame: VideoFrame) => {
         try {
           if (shouldCancel?.() || pipelineError || !videoEncoder) return;
-          const ts = frame.timestamp;
-          if (ts < activePlan.startUs - 5_000 || ts > activePlan.endUs + 5_000) {
+          const mappedUs = mapSourceUsToOutputUs(frame.timestamp, segs);
+          if (mappedUs === null) {
             return;
           }
-          if (firstKeptTsUs === null) firstKeptTsUs = ts;
-          let relUs = Math.max(0, ts - firstKeptTsUs);
+          let relUs = mappedUs;
           if (relUs <= lastEncodedTsUs) relUs = lastEncodedTsUs + 1_000;
           lastEncodedTsUs = relUs;
 
@@ -1134,20 +1186,66 @@ export const tryExportResizedMp4WebCodecs = async (
   }
 };
 
+export const decodeMp4AudioSegmentAt48kHz = async (
+  mp4Bytes: Uint8Array,
+  startSec: number,
+  endSec: number,
+  segments?: TimeSegment[] | null
+): Promise<{ planar: Float32Array; numberOfChannels: number; numberOfFrames: number } | null> => {
+  const decoded = await decodeMp4AudioAt48kHz(mp4Bytes);
+  if (!decoded || decoded.length === 0) return null;
+  const segs = normalizeTimeSegments(startSec, endSec, segments);
+  const numberOfChannels = Math.max(1, Math.min(2, decoded.numberOfChannels));
+  const ranges: Array<{ s: number; e: number }> = [];
+  let numberOfFrames = 0;
+  for (const seg of segs) {
+    const s = Math.max(0, Math.floor(seg.start * OPUS_SAMPLE_RATE));
+    const e = Math.min(decoded.length, Math.max(s + 1, Math.ceil(seg.end * OPUS_SAMPLE_RATE)));
+    if (e > s) {
+      ranges.push({ s, e });
+      numberOfFrames += e - s;
+    }
+  }
+  if (numberOfFrames <= 0) return null;
+
+  const planar = new Float32Array(numberOfFrames * numberOfChannels);
+  for (let ch = 0; ch < numberOfChannels; ch++) {
+    const channelData = decoded.getChannelData(ch);
+    let dstOff = ch * numberOfFrames;
+    for (const r of ranges) {
+      planar.set(channelData.subarray(r.s, r.e), dstOff);
+      dstOff += r.e - r.s;
+    }
+  }
+  return { planar, numberOfChannels, numberOfFrames };
+};
+
 /**
  * Fast WebCodecs (`VideoDecoder` -> `VideoEncoder` VP8/VP9 + optional `AudioEncoder` Opus)
  * WebM exporter powered by `webm-muxer` (~5x-15x faster than real-time MediaRecorder, with
  * accurate Duration, seekable Cues, and optional target resolution).
  * Returns `null` if any required WebCodecs API/codec is unsupported so caller falls back to MediaRecorder.
  */
-export const tryExportVideoRangeToWebmWebCodecs = async (
+export const tryEncodeVideoRangeToWebmBytesWebCodecs = async (
   mp4Bytes: Uint8Array,
   options: FastClipExportOptions
-): Promise<Blob | null> => {
-  const { startSec, endSec, includeAudio, maxShortSide, crop, onProgress, shouldCancel } = options;
+): Promise<Uint8Array | null> => {
+  const {
+    startSec,
+    endSec,
+    includeAudio,
+    maxShortSide,
+    crop,
+    createCanvas = defaultCreateCanvas,
+    predecodedAudio,
+    yieldToMain = true,
+    onProgress,
+    shouldCancel,
+  } = options;
+  const segs = normalizeTimeSegments(startSec, endSec, options.segments);
   let plan: Mp4VideoDecodePlan | null = null;
   try {
-    plan = extractMp4VideoDecoderTrack(mp4Bytes, startSec, endSec);
+    plan = extractMp4VideoDecoderTrack(mp4Bytes, segs[0].start, segs[segs.length - 1].end);
   } catch {
     return null;
   }
@@ -1160,7 +1258,8 @@ export const tryExportVideoRangeToWebmWebCodecs = async (
   const { width: outW, height: outH } = computeSizeForShortSide(
     cropBox.sw,
     cropBox.sh,
-    maxShortSide
+    maxShortSide,
+    Boolean(options.allowUpscale)
   );
   const videoBitrate = Math.max(900_000, Math.min(5_000_000, outW * outH * 4));
   const videoEncChoice = await probeWebmVideoEncoderConfig(outW, outH, videoBitrate);
@@ -1180,11 +1279,17 @@ export const tryExportVideoRangeToWebmWebCodecs = async (
       return null;
     }
 
-    decodedAudio = await decodeMp4AudioAt48kHz(mp4Bytes);
-    if (shouldCancel?.()) throw new Error('CLIP_CANCELLED');
+    if (predecodedAudio && predecodedAudio.numberOfFrames > 0) {
+      audioChannels = Math.max(1, Math.min(2, predecodedAudio.numberOfChannels));
+    } else {
+      decodedAudio = await decodeMp4AudioAt48kHz(mp4Bytes);
+      if (shouldCancel?.()) throw new Error('CLIP_CANCELLED');
+      if (decodedAudio && decodedAudio.length > 0) {
+        audioChannels = Math.max(1, Math.min(2, decodedAudio.numberOfChannels));
+      }
+    }
 
-    if (decodedAudio && decodedAudio.length > 0) {
-      audioChannels = Math.max(1, Math.min(2, decodedAudio.numberOfChannels));
+    if (audioChannels > 0) {
       const candidateAudio: AudioEncoderConfig = {
         codec: 'opus',
         sampleRate: OPUS_SAMPLE_RATE,
@@ -1213,10 +1318,10 @@ export const tryExportVideoRangeToWebmWebCodecs = async (
   let canvas: Any2DCanvas | null = null;
   let ctx: Any2DContext | null = null;
   const frameDrawer = needsCanvasTransform
-    ? createFrameDrawer(activePlan, cropBox, outW, outH, defaultCreateCanvas)
+    ? createFrameDrawer(activePlan, cropBox, outW, outH, createCanvas)
     : null;
   if (needsCanvasTransform) {
-    canvas = defaultCreateCanvas(outW, outH);
+    canvas = createCanvas(outW, outH);
     ctx = canvas.getContext('2d') as Any2DContext | null;
     if (!ctx) {
       frameDrawer?.dispose();
@@ -1253,13 +1358,42 @@ export const tryExportVideoRangeToWebmWebCodecs = async (
     if (shouldCancel?.()) throw new Error('CLIP_CANCELLED');
 
     // ── Step A: Encode trimmed 48kHz PCM audio -> Opus (~50-100ms) ──
-    if (decodedAudio && audioEncoderConfig) {
-      const startSample = Math.max(0, Math.floor(startSec * OPUS_SAMPLE_RATE));
-      const endSample = Math.min(
-        decodedAudio.length,
-        Math.max(startSample + 1, Math.ceil(endSec * OPUS_SAMPLE_RATE))
-      );
-      const totalAudioFrames = endSample - startSample;
+    if ((predecodedAudio || decodedAudio) && audioEncoderConfig) {
+      let totalAudioFrames = 0;
+      let startSample = 0;
+      const channelDatas: Float32Array[] = [];
+
+      if (predecodedAudio && predecodedAudio.numberOfFrames > 0) {
+        totalAudioFrames = predecodedAudio.numberOfFrames;
+        for (let ch = 0; ch < audioChannels; ch++) {
+          const chOff = ch * totalAudioFrames;
+          channelDatas.push(predecodedAudio.planar.subarray(chOff, chOff + totalAudioFrames));
+        }
+      } else if (decodedAudio) {
+        const ranges: Array<{ s: number; e: number }> = [];
+        for (const seg of segs) {
+          const s = Math.max(0, Math.floor(seg.start * OPUS_SAMPLE_RATE));
+          const e = Math.min(
+            decodedAudio.length,
+            Math.max(s + 1, Math.ceil(seg.end * OPUS_SAMPLE_RATE))
+          );
+          if (e > s) {
+            ranges.push({ s, e });
+            totalAudioFrames += e - s;
+          }
+        }
+        startSample = 0;
+        for (let ch = 0; ch < audioChannels; ch++) {
+          const src = decodedAudio.getChannelData(ch);
+          const merged = new Float32Array(totalAudioFrames);
+          let off = 0;
+          for (const r of ranges) {
+            merged.set(src.subarray(r.s, r.e), off);
+            off += r.e - r.s;
+          }
+          channelDatas.push(merged);
+        }
+      }
 
       if (totalAudioFrames > 0) {
         audioEncoder = new AudioEncoder({
@@ -1276,11 +1410,6 @@ export const tryExportVideoRangeToWebmWebCodecs = async (
         });
         audioEncoder.configure(audioEncoderConfig);
 
-        const channelDatas: Float32Array[] = [];
-        for (let ch = 0; ch < audioChannels; ch++) {
-          channelDatas.push(decodedAudio.getChannelData(ch));
-        }
-
         for (let offset = 0; offset < totalAudioFrames; offset += OPUS_CHUNK_FRAMES) {
           if (shouldCancel?.()) throw new Error('CLIP_CANCELLED');
           if (pipelineError) throw pipelineError;
@@ -1288,8 +1417,9 @@ export const tryExportVideoRangeToWebmWebCodecs = async (
           const count = Math.min(OPUS_CHUNK_FRAMES, totalAudioFrames - offset);
           const planar = new Float32Array(count * audioChannels);
           for (let ch = 0; ch < audioChannels; ch++) {
+            const srcStart = predecodedAudio ? offset : startSample + offset;
             planar.set(
-              channelDatas[ch].subarray(startSample + offset, startSample + offset + count),
+              channelDatas[ch].subarray(srcStart, srcStart + count),
               ch * count
             );
           }
@@ -1341,7 +1471,6 @@ export const tryExportVideoRangeToWebmWebCodecs = async (
     });
     videoEncoder.configure(videoEncChoice.config);
 
-    let firstKeptTsUs: number | null = null;
     let lastEncodedTsUs = -1;
     let encodedFrameCount = 0;
 
@@ -1349,15 +1478,11 @@ export const tryExportVideoRangeToWebmWebCodecs = async (
       output: (frame: VideoFrame) => {
         try {
           if (shouldCancel?.() || pipelineError || !videoEncoder) return;
-          const ts = frame.timestamp;
-          if (ts < activePlan.startUs - 5_000 || ts > activePlan.endUs + 5_000) {
+          const mappedUs = mapSourceUsToOutputUs(frame.timestamp, segs);
+          if (mappedUs === null) {
             return;
           }
-
-          if (firstKeptTsUs === null) {
-            firstKeptTsUs = ts;
-          }
-          let relUs = Math.max(0, ts - firstKeptTsUs);
+          let relUs = mappedUs;
           if (relUs <= lastEncodedTsUs) {
             relUs = lastEncodedTsUs + 1_000;
           }
@@ -1434,7 +1559,7 @@ export const tryExportVideoRangeToWebmWebCodecs = async (
         onProgress?.(baseProgress + progressSpan * ((i + 1) / totalSamples));
       }
 
-      if (nowMs() - lastYield >= YIELD_INTERVAL_MS) {
+      if (yieldToMain && nowMs() - lastYield >= YIELD_INTERVAL_MS) {
         await new Promise((r) => setTimeout(r, 0));
         lastYield = nowMs();
       }
@@ -1451,7 +1576,7 @@ export const tryExportVideoRangeToWebmWebCodecs = async (
 
     muxer.finalize();
     onProgress?.(1);
-    return new Blob([target.buffer], { type: 'video/webm' });
+    return new Uint8Array(target.buffer);
   } catch (err) {
     if (err instanceof Error && err.message === 'CLIP_CANCELLED') {
       throw err;
@@ -1486,4 +1611,12 @@ export const tryExportVideoRangeToWebmWebCodecs = async (
       canvas.height = 0;
     }
   }
+};
+
+export const tryExportVideoRangeToWebmWebCodecs = async (
+  mp4Bytes: Uint8Array,
+  options: FastClipExportOptions
+): Promise<Blob | null> => {
+  const bytes = await tryEncodeVideoRangeToWebmBytesWebCodecs(mp4Bytes, options);
+  return bytes ? bytesToBlob(bytes, 'video/webm') : null;
 };

@@ -5,20 +5,27 @@ import {
 } from './content/mp4EncodeCore';
 import {
   tryEncodeVideoRangeToGifBytesWebCodecs,
+  tryEncodeVideoRangeToWebmBytesWebCodecs,
   type NormalizedCropRect,
 } from './content/webCodecsClipExport';
 
 interface GifWorkerJob {
   id: number;
-  kind: 'gif' | 'mp4' | 'static' | 'videoClipGif';
+  kind: 'gif' | 'mp4' | 'static' | 'videoClipGif' | 'videoClipWebm';
   buffer: ArrayBuffer;
   mimeIn?: string;
   targetFormat?: 'png' | 'jpeg';
   quality?: number;
   startSec?: number;
   endSec?: number;
+  segments?: Array<{ start: number; end: number }> | null;
   fps?: number;
+  includeAudio?: boolean;
+  audioPcmBuffer?: ArrayBuffer;
+  audioChannels?: number;
+  audioFrames?: number;
   maxShortSide?: number | null;
+  allowUpscale?: boolean;
   crop?: NormalizedCropRect | null;
 }
 
@@ -128,9 +135,11 @@ workerSelf.onmessage = async (event: MessageEvent<GifWorkerJob>) => {
       const gifBytes = await tryEncodeVideoRangeToGifBytesWebCodecs(inBytes, {
         startSec: job.startSec ?? 0,
         endSec: job.endSec ?? 10,
+        segments: job.segments ?? null,
         includeAudio: false,
         fps: job.fps,
         maxShortSide: job.maxShortSide ?? null,
+        allowUpscale: Boolean(job.allowUpscale),
         crop: job.crop ?? null,
         createCanvas: (w, h) => new OffscreenCanvas(w, h),
         yieldToMain: false,
@@ -153,6 +162,66 @@ workerSelf.onmessage = async (event: MessageEvent<GifWorkerJob>) => {
               gifBytes.byteOffset + gifBytes.byteLength
             ) as ArrayBuffer);
       workerSelf.postMessage({ id: job.id, ok: true, buffer: outBuf, ext: 'gif' }, [outBuf]);
+      return;
+    }
+
+    if (job.kind === 'videoClipWebm') {
+      if (typeof OffscreenCanvas === 'undefined') {
+        throw new Error('OffscreenCanvas unavailable in worker');
+      }
+      const inBytes = new Uint8Array(job.buffer);
+      let predecodedAudio: {
+        planar: Float32Array;
+        numberOfChannels: number;
+        numberOfFrames: number;
+      } | null = null;
+      if (
+        job.includeAudio &&
+        job.audioPcmBuffer &&
+        job.audioChannels &&
+        job.audioFrames
+      ) {
+        predecodedAudio = {
+          planar: new Float32Array(job.audioPcmBuffer),
+          numberOfChannels: job.audioChannels,
+          numberOfFrames: job.audioFrames,
+        };
+      }
+      let lastReportedRatio = -1;
+      const webmBytes = await tryEncodeVideoRangeToWebmBytesWebCodecs(inBytes, {
+        startSec: job.startSec ?? 0,
+        endSec: job.endSec ?? 10,
+        segments: job.segments ?? null,
+        includeAudio: Boolean(job.includeAudio && predecodedAudio),
+        predecodedAudio,
+        maxShortSide: job.maxShortSide ?? null,
+        allowUpscale: Boolean(job.allowUpscale),
+        crop: job.crop ?? null,
+        createCanvas: (w, h) => new OffscreenCanvas(w, h),
+        yieldToMain: false,
+        onProgress: (ratio: number) => {
+          if (ratio - lastReportedRatio >= 0.02 || ratio >= 1) {
+            lastReportedRatio = ratio;
+            workerSelf.postMessage({ type: 'progress', id: job.id, ratio });
+          }
+        },
+      });
+      if (!webmBytes) {
+        workerSelf.postMessage({
+          id: job.id,
+          ok: false,
+          error: 'WebCodecs WebM unsupported in worker',
+        });
+        return;
+      }
+      const outBuf =
+        webmBytes.byteOffset === 0 && webmBytes.byteLength === webmBytes.buffer.byteLength
+          ? (webmBytes.buffer as ArrayBuffer)
+          : (webmBytes.buffer.slice(
+              webmBytes.byteOffset,
+              webmBytes.byteOffset + webmBytes.byteLength
+            ) as ArrayBuffer);
+      workerSelf.postMessage({ id: job.id, ok: true, buffer: outBuf, ext: 'webm' }, [outBuf]);
       return;
     }
 

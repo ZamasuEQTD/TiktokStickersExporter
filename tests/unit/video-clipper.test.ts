@@ -590,6 +590,56 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
     expect(document.querySelectorAll('[data-tt-video-clip-btn="true"]')).toHaveLength(0);
   });
 
+  it('injects inline Sticker button next to Copy link in TikTok Browse / Video Detail modal', async () => {
+    const { syncVideoClipButtons } = await import('../../src/content/ui/videoClipButton');
+
+    window.history.pushState({}, '', '/@te.amo.emily52/video/7714012345678901234');
+    document.body.innerHTML = `
+      <div role="dialog">
+        <div>
+          <div id="xgwrapper-2-7714012345678901234">
+            <video></video>
+          </div>
+        </div>
+        <div>
+          <div id="browse-actions-wrapper">
+            <div id="browse-action-row" style="display:flex; flex-direction:row;">
+              <div style="display:flex; flex-direction:row;">
+                <button><span data-e2e="browse-like-icon"></span><strong>96.4K</strong></button>
+                <button><span data-e2e="browse-comment-icon"></span><strong>315</strong></button>
+                <button><span data-e2e="browse-favorite-icon"></span><strong>5552</strong></button>
+              </div>
+              <div data-e2e="browse-share-group" style="display:flex; flex-direction:row;">
+                <a data-e2e="video-share-repost"></a>
+                <button aria-label="Share"></button>
+              </div>
+            </div>
+            <div id="copy-link-row" style="display:flex; flex-direction:row;">
+              <p data-e2e="browse-video-link">https://www.tiktok.com/@te.amo.emily52/video/7714012345678901234</p>
+              <button id="copy-btn" data-e2e="browse-copy">Copy link</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const onOpen = vi.fn();
+    syncVideoClipButtons(onOpen);
+    syncVideoClipButtons(onOpen); // idempotent
+
+    const buttons = document.querySelectorAll('[data-tt-video-clip-btn="true"]');
+    expect(buttons).toHaveLength(1);
+    const btn = buttons[0] as HTMLButtonElement;
+    expect(btn.dataset.layout).toBe('browse-inline');
+    expect(btn.previousElementSibling?.id).toBe('copy-btn');
+    expect(document.querySelector('#browse-action-row [data-tt-video-clip-btn="true"]')).toBeNull();
+
+    btn.click();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen.mock.calls[0][0].videoId).toBe('7714012345678901234');
+    expect(onOpen.mock.calls[0][0].videoEl).toBe(document.querySelector('video'));
+  });
+
   it('opens modal, adjusts range via handles, toggles audio/formats, and exports clip', async () => {
     const { showVideoClipperModal } = await import('../../src/content/ui/videoClipperModal');
     const mp4Bytes = buildSyntheticMp4({
@@ -654,24 +704,17 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
 
     const startHandle = document.querySelector('[data-handle="start"]') as HTMLDivElement;
     const endHandle = document.querySelector('[data-handle="end"]') as HTMLDivElement;
-    const settingsBtn = document.querySelector('[data-tt-clip-settings-btn="true"]') as HTMLButtonElement;
-    const settingsPopover = document.querySelector('[data-tt-clip-settings-popover="true"]') as HTMLDivElement;
+    const sidebar = document.querySelector('[data-tt-clip-sidebar="true"]') as HTMLDivElement;
+    const resGroup = document.querySelector('[data-tt-clip-resolution-group="true"]') as HTMLDivElement;
     const audioSwitch = document.querySelector('[role="switch"]') as HTMLButtonElement;
     const gifBtn = document.querySelector('[data-format="gif"]') as HTMLButtonElement;
     const mp4Btn = document.querySelector('[data-format="mp4"]') as HTMLButtonElement;
     const saveBtn = document.querySelector('[data-tt-clip-save-btn="true"]') as HTMLButtonElement;
 
-    // Popover starts collapsed; summary pill shows native detected resolution
-    expect(settingsPopover.style.display).toBe('none');
-    expect(settingsBtn.textContent).toContain('MP4');
-    expect(settingsBtn.textContent).toContain('576p');
-
-    // Opening popover & pressing Escape closes only the popover (not the modal)
-    settingsBtn.click();
-    expect(settingsPopover.style.display).toBe('flex');
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(settingsPopover.style.display).toBe('none');
-    expect(document.querySelector('[data-tt-video-clipper-modal="true"]')).not.toBeNull();
+    // 2-column Studio sidebar is visible immediately with MP4 selected; Resolution section is hidden when only 1 option exists
+    expect(sidebar).not.toBeNull();
+    expect(mp4Btn.dataset.selected).toBe('true');
+    expect((resGroup.parentElement as HTMLElement).style.display).toBe('none');
 
     // Nudge start +2s (Shift+ArrowRight twice) and end -3s (Shift+ArrowLeft 3 times)
     startHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true }));
@@ -680,8 +723,7 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
     endHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true }));
     endHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true }));
 
-    // Open popover -> switch to GIF disables audio switch and reveals FPS & Resolution options
-    settingsBtn.click();
+    // Switch to GIF disables audio switch and reveals FPS & Resolution options
     gifBtn.click();
     expect(audioSwitch.disabled).toBe(true);
     expect(audioSwitch.getAttribute('aria-checked')).toBe('false');
@@ -691,7 +733,8 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
     expect(res360Btn).not.toBeNull();
     fps8Btn.click();
     res360Btn.click();
-    expect(settingsBtn.textContent).toContain('GIF · 8fps · 360p');
+    expect(gifBtn.dataset.selected).toBe('true');
+    expect(fps8Btn.dataset.selected).toBe('true');
     saveBtn.click();
     await vi.waitFor(() => {
       expect(exportMock).toHaveBeenCalledTimes(1);
@@ -706,7 +749,6 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
     });
 
     // Switching back to MP4 re-enables audio switch; toggle it off (muted MP4 at Original resolution)
-    settingsBtn.click();
     mp4Btn.click();
     expect(audioSwitch.disabled).toBe(false);
     expect(audioSwitch.getAttribute('aria-checked')).toBe('true');
@@ -731,13 +773,14 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
     const frameTrack = document.querySelector('[data-tt-clip-frame-track="true"]') as HTMLDivElement;
     const frameHandle = document.querySelector('[data-handle="frame"]') as HTMLDivElement;
     const cropBtn = document.querySelector('[data-tt-clip-crop-btn="true"]') as HTMLButtonElement;
-    settingsBtn.click();
     photoModeBtn.click();
     expect(frameTrack.style.display).toBe('block');
     expect(cropBtn.disabled).toBe(false);
     frameHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true }));
     (document.querySelector('[data-frame-format="png"]') as HTMLButtonElement).click();
-    expect(settingsBtn.textContent).toContain('PNG · 576p');
+    expect(
+      (document.querySelector('[data-frame-format="png"]') as HTMLButtonElement).dataset.selected
+    ).toBe('true');
     saveBtn.click();
     await vi.waitFor(() => {
       expect(exportFrameMock).toHaveBeenCalledTimes(1);
@@ -821,19 +864,19 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
 
     const cropBtn = document.querySelector('[data-tt-clip-crop-btn="true"]') as HTMLButtonElement;
     const saveBtn = document.querySelector('[data-tt-clip-save-btn="true"]') as HTMLButtonElement;
-    const origResBtn = document.querySelector('[data-resolution="original"]') as HTMLButtonElement;
+    const sidebar = document.querySelector('[data-tt-clip-sidebar="true"]') as HTMLDivElement;
+    const resGroup = document.querySelector('[data-tt-clip-resolution-group="true"]') as HTMLDivElement;
     const mp4Btn = document.querySelector('[data-format="mp4"]') as HTMLButtonElement;
     const gifBtn = document.querySelector('[data-format="gif"]') as HTMLButtonElement;
-    // Crop button sits right beside the Save scissors action button, and native resolution label shows 576p
-    expect(cropBtn.nextElementSibling).toBe(saveBtn);
-    expect(origResBtn?.textContent).toBe('576p');
+    // Save button lives in the right sidebar, and Resolution section stays hidden on MP4 when no other tiers exist
+    expect(sidebar.contains(saveBtn)).toBe(true);
+    expect((resGroup.parentElement as HTMLElement).style.display).toBe('none');
 
     // In jsdom (no WebCodecs H.264 encoder), Crop button is auto-disabled on MP4 and enabled on GIF/WebM
     expect(cropBtn.disabled).toBe(true);
     gifBtn.click();
     expect(cropBtn.disabled).toBe(false);
 
-    const topOverlay = document.querySelector('[data-tt-clip-top-overlay="true"]') as HTMLDivElement;
     const bottomOverlay = document.querySelector('[data-tt-clip-bottom-overlay="true"]') as HTMLDivElement;
     const cropLayer = document.querySelector('[data-tt-clip-crop-layer="true"]') as HTMLDivElement;
     const cropBox = document.querySelector('[data-tt-clip-crop-box="true"]') as HTMLDivElement;
@@ -842,9 +885,8 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
     const squareBtn = document.querySelector('[data-crop-aspect="1:1"]') as HTMLButtonElement;
     const doneBtn = document.querySelector('[data-tt-clip-crop-done="true"]') as HTMLButtonElement;
 
-    // 1. Entering Crop Mode hides normal UI overlays, shows NO default crop, and keeps Done always visible
+    // 1. Entering Crop Mode hides bottom transport bar, shows NO default crop, and keeps Done always visible
     cropBtn.click();
-    expect(topOverlay.style.display).toBe('none');
     expect(bottomOverlay.style.display).toBe('none');
     expect(cropLayer.style.display).toBe('block');
     expect(cropHud.style.display).toBe('block');
@@ -856,7 +898,7 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
 
     // Confirming Done without drawing anything exits Crop Mode with no crop applied
     doneBtn.click();
-    expect(topOverlay.style.display).toBe('flex');
+    expect(bottomOverlay.style.display).toBe('flex');
     expect(cropBtn.dataset.active).toBe('false');
     expect(cropPreview.style.display).toBe('none');
 
@@ -864,7 +906,6 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
     cropBtn.click();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(document.querySelector('[data-tt-video-clipper-modal="true"]')).not.toBeNull();
-    expect(topOverlay.style.display).toBe('flex');
     expect(bottomOverlay.style.display).toBe('flex');
     expect(cropBtn.dataset.active).toBe('false');
     expect(cropPreview.style.display).toBe('none');
@@ -897,7 +938,6 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
 
     doneBtn.click();
 
-    expect(topOverlay.style.display).toBe('flex');
     expect(bottomOverlay.style.display).toBe('flex');
     expect(cropBtn.dataset.active).toBe('true');
     expect(cropPreview.style.display).toBe('block');
@@ -923,10 +963,9 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
 
     // 4. Re-enter Crop Mode and click top-left chevron-left cancel -> exits Crop Mode keeping active crop intact
     cropBtn.click();
-    expect(topOverlay.style.display).toBe('none');
+    expect(bottomOverlay.style.display).toBe('none');
     expect(cropBox.style.display).toBe('block');
     (document.querySelector('[data-tt-clip-crop-cancel="true"]') as HTMLButtonElement).click();
-    expect(topOverlay.style.display).toBe('flex');
     expect(bottomOverlay.style.display).toBe('flex');
     expect(cropBtn.dataset.active).toBe('true');
 
@@ -988,7 +1027,7 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
     });
 
     const modeSwitch = document.querySelector('[data-tt-clip-mode-switch="true"]') as HTMLDivElement;
-    const settingsBtn = document.querySelector('[data-tt-clip-settings-btn="true"]') as HTMLButtonElement;
+    const webpBtn = document.querySelector('[data-frame-format="webp"]') as HTMLButtonElement;
     const cropBtn = document.querySelector('[data-tt-clip-crop-btn="true"]') as HTMLButtonElement;
     const carouselNav = document.querySelector('[data-tt-clip-carousel-nav="true"]') as HTMLDivElement;
     const frameTrack = document.querySelector('[data-tt-clip-frame-track="true"]') as HTMLDivElement;
@@ -997,7 +1036,7 @@ describe('videoClipButton & videoClipperModal (Desktop-only UI)', () => {
     expect(frameTrack.style.display).toBe('none');
     expect(carouselNav.style.display).toBe('inline-flex');
     expect(carouselNav.textContent).toContain('1 / 2');
-    expect(settingsBtn.textContent).toContain('WebP');
+    expect(webpBtn.dataset.selected).toBe('true');
     expect(cropBtn.disabled).toBe(false);
 
     (document.querySelector('[data-tt-clip-save-btn="true"]') as HTMLButtonElement).click();

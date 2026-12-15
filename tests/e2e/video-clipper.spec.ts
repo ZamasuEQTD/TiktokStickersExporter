@@ -199,13 +199,21 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     await expect(modal).toBeVisible();
     await expect(modal.locator('[data-tt-clip-save-btn="true"]')).toBeVisible({ timeout: 8000 });
 
-    const settingsBtn = modal.locator('[data-tt-clip-settings-btn="true"]');
-    const settingsPopover = modal.locator('[data-tt-clip-settings-popover="true"]');
+    const sidebar = modal.locator('[data-tt-clip-sidebar="true"]');
     const openSettings = async () => {
-      if (!(await settingsPopover.isVisible())) {
-        await settingsBtn.click();
-        await expect(settingsPopover).toBeVisible();
-      }
+      await expect(sidebar).toBeVisible();
+    };
+    const clickSaveAndWaitForDownload = async (timeoutMs = 15000): Promise<void> => {
+      const prevCount = await page.evaluate(
+        () => ((window as any).__TRIGGERED_DOWNLOADS__ as unknown[]).length
+      );
+      await modal.locator('[data-tt-clip-save-btn="true"]').click();
+      await page.waitForFunction(
+        (before) => ((window as any).__TRIGGERED_DOWNLOADS__ as unknown[]).length > before,
+        prevCount,
+        { timeout: timeoutMs }
+      );
+      await expect(modal.locator('[data-tt-clip-save-btn="true"]')).toBeEnabled({ timeout: 5000 });
     };
 
     const previewDuration = await page.waitForFunction(() => {
@@ -238,8 +246,7 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     };
 
     // 4. Export MP4 WITH audio -> verify valid MP4 with audio AND real Chromium playback!
-    await modal.locator('[data-tt-clip-save-btn="true"]').click();
-    await expect(modal.getByText('Clip saved successfully!')).toBeVisible({ timeout: 8000 });
+    await clickSaveAndWaitForDownload(8000);
     const mp4WithAudio = await fetchLastDownloadBytes();
     expect(mp4WithAudio.filename).toMatch(/\.mp4$/);
     expect(mp4WithAudio.filename).not.toContain('-muted');
@@ -266,21 +273,20 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     expect(decodedInChromium.duration).toBeGreaterThan(1.0);
     expect(decodedInChromium.duration).toBeLessThan(2.2);
 
-    // 4b. If MP4 resize presets appeared (browser supports H.264 VideoEncoder), test 360p MP4 resize + audio copy!
+    // 4b. If MP4 resize presets appeared (browser supports H.264 VideoEncoder), test 320p MP4 resize + audio copy!
     await openSettings();
-    const mp4Res360 = modal.locator('[data-resolution="360"]');
-    const mp4H264Supported = (await mp4Res360.count()) > 0;
+    const mp4Res320 = modal.locator('[data-resolution="320"]');
+    const mp4H264Supported = (await mp4Res320.count()) > 0;
     if (mp4H264Supported) {
-      await mp4Res360.click();
-      await modal.locator('[data-tt-clip-save-btn="true"]').click();
-      await expect(modal.getByText('Clip saved successfully!')).toBeVisible({ timeout: 15000 });
+      await mp4Res320.click();
+      await clickSaveAndWaitForDownload(15000);
       const mp4Resized = await fetchLastDownloadBytes();
-      expect(mp4Resized.filename).toContain('-360p.mp4');
+      expect(mp4Resized.filename).toContain('-320p.mp4');
       const resizedProbe = probeMp4Bytes(mp4Resized.bytes);
       expect(resizedProbe.hasVideo).toBe(true);
       expect(resizedProbe.hasAudio).toBe(true);
-      expect(resizedProbe.width).toBe(360);
-      expect(resizedProbe.height).toBe(640);
+      expect(resizedProbe.width).toBe(320);
+      expect(resizedProbe.height).toBe(568);
       // Reset back to Original for muted lossless test
       await openSettings();
       await modal.locator('[data-resolution="original"]').click();
@@ -290,8 +296,7 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     await openSettings();
     await modal.locator('[role="switch"]').click();
     await expect(modal.locator('[role="switch"]')).toHaveAttribute('aria-checked', 'false');
-    await modal.locator('[data-tt-clip-save-btn="true"]').click();
-    await expect(modal.getByText('Clip saved successfully!')).toBeVisible({ timeout: 8000 });
+    await clickSaveAndWaitForDownload(8000);
     const mp4Muted = await fetchLastDownloadBytes();
     expect(mp4Muted.filename).toContain('-muted.mp4');
     const mp4MutedProbe = probeMp4Bytes(mp4Muted.bytes);
@@ -306,31 +311,28 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     await expect(modal.locator('[data-resolution="original"]')).toHaveText('540p');
     await modal.locator('[data-gif-fps="8"]').click();
     await modal.locator('[data-resolution="240"]').click();
-    await expect(settingsBtn).toContainText('GIF · 8fps · 240p');
-    await modal.locator('[data-tt-clip-save-btn="true"]').click();
-    await expect(modal.getByText('Clip saved successfully!')).toBeVisible({ timeout: 15000 });
+    await clickSaveAndWaitForDownload(15000);
     const gifOut = await fetchLastDownloadBytes();
     expect(gifOut.filename).toMatch(/-240p\.gif$/);
     expect(String.fromCharCode(...gifOut.bytes.slice(0, 6))).toBe('GIF89a');
     expect(gifOut.bytes.byteLength).toBeGreaterThan(500);
 
-    // 7. Export WebM WITH audio at 360p -> verify valid EBML WebM header AND real Chromium finite-duration decode!
+    // 7. Export WebM WITH audio at 320p -> verify valid EBML WebM header AND real Chromium finite-duration decode!
     await openSettings();
     await modal.locator('[data-format="webm"]').click();
     await expect(modal.locator('[role="switch"]')).toBeEnabled();
     await modal.locator('[role="switch"]').click(); // re-enable audio
     await expect(modal.locator('[role="switch"]')).toHaveAttribute('aria-checked', 'true');
-    await modal.locator('[data-resolution="360"]').click();
+    await modal.locator('[data-resolution="320"]').click();
     const webmStartMs = Date.now();
-    await modal.locator('[data-tt-clip-save-btn="true"]').click();
-    await expect(modal.getByText('Clip saved successfully!')).toBeVisible({ timeout: 15000 });
+    await clickSaveAndWaitForDownload(15000);
     const webmElapsedMs = Date.now() - webmStartMs;
     const webmOut = await fetchLastDownloadBytes();
-    expect(webmOut.filename).toMatch(/-360p\.webm$/);
+    expect(webmOut.filename).toMatch(/-320p\.webm$/);
     expect(webmOut.filename).not.toContain('-muted');
     expect(Array.from(webmOut.bytes.slice(0, 4))).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
     expect(webmOut.bytes.byteLength).toBeGreaterThan(500);
-    // Verify Chromium decodes our fast WebCodecs+webm-muxer 360p WebM with finite duration!
+    // Verify Chromium decodes our fast WebCodecs+webm-muxer 320p WebM with finite duration!
     const decodedWebm = await page.evaluate(async () => {
       const list = (window as any).__TRIGGERED_DOWNLOADS__ as { filename: string; href: string }[];
       const latest = list[list.length - 1];
@@ -344,8 +346,8 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
         v.src = latest.href;
       });
     });
-    expect(decodedWebm.width).toBe(360);
-    expect(decodedWebm.height).toBe(640);
+    expect(decodedWebm.width).toBe(320);
+    expect(decodedWebm.height).toBe(568);
     expect(Number.isFinite(decodedWebm.duration)).toBe(true);
     expect(decodedWebm.duration).toBeGreaterThan(1.0);
     expect(decodedWebm.duration).toBeLessThan(2.5);
@@ -355,8 +357,7 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     await openSettings();
     await modal.locator('[role="switch"]').click();
     await expect(modal.locator('[role="switch"]')).toHaveAttribute('aria-checked', 'false');
-    await modal.locator('[data-tt-clip-save-btn="true"]').click();
-    await expect(modal.getByText('Clip saved successfully!')).toBeVisible({ timeout: 15000 });
+    await clickSaveAndWaitForDownload(15000);
     const webmMutedOut = await fetchLastDownloadBytes();
     expect(webmMutedOut.filename).toContain('-muted.webm');
     expect(Array.from(webmMutedOut.bytes.slice(0, 4))).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
@@ -365,7 +366,6 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     // 8b. Spatial Crop Mode: hides normal UI with no default crop, top-left chevron cancel, top-right 1:1 toggle,
     //     HUD hides while dragging/resizing, restores UI, and crops GIF/WebM/MP4/Photo
     const cropBtn = modal.locator('[data-tt-clip-crop-btn="true"]');
-    const topOverlay = modal.locator('[data-tt-clip-top-overlay="true"]');
     const bottomOverlay = modal.locator('[data-tt-clip-bottom-overlay="true"]');
     const cropLayer = modal.locator('[data-tt-clip-crop-layer="true"]');
     const cropBox = modal.locator('[data-tt-clip-crop-box="true"]');
@@ -373,7 +373,6 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     const squareToggle = modal.locator('[data-crop-aspect="1:1"]');
 
     await cropBtn.click();
-    await expect(topOverlay).toBeHidden();
     await expect(bottomOverlay).toBeHidden();
     await expect(cropBox).toBeHidden();
     await expect(modal.locator('[data-tt-clip-crop-cancel="true"]')).toBeVisible();
@@ -399,7 +398,6 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     await expect(cropHud).toHaveAttribute('data-hidden', 'false');
 
     await modal.locator('[data-tt-clip-crop-done="true"]').click();
-    await expect(topOverlay).toBeVisible();
     await expect(bottomOverlay).toBeVisible();
     await expect(cropBtn).toHaveAttribute('data-active', 'true');
     await expect(modal.locator('[data-tt-clip-crop-preview="true"]')).toBeVisible();
@@ -408,8 +406,7 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     await openSettings();
     await modal.locator('[data-format="gif"]').click();
     await modal.locator('[data-resolution="original"]').click();
-    await modal.locator('[data-tt-clip-save-btn="true"]').click();
-    await expect(modal.getByText('Clip saved successfully!')).toBeVisible({ timeout: 15000 });
+    await clickSaveAndWaitForDownload(15000);
     const croppedGif = await fetchLastDownloadBytes();
     expect(croppedGif.filename).toContain('-crop');
     expect(String.fromCharCode(...croppedGif.bytes.slice(0, 6))).toBe('GIF89a');
@@ -424,8 +421,7 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     await openSettings();
     await modal.locator('[data-format="webm"]').click();
     await modal.locator('[data-resolution="original"]').click();
-    await modal.locator('[data-tt-clip-save-btn="true"]').click();
-    await expect(modal.getByText('Clip saved successfully!')).toBeVisible({ timeout: 15000 });
+    await clickSaveAndWaitForDownload(15000);
     const croppedWebm = await fetchLastDownloadBytes();
     expect(croppedWebm.filename).toContain('-crop');
     expect(Array.from(croppedWebm.bytes.slice(0, 4))).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
@@ -452,8 +448,7 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
       await openSettings();
       await modal.locator('[data-format="mp4"]').click();
       await modal.locator('[role="switch"]').click(); // re-enable audio
-      await modal.locator('[data-tt-clip-save-btn="true"]').click();
-      await expect(modal.getByText('Clip saved successfully!')).toBeVisible({ timeout: 15000 });
+      await clickSaveAndWaitForDownload(15000);
       const croppedMp4 = await fetchLastDownloadBytes();
       expect(croppedMp4.filename).toContain('-crop');
       expect(croppedMp4.filename).toMatch(/\.mp4$/);
@@ -466,13 +461,11 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
       expect(Math.abs(croppedMp4Probe.width - croppedMp4Probe.height)).toBeLessThanOrEqual(2);
     }
 
-    // 8c. Photo mode (Single-Frame capture): switch to Photo inside popover, export cropped 1:1 WebP & PNG, decode in Chromium!
+    // 8c. Photo mode (Single-Frame capture): switch to Photo in sidebar, export cropped 1:1 WebP & PNG, decode in Chromium!
     await openSettings();
     await modal.locator('[data-editor-mode="photo"]').click();
     await expect(modal.locator('[data-tt-clip-frame-track="true"]')).toBeVisible();
-    await expect(settingsBtn).toContainText('WebP');
-    await modal.locator('[data-tt-clip-save-btn="true"]').click();
-    await expect(modal.getByText('Image saved successfully!')).toBeVisible({ timeout: 8000 });
+    await clickSaveAndWaitForDownload(8000);
     const croppedWebpFrame = await fetchLastDownloadBytes();
     expect(croppedWebpFrame.filename).toContain('-crop');
     expect(croppedWebpFrame.filename).toMatch(/\.webp$/);
@@ -481,8 +474,7 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
 
     await openSettings();
     await modal.locator('[data-frame-format="png"]').click();
-    await modal.locator('[data-tt-clip-save-btn="true"]').click();
-    await expect(modal.getByText('Image saved successfully!')).toBeVisible({ timeout: 8000 });
+    await clickSaveAndWaitForDownload(8000);
     const croppedPngFrame = await fetchLastDownloadBytes();
     expect(croppedPngFrame.filename).toContain('-crop');
     expect(croppedPngFrame.filename).toMatch(/\.png$/);
@@ -517,15 +509,13 @@ test.describe('Desktop TikTok Video Clipper E2E (MP4, WebM, GIF)', () => {
     });
     await openSettings();
     await modal.locator('[data-format="gif"]').click();
-    await modal.locator('[data-tt-clip-save-btn="true"]').click();
-    await expect(modal.getByText('Clip saved successfully!')).toBeVisible({ timeout: 15000 });
+    await clickSaveAndWaitForDownload(15000);
     const fallbackGif = await fetchLastDownloadBytes();
     expect(String.fromCharCode(...fallbackGif.bytes.slice(0, 6))).toBe('GIF89a');
 
     await openSettings();
     await modal.locator('[data-format="webm"]').click();
-    await modal.locator('[data-tt-clip-save-btn="true"]').click();
-    await expect(modal.getByText('Clip saved successfully!')).toBeVisible({ timeout: 15000 });
+    await clickSaveAndWaitForDownload(15000);
     const fallbackWebm = await fetchLastDownloadBytes();
     expect(Array.from(fallbackWebm.bytes.slice(0, 4))).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
 

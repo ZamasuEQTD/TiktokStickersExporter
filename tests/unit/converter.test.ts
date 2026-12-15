@@ -1,4 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.mock('webextension-polyfill', () => ({
+  default: {
+    runtime: {
+      getURL: (p: string) => `chrome-extension://mock-id/${p}`,
+      sendMessage: vi.fn(),
+    },
+  },
+}));
 import {
   base64ToBytes,
   convertAnimatedStickerToMp4,

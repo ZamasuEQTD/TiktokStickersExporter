@@ -1,6 +1,6 @@
 import { isMobileDevice } from '../device';
 import { t } from '../i18n';
-import { CSS_CLASSES, TIKTOK_SELECTORS } from '../selectors';
+import { CSS_CLASSES, STORAGE_KEYS, TIKTOK_SELECTORS } from '../selectors';
 import { ensureModalAnimationsStyle } from '../styles';
 import { resolveVideoClipContext, type VideoClipContext } from '../videoSource';
 import { createSvgElement, SVG_STICKER_SMILE, SVG_STICKER_SMILE_SM } from './icons';
@@ -11,6 +11,33 @@ const ALL_ACTION_ANCHORS_SELECTOR = [
   TIKTOK_SELECTORS.videoActionShareAnchors,
   TIKTOK_SELECTORS.videoActionFallbackAnchors,
 ].join(', ');
+
+const isClipperNewBadgeSeen = (): boolean => {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.seenClipperNewBadge) === '1';
+  } catch {
+    return true;
+  }
+};
+
+const dismissClipperNewBadges = (): void => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.seenClipperNewBadge, '1');
+  } catch {
+    // Ignore storage errors
+  }
+  const badges = document.querySelectorAll('.tt-clip-new-badge');
+  for (const el of Array.from(badges)) {
+    el.remove();
+  }
+};
+
+const createClipperNewBadge = (): HTMLSpanElement => {
+  const badge = document.createElement('span');
+  badge.className = 'tt-new-feature-badge tt-clip-new-badge';
+  badge.textContent = t('badgeNew');
+  return badge;
+};
 
 const isHiddenElement = (el: HTMLElement): boolean => {
   if (el.hidden) return true;
@@ -228,20 +255,95 @@ export const syncVideoClipButtons = (onOpenClipper: OnOpenVideoClipper): void =>
     if (!found) continue;
 
     const { container, referenceItem } = found;
-    if (processedBars.has(container)) continue;
+    let alreadyCovered = false;
+    for (const bar of processedBars) {
+      if (bar === container || bar.contains(container) || container.contains(bar)) {
+        alreadyCovered = true;
+        break;
+      }
+    }
+    if (alreadyCovered) continue;
     processedBars.add(container);
 
     const existingBtn = container.querySelector(
       `:scope > .${CSS_CLASSES.videoClipActionBtn}`
     ) as HTMLButtonElement | null;
-    if (existingBtn) {
-      continue;
-    }
 
     const { isHorizontal, isBareIcon, circleSize, iconPx, isLightTheme } = detectActionBarLayout(
       container,
       referenceItem
     );
+
+    // In TikTok's Browse / Video Detail Modal, the horizontal action bar (like, comment,
+    // favorite + 6 share icons) fills 100% of the right panel width, so appending a 10th
+    // icon there gets clipped off-screen. Place a clean inline Sticker button right next
+    // to the sibling "Copy link" button instead (where the URL text truncates cleanly).
+    let browseCopyBtn: HTMLElement | null = null;
+    if (isHorizontal) {
+      let ancestor: HTMLElement | null = container.parentElement;
+      for (let depth = 0; depth < 2 && ancestor && ancestor !== document.body; depth++) {
+        if (ancestor.querySelector('video')) break;
+        const candidate = ancestor.querySelector('[data-e2e="browse-copy"]') as HTMLElement | null;
+        if (candidate) {
+          browseCopyBtn = candidate;
+          break;
+        }
+        ancestor = ancestor.parentElement;
+      }
+    }
+    const useBrowseInline =
+      Boolean(browseCopyBtn) &&
+      !isHiddenElement(browseCopyBtn as HTMLElement) &&
+      Boolean(browseCopyBtn?.parentElement);
+
+    if (useBrowseInline && browseCopyBtn?.parentElement) {
+      if (existingBtn) {
+        existingBtn.remove();
+      }
+      if (browseCopyBtn.parentElement.querySelector(`:scope > .${CSS_CLASSES.videoClipActionBtn}`)) {
+        continue;
+      }
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = CSS_CLASSES.videoClipActionBtn;
+      btn.dataset.ttVideoClipBtn = 'true';
+      btn.dataset.theme = isLightTheme ? 'light' : 'dark';
+      btn.dataset.layout = 'browse-inline';
+      btn.dataset.bare = 'true';
+      const tooltipText = t('clipVideoTooltip');
+      btn.title = tooltipText;
+      btn.setAttribute('aria-label', tooltipText);
+
+      const svgEl = createSvgElement(SVG_STICKER_SMILE_SM);
+      svgEl.setAttribute('width', '16');
+      svgEl.setAttribute('height', '16');
+      btn.appendChild(svgEl);
+
+      const label = document.createElement('span');
+      label.className = 'tt-video-clip-label';
+      label.textContent = t('clipVideoShort');
+      btn.appendChild(label);
+
+      if (!isClipperNewBadgeSeen()) {
+        btn.appendChild(createClipperNewBadge());
+      }
+
+      btn.addEventListener('click', (e: MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dismissClipperNewBadges();
+        const ctx = resolveVideoClipContext(container);
+        onOpenClipper(ctx);
+      });
+
+      browseCopyBtn.insertAdjacentElement('afterend', btn);
+      continue;
+    }
+
+    if (existingBtn) {
+      continue;
+    }
 
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -275,9 +377,14 @@ export const syncVideoClipButtons = (onOpenClipper: OnOpenVideoClipper): void =>
       btn.appendChild(label);
     }
 
+    if (!isClipperNewBadgeSeen()) {
+      btn.appendChild(createClipperNewBadge());
+    }
+
     btn.addEventListener('click', (e: MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      dismissClipperNewBadges();
       const ctx = resolveVideoClipContext(container);
       onOpenClipper(ctx);
     });

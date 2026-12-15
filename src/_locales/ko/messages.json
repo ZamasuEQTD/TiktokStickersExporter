@@ -559,5 +559,29 @@
   },
   "clipFrameSavedSuccess": {
     "message": "이미지가 저장되었습니다!"
+  },
+  "clipDownloadSticker": {
+    "message": "스티커 다운로드"
+  },
+  "clipSettingsPreset": {
+    "message": "프리셋"
+  },
+  "clipSplitAtPlayhead": {
+    "message": "재생 위치에서 분할"
+  },
+  "clipResetSegments": {
+    "message": "초기화"
+  },
+  "filterMediaStatic": {
+    "message": "정지"
+  },
+  "hubFilterCreated": {
+    "message": "생성됨"
+  },
+  "hubSelectSources": {
+    "message": "선택"
+  },
+  "badgeNew": {
+    "message": "신규"
   }
 }

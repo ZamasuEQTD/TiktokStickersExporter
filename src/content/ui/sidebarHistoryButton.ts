@@ -1,8 +1,10 @@
 import { isMobileDevice } from '../device';
 import { t } from '../i18n';
-import { ELEMENT_IDS, TIKTOK_SELECTORS } from '../selectors';
+import { ELEMENT_IDS, STORAGE_KEYS, TIKTOK_SELECTORS } from '../selectors';
 import { ensureModalAnimationsStyle } from '../styles';
-import { createSvgElement, SVG_STICKY_GRID } from './icons';
+import { createSvgElement } from './icons';
+
+const SVG_STICKY_GRID_GRADIENT = `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="url(#ttStickyNavGrad)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="ttStickyNavGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#25f4ee"/><stop offset="55%" stop-color="#ff4d79"/><stop offset="100%" stop-color="#fe2c55"/></linearGradient></defs><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><path d="M15.5 13.5H19a2 2 0 0 1 2 2v2L17.5 21h-2a2 2 0 0 1-2-2v-3.5a2 2 0 0 1 2-2Z"/><path class="tt-sticky-peel" d="M17.5 21v-2.5a1 1 0 0 1 1-1H21"/></svg>`;
 
 interface SideNavSlot {
   listContainer: HTMLElement;
@@ -241,10 +243,24 @@ export const findTikTokSideNavSlot = (): SideNavSlot | null => {
 
     const listRect = listContainer.getBoundingClientRect();
     const itemRect = insertAfterItem.getBoundingClientRect();
-    const effectiveWidth = listRect.width > 0 ? listRect.width : itemRect.width;
+    let effectiveWidth = listRect.width > 0 ? listRect.width : itemRect.width;
+    // TikTok collapses the outer rail (e.g. 72px on /messages) while keeping the inner list 240px wide
+    let anc: HTMLElement | null = listContainer.parentElement;
+    for (let d = 0; d < 4 && anc && anc !== document.body; d++) {
+      const aw = anc.getBoundingClientRect().width;
+      if (aw > 0 && (effectiveWidth === 0 || aw < effectiveWidth)) {
+        effectiveWidth = aw;
+      }
+      anc = anc.parentElement;
+    }
+
+    const onMessagesCollapsed =
+      typeof window !== 'undefined' && window.location.pathname.startsWith('/messages');
 
     let isCollapsed: boolean;
-    if (effectiveWidth > 0) {
+    if (onMessagesCollapsed) {
+      isCollapsed = true;
+    } else if (effectiveWidth > 0) {
       isCollapsed = effectiveWidth <= 124;
     } else {
       const sampleText = (insertAfterItem.textContent || '').trim();
@@ -278,7 +294,7 @@ const showSidebarTooltip = (anchor: HTMLElement): void => {
   const tip = document.createElement('div');
   tip.id = ELEMENT_IDS.sidebarHistoryTooltip;
   tip.className = 'tt-sidebar-history-tooltip';
-  tip.textContent = t('downloadHistoryTitle');
+  tip.textContent = 'Sticky';
   tip.style.setProperty('position', 'fixed', 'important');
   tip.style.setProperty('left', `${Math.round(rect.right + 10)}px`, 'important');
   tip.style.setProperty('top', `${Math.round(rect.top + rect.height / 2)}px`, 'important');
@@ -374,8 +390,10 @@ const applySidebarButtonLayout = (
     const refIcon = slot.referenceItem.querySelector('svg');
     const refIconRect = refIcon?.getBoundingClientRect();
     if (refIconRect && refIconRect.width > 0) {
-      const computedInset = Math.round(refIconRect.left - refRect.left);
-      if (computedInset >= 0 && computedInset <= 28) {
+      // Align our 24px iconWrap to the exact horizontal center of TikTok's reference icon
+      const refCenterX = refIconRect.left + refIconRect.width / 2 - refRect.left;
+      const computedInset = Math.round(refCenterX - 12);
+      if (computedInset >= 0 && computedInset <= 32) {
         expandedPadLeft = computedInset;
       }
       const refTextEl = Array.from(slot.referenceItem.querySelectorAll('span, p, div')).find(
@@ -389,8 +407,9 @@ const applySidebarButtonLayout = (
       );
       if (refTextEl) {
         const textRect = refTextEl.getBoundingClientRect();
-        const measuredGap = Math.round(textRect.left - refIconRect.right);
-        if (measuredGap >= 6 && measuredGap <= 24) {
+        // Match the exact left edge of TikTok's sibling label text
+        const measuredGap = Math.round(textRect.left - (refRect.left + expandedPadLeft + 24));
+        if (measuredGap >= 6 && measuredGap <= 28) {
           expandedGap = measuredGap;
         }
         try {
@@ -462,14 +481,42 @@ const applySidebarButtonLayout = (
   labelSpan.style.setProperty('visibility', 'visible', 'important');
   labelSpan.textContent = t('downloadHistoryNavLabel');
 
-  btn.title = t('downloadHistoryTitle');
-  btn.setAttribute('aria-label', t('downloadHistoryTitle'));
+  const badgeEl = btn.querySelector('.tt-sidebar-history-badge') as HTMLSpanElement | null;
+  if (badgeEl) {
+    let seenHubBadge = false;
+    try {
+      seenHubBadge = localStorage.getItem(STORAGE_KEYS.seenHubNewBadge) === '1';
+    } catch {
+      seenHubBadge = false;
+    }
+    badgeEl.style.setProperty(
+      'display',
+      slot.isCollapsed || seenHubBadge ? 'none' : 'inline-flex',
+      'important'
+    );
+  }
+
+  btn.title = 'Sticky';
+  btn.setAttribute('aria-label', 'Sticky');
   applySidebarButtonVisualState(btn);
 };
 
 export const setSidebarHistoryButtonActive = (active: boolean): void => {
   isHistoryModalActive = active;
-  if (active) hideSidebarTooltip();
+  if (active) {
+    hideSidebarTooltip();
+    try {
+      localStorage.setItem(STORAGE_KEYS.seenHubNewBadge, '1');
+    } catch {
+      // Ignore storage errors
+    }
+    const badgeEl = document.querySelector(
+      `#${ELEMENT_IDS.sidebarHistoryButton} .tt-sidebar-history-badge`
+    ) as HTMLElement | null;
+    if (badgeEl) {
+      badgeEl.style.setProperty('display', 'none', 'important');
+    }
+  }
   const btn = document.getElementById(ELEMENT_IDS.sidebarHistoryButton) as HTMLButtonElement | null;
   if (btn) {
     btn.dataset.active = String(active);
@@ -553,13 +600,19 @@ export const syncSidebarHistoryButton = (onOpenHistory: () => void): void => {
 
     iconWrap = document.createElement('span');
     iconWrap.className = 'tt-sidebar-history-icon';
-    iconWrap.appendChild(createSvgElement(SVG_STICKY_GRID));
+    iconWrap.appendChild(createSvgElement(SVG_STICKY_GRID_GRADIENT));
 
     labelSpan = document.createElement('span');
     labelSpan.className = 'tt-sidebar-history-label';
 
+    const badgeSpan = document.createElement('span');
+    badgeSpan.className = 'tt-sidebar-history-badge tt-new-feature-badge';
+    badgeSpan.textContent = t('badgeNew');
+    badgeSpan.style.setProperty('margin-left', 'auto', 'important');
+
     btn.appendChild(iconWrap);
     btn.appendChild(labelSpan);
+    btn.appendChild(badgeSpan);
 
     const capturedBtn = btn;
     btn.addEventListener('mouseenter', () => {

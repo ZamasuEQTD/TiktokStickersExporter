@@ -559,5 +559,29 @@
   },
   "clipFrameSavedSuccess": {
     "message": "画像を保存しました！"
+  },
+  "clipDownloadSticker": {
+    "message": "ステッカーを保存"
+  },
+  "clipSettingsPreset": {
+    "message": "プリセット"
+  },
+  "clipSplitAtPlayhead": {
+    "message": "再生位置で分割"
+  },
+  "clipResetSegments": {
+    "message": "リセット"
+  },
+  "filterMediaStatic": {
+    "message": "静止画"
+  },
+  "hubFilterCreated": {
+    "message": "作成済み"
+  },
+  "hubSelectSources": {
+    "message": "選択"
+  },
+  "badgeNew": {
+    "message": "新着"
   }
 }

@@ -1,6 +1,12 @@
 import browser from 'webextension-polyfill';
-import { bytesToBlob, readBlobBytes } from './converter';
-import { base64ToBytes } from './gifEncodeCore';
+import { ArrayBufferTarget, Muxer } from 'webm-muxer';
+import {
+  bytesToBlob,
+  convertAnimatedStickerToMp4Bytes,
+  isAnimatedStickerBlob,
+  readBlobBytes,
+} from './converter';
+import { base64ToBytes, getImageDecoderCtor } from './gifEncodeCore';
 import { probeMp4Bytes } from './mp4Trimmer';
 import { isMp4Bytes } from './mp4Writer';
 import {
@@ -26,6 +32,9 @@ export interface VideoClipContext {
   /** Non-empty when the TikTok post is a photo or photo carousel (Photo Mode). */
   photoUrls?: string[];
   initialPhotoIndex?: number;
+  /** Optional local Blob (e.g. from Sticky Hub or local cache) for instant offline editing. */
+  localBlob?: Blob;
+  localBlobExt?: string;
 }
 
 export interface LoadedClipVideo {
@@ -154,7 +163,13 @@ const findMostVisibleVideo = (): HTMLVideoElement | null => {
 
 const isCandidatePhotoImg = (img: HTMLImageElement, actionBar: HTMLElement): boolean => {
   if (actionBar.contains(img)) return false;
-  if (img.closest('[data-e2e*="avatar"], [class*="Avatar"], [class*="avatar"]')) return false;
+  if (
+    img.closest(
+      '[data-e2e*="avatar"], [class*="Avatar"], [class*="avatar"], [data-e2e*="comment"], [class*="Comment"], [data-e2e*="user-post"], [class*="CreatorVideo"]'
+    )
+  ) {
+    return false;
+  }
   const src = (img.currentSrc || img.src || '').trim();
   if (!src || (!src.startsWith('http://') && !src.startsWith('https://') && !src.startsWith('blob:') && !src.startsWith('data:'))) {
     return false;
@@ -258,15 +273,29 @@ const findEnclosingVideoAndContainer = (
   photoUrls: string[];
   initialPhotoIndex: number;
 } => {
+  const enclosingDialog = actionBar.closest('[role="dialog"]') as HTMLElement | null;
+  const isExplicitVideoRoute =
+    typeof window !== 'undefined' && window.location.pathname.includes('/video/');
   let node: HTMLElement | null = actionBar;
 
   for (let depth = 0; depth < 12 && node && node !== document.body; depth++) {
     const allVideos = Array.from(node.querySelectorAll('video')) as HTMLVideoElement[];
     const visualVideos = allVideos.filter(isVisualVideo);
 
+    // In TikTok's Browse / Video Detail Modal (role="dialog"), the action bar lives in
+    // the right-side comments panel while the <video> / carousel lives in the left sibling
+    // pane. Never stop early on comment/creator thumbnails before reaching the dialog root!
+    const insideRightPanelBeforeDialog =
+      Boolean(enclosingDialog) && node !== enclosingDialog && enclosingDialog!.contains(node);
+
     // If this container is explicitly a Photo Mode / carousel post, prefer its photos
     // even if TikTok mounted a hidden/audio-only <video> for background music.
-    if (node !== actionBar && (visualVideos.length === 0 || isExplicitPhotoPost(node))) {
+    if (
+      node !== actionBar &&
+      !insideRightPanelBeforeDialog &&
+      !isExplicitVideoRoute &&
+      (visualVideos.length === 0 || isExplicitPhotoPost(node))
+    ) {
       const photos = extractPhotoSlidesFromContainer(node, actionBar);
       if (photos.photoUrls.length > 0 && (visualVideos.length === 0 || isExplicitPhotoPost(node))) {
         return {
@@ -531,6 +560,205 @@ const fetchValidMp4Bytes = async (
 
 const waitMs = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+const tryEncodeAnimatedStickerBlobToWebm = async (
+  blob: Blob,
+  ext: string,
+  signal?: AbortSignal
+): Promise<{ blob: Blob; durationSec: number; width: number; height: number } | null> => {
+  const ImageDecoderCtor = getImageDecoderCtor();
+  if (!ImageDecoderCtor || typeof VideoEncoder !== 'function' || typeof VideoFrame !== 'function') {
+    return null;
+  }
+  const mime =
+    blob.type && blob.type.startsWith('image/')
+      ? blob.type
+      : ext === 'gif'
+        ? 'image/gif'
+        : 'image/webp';
+  if (typeof ImageDecoderCtor.isTypeSupported === 'function') {
+    const ok = await ImageDecoderCtor.isTypeSupported(mime).catch(() => false);
+    if (!ok) return null;
+  }
+
+  let decoder: InstanceType<NonNullable<typeof ImageDecoderCtor>> | null = null;
+  let encoder: VideoEncoder | null = null;
+  try {
+    const bytes = await readBlobBytes(blob);
+    if (signal?.aborted) return null;
+    decoder = new ImageDecoderCtor({ data: bytes, type: mime });
+    await decoder.tracks.ready;
+    const track = decoder.tracks.selectedTrack;
+    const frameCount = track?.frameCount ?? 0;
+    if (frameCount < 2) return null;
+
+    const firstRes = await decoder.decode({ frameIndex: 0 });
+    const firstFrame = firstRes.image;
+    const rawW = firstFrame.displayWidth || firstFrame.codedWidth || 320;
+    const rawH = firstFrame.displayHeight || firstFrame.codedHeight || 320;
+    const width = Math.max(16, Math.round(rawW / 2) * 2);
+    const height = Math.max(16, Math.round(rawH / 2) * 2);
+
+    const encConfig: VideoEncoderConfig = {
+      codec: 'vp8',
+      width,
+      height,
+      bitrate: Math.max(600_000, Math.min(3_000_000, width * height * 4)),
+      framerate: 30,
+    };
+    const sup = await VideoEncoder.isConfigSupported(encConfig).catch(() => null);
+    if (!sup?.supported) {
+      firstFrame.close();
+      return null;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      firstFrame.close();
+      return null;
+    }
+
+    const target = new ArrayBufferTarget();
+    const muxer = new Muxer({
+      target,
+      video: { codec: 'V_VP8', width, height },
+      firstTimestampBehavior: 'offset',
+    });
+
+    let encErr: Error | null = null;
+    encoder = new VideoEncoder({
+      output: (chunk, meta) => {
+        try {
+          muxer.addVideoChunk(chunk, meta);
+        } catch (err) {
+          encErr = err instanceof Error ? err : new Error(String(err));
+        }
+      },
+      error: (err) => {
+        encErr = err instanceof Error ? err : new Error(String(err));
+      },
+    });
+    encoder.configure(encConfig);
+
+    let tsUs = 0;
+    const maxFrames = Math.min(frameCount, 300);
+    for (let i = 0; i < maxFrames; i++) {
+      if (signal?.aborted || encErr) {
+        if (i === 0) firstFrame.close();
+        return null;
+      }
+      const img = i === 0 ? firstFrame : (await decoder.decode({ frameIndex: i })).image;
+      const durUs = Math.max(20_000, img.duration && img.duration > 0 ? img.duration : 80_000);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img as unknown as CanvasImageSource, 0, 0, width, height);
+      img.close();
+
+      const vf = new VideoFrame(canvas, { timestamp: tsUs, duration: durUs });
+      try {
+        encoder.encode(vf, { keyFrame: i === 0 || i % 30 === 0 });
+      } finally {
+        vf.close();
+      }
+      tsUs += durUs;
+    }
+
+    await encoder.flush();
+    muxer.finalize();
+    canvas.width = 0;
+    canvas.height = 0;
+    if (encErr || target.buffer.byteLength === 0) return null;
+
+    return {
+      blob: new Blob([target.buffer], { type: 'video/webm' }),
+      durationSec: Math.max(0.1, tsUs / 1_000_000),
+      width,
+      height,
+    };
+  } catch {
+    return null;
+  } finally {
+    try {
+      decoder?.close();
+    } catch {
+      // Ignore
+    }
+    try {
+      if (encoder && encoder.state !== 'closed') encoder.close();
+    } catch {
+      // Ignore
+    }
+  }
+};
+
+const tryLoadAnimatedStickerAsVideo = async (
+  blob: Blob,
+  ext: string,
+  videoId: string | null,
+  signal?: AbortSignal
+): Promise<LoadedClipVideo | null> => {
+  const isAnim = await isAnimatedStickerBlob(blob, ext).catch(() => false);
+  if (!isAnim || signal?.aborted) return null;
+
+  // 1) Try H.264 MP4 conversion (Chrome) -> full mp4-bytes pipeline
+  try {
+    const mp4Bytes = await convertAnimatedStickerToMp4Bytes(blob, {
+      shouldCancel: () => Boolean(signal?.aborted),
+    });
+    if (mp4Bytes && mp4Bytes.byteLength > 0 && !signal?.aborted) {
+      let durationSec = 0;
+      let width = 0;
+      let height = 0;
+      try {
+        const probe = probeMp4Bytes(mp4Bytes);
+        durationSec = probe.durationSec;
+        width = probe.width;
+        height = probe.height;
+      } catch {
+        // Fallback to video element metadata
+      }
+      const mp4Blob = bytesToBlob(mp4Bytes, 'video/mp4');
+      return {
+        videoId: videoId || String(Date.now()),
+        author: '',
+        desc: '',
+        mp4Bytes,
+        objectUrl: URL.createObjectURL(mp4Blob),
+        fallbackVideoEl: null,
+        durationSec,
+        width,
+        height,
+        hasAudio: false,
+        sourceMode: 'mp4-bytes',
+      };
+    }
+  } catch {
+    // Fall through to VP8 WebM (Firefox)
+  }
+
+  // 2) Fallback: VP8 WebM via WebCodecs + webm-muxer (Firefox 130+)
+  const webmRes = await tryEncodeAnimatedStickerBlobToWebm(blob, ext, signal);
+  if (webmRes && !signal?.aborted) {
+    return {
+      videoId: videoId || String(Date.now()),
+      author: '',
+      desc: '',
+      mp4Bytes: null,
+      objectUrl: URL.createObjectURL(webmRes.blob),
+      fallbackVideoEl: null,
+      durationSec: webmRes.durationSec,
+      width: webmRes.width,
+      height: webmRes.height,
+      hasAudio: false,
+      sourceMode: 'live-element',
+    };
+  }
+
+  return null;
+};
+
 /**
  * Resolves metadata and downloads the source MP4 for the clicked TikTok video.
  * Falls back gracefully to the live `<video>` element if MP4 bytes cannot be fetched directly.
@@ -539,6 +767,90 @@ export const loadClipVideo = async (
   ctx: VideoClipContext,
   signal?: AbortSignal
 ): Promise<LoadedClipVideo> => {
+  // Fast path: local Blob (from Sticky Hub or local sticker cache) — instant offline editing
+  if (ctx.localBlob && ctx.localBlob.size > 0) {
+    const ext = (ctx.localBlobExt || '').toLowerCase();
+    const isVideoBlob =
+      ctx.localBlob.type.startsWith('video/') || ext === 'mp4' || ext === 'webm';
+    if (isVideoBlob) {
+      const bytes = await readBlobBytes(ctx.localBlob);
+      if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      const objectUrl = URL.createObjectURL(ctx.localBlob);
+      if (isMp4Bytes(bytes)) {
+        let durationSec = 0;
+        let width = ctx.videoEl?.videoWidth || 0;
+        let height = ctx.videoEl?.videoHeight || 0;
+        let hasAudio = true;
+        try {
+          const probe = probeMp4Bytes(bytes);
+          if (probe.durationSec > 0) durationSec = probe.durationSec;
+          if (probe.width > 0) width = probe.width;
+          if (probe.height > 0) height = probe.height;
+          hasAudio = probe.hasAudio;
+        } catch {
+          // Fallback to preview <video> metadata
+        }
+        return {
+          videoId: ctx.videoId || String(Date.now()),
+          author: '',
+          desc: '',
+          mp4Bytes: bytes,
+          objectUrl,
+          fallbackVideoEl: ctx.videoEl,
+          durationSec,
+          width,
+          height,
+          hasAudio,
+          sourceMode: 'mp4-bytes',
+        };
+      }
+      return {
+        videoId: ctx.videoId || String(Date.now()),
+        author: '',
+        desc: '',
+        mp4Bytes: null,
+        objectUrl,
+        fallbackVideoEl: ctx.videoEl,
+        durationSec:
+          ctx.videoEl && Number.isFinite(ctx.videoEl.duration) ? ctx.videoEl.duration : 0,
+        width: ctx.videoEl?.videoWidth || 0,
+        height: ctx.videoEl?.videoHeight || 0,
+        hasAudio: true,
+        sourceMode: 'live-element',
+      };
+    }
+
+    const animLoaded = await tryLoadAnimatedStickerAsVideo(
+      ctx.localBlob,
+      ext || 'webp',
+      ctx.videoId,
+      signal
+    );
+    if (animLoaded) {
+      return animLoaded;
+    }
+
+    const objectUrl = URL.createObjectURL(ctx.localBlob);
+    return {
+      videoId: ctx.videoId || String(Date.now()),
+      author: '',
+      desc: '',
+      mp4Bytes: null,
+      objectUrl,
+      fallbackVideoEl: null,
+      durationSec: 0,
+      width: 0,
+      height: 0,
+      hasAudio: false,
+      sourceMode: 'photo',
+      mediaType: 'photo',
+      photoUrls: [objectUrl],
+      initialPhotoIndex: 0,
+    };
+  }
+
   // Fast path: TikTok Photo / Photo Carousel post (no <video> stream)
   if (!ctx.videoEl && ctx.photoUrls && ctx.photoUrls.length > 0) {
     const initialIdx = Math.max(
@@ -552,6 +864,24 @@ export const loadClipVideo = async (
         URL.revokeObjectURL(objectUrl);
       }
       throw new DOMException('Aborted', 'AbortError');
+    }
+    // If editing a single animated WebP/GIF sticker (e.g. from Chat/Comments), open it in Animated mode with timeline!
+    if (ctx.photoUrls.length === 1 && objectUrl.startsWith('blob:')) {
+      try {
+        const fetchedBlob = await fetch(objectUrl).then((r) => r.blob());
+        const animLoaded = await tryLoadAnimatedStickerAsVideo(
+          fetchedBlob,
+          /\.gif(\?|$)/i.test(activeUrl) ? 'gif' : 'webp',
+          ctx.videoId,
+          signal
+        );
+        if (animLoaded) {
+          if (objectUrl !== activeUrl) URL.revokeObjectURL(objectUrl);
+          return animLoaded;
+        }
+      } catch {
+        // Fall back to static photo mode
+      }
     }
     return {
       videoId: ctx.videoId || String(Date.now()),

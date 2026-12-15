@@ -15,7 +15,7 @@ interface HostInitMessage {
 interface HostJobMessage {
   type: 'job';
   id: number;
-  kind: 'gif' | 'mp4' | 'static' | 'videoClipGif';
+  kind: 'gif' | 'mp4' | 'static' | 'videoClipGif' | 'videoClipWebm';
   buffer?: ArrayBuffer;
   base64?: string;
   mimeIn?: string;
@@ -23,8 +23,15 @@ interface HostJobMessage {
   quality?: number;
   startSec?: number;
   endSec?: number;
+  segments?: Array<{ start: number; end: number }> | null;
   fps?: number;
+  includeAudio?: boolean;
+  audioPcmBuffer?: ArrayBuffer;
+  audioPcmBase64?: string;
+  audioChannels?: number;
+  audioFrames?: number;
   maxShortSide?: number | null;
+  allowUpscale?: boolean;
   crop?: { x: number; y: number; w: number; h: number } | null;
 }
 
@@ -38,7 +45,7 @@ interface WorkerSlot {
   worker: Worker;
   busy: boolean;
   currentJobId: number | null;
-  currentKind: 'gif' | 'mp4' | 'static' | 'videoClipGif' | null;
+  currentKind: 'gif' | 'mp4' | 'static' | 'videoClipGif' | 'videoClipWebm' | null;
 }
 
 const isAllowedParentOrigin = (origin: string): boolean => {
@@ -129,6 +136,17 @@ const pumpQueue = () => {
         throw new Error('Missing input payload');
       }
 
+      let audioPcmBuf: ArrayBuffer | undefined;
+      if (job.audioPcmBuffer) {
+        audioPcmBuf = job.audioPcmBuffer;
+      } else if (job.audioPcmBase64) {
+        const decodedAudio = base64ToBytes(job.audioPcmBase64);
+        audioPcmBuf = decodedAudio.buffer as ArrayBuffer;
+      }
+
+      const transfers: Transferable[] = [workerBuf];
+      if (audioPcmBuf) transfers.push(audioPcmBuf);
+
       slot.worker.postMessage(
         {
           id: job.id,
@@ -139,11 +157,17 @@ const pumpQueue = () => {
           quality: job.quality,
           startSec: job.startSec,
           endSec: job.endSec,
+          segments: job.segments ?? null,
           fps: job.fps,
+          includeAudio: job.includeAudio,
+          audioPcmBuffer: audioPcmBuf,
+          audioChannels: job.audioChannels,
+          audioFrames: job.audioFrames,
           maxShortSide: job.maxShortSide,
+          allowUpscale: Boolean(job.allowUpscale),
           crop: job.crop ?? null,
         },
-        [workerBuf]
+        transfers
       );
     } catch (err: unknown) {
       slot.busy = false;

@@ -1,4 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+vi.mock('webextension-polyfill', () => ({
+  default: {
+    runtime: {
+      getURL: (p: string) => `chrome-extension://mock-id/${p}`,
+      sendMessage: vi.fn(),
+    },
+  },
+}));
 import { STORAGE_KEYS } from '../../src/content/selectors';
 import * as stickerCache from '../../src/content/stickerCache';
 import { resetStorageCache, saveConversationScanState } from '../../src/content/storage';

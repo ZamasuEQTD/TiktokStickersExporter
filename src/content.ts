@@ -95,6 +95,9 @@ const openDownloadHistoryModal = async (): Promise<void> => {
 
   const result = await showDownloadHistoryModal({
     onHistoryChanged: refreshDownloadUI,
+    onOpenSettings: () => {
+      void openSettings();
+    },
   });
   if (!result || !result.urls || result.urls.length === 0) return;
 

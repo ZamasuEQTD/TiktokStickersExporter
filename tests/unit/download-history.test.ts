@@ -414,4 +414,56 @@ describe('download history & sidebar grid button', () => {
     closeDownloadHistoryModal();
     await modalPromise;
   });
+
+  it('keeps both versions when editing twice, skips >4 MiB created clips without ghost cards, and keeps clip IDs out of downloadedIds', async () => {
+    const smallBlob1 = new Blob([new Uint8Array(128)], { type: 'image/webp' });
+    const smallBlob2 = new Blob([new Uint8Array(256)], { type: 'image/webp' });
+    const hugeClipBlob = new Blob([new Uint8Array(4 * 1024 * 1024 + 64)], { type: 'video/mp4' });
+
+    const clipId1 = 'clip:1700000000001-a1';
+    const clipId2 = 'clip:1700000000002-b2';
+    const hugeClipId = 'clip:1700000000003-c3';
+
+    await recordDownloadHistory([
+      {
+        id: clipId1,
+        url: clipId1,
+        source: 'clip',
+        mediaKind: 'sticker',
+        action: 'single',
+        format: 'webp',
+        blob: smallBlob1,
+        blobExt: 'webp',
+      },
+      {
+        id: clipId2,
+        url: clipId2,
+        source: 'clip',
+        mediaKind: 'sticker',
+        action: 'single',
+        format: 'webp',
+        blob: smallBlob2,
+        blobExt: 'webp',
+      },
+      {
+        id: hugeClipId,
+        url: hugeClipId,
+        source: 'clip',
+        mediaKind: 'clip',
+        action: 'single',
+        format: 'mp4',
+        blob: hugeClipBlob,
+        blobExt: 'mp4',
+      },
+    ]);
+
+    const records = await getDownloadHistory();
+    expect(records.map((r) => r.id).sort()).toEqual([clipId1, clipId2]);
+    expect(hasHistoryBlobSync(clipId1)).toBe(true);
+    expect(hasHistoryBlobSync(clipId2)).toBe(true);
+    expect(hasHistoryBlobSync(hugeClipId)).toBe(false);
+    // Created clip IDs must never pollute localStorage downloadedIds
+    expect(isDownloaded(clipId1)).toBe(false);
+    expect(isDownloaded(clipId2)).toBe(false);
+  });
 });

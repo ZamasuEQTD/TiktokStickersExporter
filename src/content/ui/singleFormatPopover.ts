@@ -5,6 +5,7 @@ import { ELEMENT_IDS } from '../selectors';
 import { getCachedStickerAnimatedSync, setCachedStickerAnimated } from '../stickerCache';
 import { getDefaultDownloadFormatConfig } from '../storage';
 import type { DownloadFormatConfig } from '../types';
+import { createSvgElement, SVG_EDIT_PENCIL } from './icons';
 
 export interface SingleFormatPopoverOptions {
   anchor: HTMLElement;
@@ -17,6 +18,7 @@ export interface SingleFormatPopoverOptions {
     formatConfig: DownloadFormatConfig,
     prefetched?: { blob: Blob; ext: string; url?: string }
   ) => void;
+  onEdit?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
   onClose?: () => void;
@@ -42,6 +44,7 @@ export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): vo
     mediaKind = 'sticker',
     skipChatCacheWrite = false,
     onSelect,
+    onEdit,
     onMouseEnter,
     onMouseLeave,
     onClose,
@@ -305,6 +308,50 @@ export const openSingleFormatPopover = (options: SingleFormatPopoverOptions): vo
       };
 
       listEl.appendChild(btn);
+    }
+
+    if (onEdit) {
+      const sep = document.createElement('div');
+      sep.style.height = '1px';
+      sep.style.backgroundColor = 'rgba(255, 255, 255, 0.09)';
+      sep.style.margin = '4px 2px';
+      listEl.appendChild(sep);
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.dataset.role = 'edit-sticker';
+      editBtn.style.display = 'flex';
+      editBtn.style.alignItems = 'center';
+      editBtn.style.gap = '7px';
+      editBtn.appendChild(createSvgElement(SVG_EDIT_PENCIL));
+      const editLabel = document.createElement('span');
+      editLabel.textContent = 'Edit Sticker';
+      editBtn.appendChild(editLabel);
+      editBtn.style.width = '100%';
+      editBtn.style.padding = isMobile ? '10px 10px' : '7px 9px';
+      editBtn.style.borderRadius = '7px';
+      editBtn.style.border = 'none';
+      editBtn.style.backgroundColor = 'transparent';
+      editBtn.style.color = '#f1f1f1';
+      editBtn.style.fontSize = isMobile ? '14px' : '13px';
+      editBtn.style.fontWeight = '600';
+      editBtn.style.cursor = 'pointer';
+      editBtn.style.textAlign = 'left';
+      editBtn.style.transition = 'background-color 0.14s, color 0.14s';
+      editBtn.addEventListener('mouseenter', () => {
+        editBtn.style.backgroundColor = 'rgba(254, 44, 85, 0.24)';
+        editBtn.style.color = '#ffffff';
+      });
+      editBtn.addEventListener('mouseleave', () => {
+        editBtn.style.backgroundColor = 'transparent';
+        editBtn.style.color = '#f1f1f1';
+      });
+      editBtn.onclick = (e) => {
+        e.stopPropagation();
+        close();
+        onEdit();
+      };
+      listEl.appendChild(editBtn);
     }
 
     positionPopover();

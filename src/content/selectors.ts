@@ -15,6 +15,8 @@ export const STORAGE_KEYS = {
   cacheRetentionDays: 'tiktok-stickers-exporter-cache-retention-days',
   legacyRedirectDismissedAt: 'tt_stickers_redirect_dialog_dismissed_at',
   legacyRedirectShown: 'tt_stickers_redirect_dialog_shown',
+  seenHubNewBadge: 'sticky-seen-v2-hub-badge',
+  seenClipperNewBadge: 'sticky-seen-v2-clipper-badge',
 } as const;
 
 export const ELEMENT_IDS = {
@@ -86,5 +88,5 @@ export const TIKTOK_SELECTORS = {
     '[data-e2e="nav-for-you"], [data-e2e="nav-explore"], [data-e2e="nav-following"], [data-e2e="nav-friends"], [data-e2e="nav-live"], [data-e2e="nav-profile"], [data-e2e="nav-upload"], a[href="/explore"], a[href="/following"], a[href="/friends"], a[href="/live"]',
   videoActionShareAnchors: '[data-e2e="share-icon"], [data-e2e="browse-share-group"]',
   videoActionFallbackAnchors:
-    '[data-e2e="favorite-icon"], [data-e2e="like-icon"], [data-e2e="browse-favorite-icon"], [data-e2e="browse-like-icon"]',
+    '[data-e2e="favorite-icon"], [data-e2e="like-icon"], [data-e2e="browse-favorite-icon"], [data-e2e="browse-like-icon"], [data-e2e="browse-comment-icon"]',
 } as const;

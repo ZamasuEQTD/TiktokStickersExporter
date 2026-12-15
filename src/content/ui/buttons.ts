@@ -44,25 +44,58 @@ import {
 } from './icons';
 import { updateSidebarHistoryButtonTranslation } from './sidebarHistoryButton';
 import { closeSingleFormatPopover, openSingleFormatPopover } from './singleFormatPopover';
+import { showVideoClipperModal } from './videoClipperModal';
+
+const SVG_SPLIT_CHEVRON_DOWN = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+
+const syncDownloadedBadge = (parent: HTMLElement | null, isDone: boolean): void => {
+  if (!parent) return;
+  let badge = parent.querySelector(':scope > [data-role="downloaded-badge"]') as HTMLDivElement | null;
+  if (!isDone) {
+    if (badge) badge.remove();
+    return;
+  }
+  if (!badge) {
+    badge = document.createElement('div');
+    badge.dataset.role = 'downloaded-badge';
+    badge.title = t('alreadyDownloadedTooltip');
+    badge.style.position = 'absolute';
+    badge.style.top = '6px';
+    badge.style.right = '6px';
+    badge.style.width = '22px';
+    badge.style.height = '22px';
+    badge.style.borderRadius = '50%';
+    badge.style.backgroundColor = 'rgba(18, 18, 22, 0.86)';
+    badge.style.border = '1.5px solid #2ed573';
+    badge.style.display = 'flex';
+    badge.style.alignItems = 'center';
+    badge.style.justifyContent = 'center';
+    badge.style.boxShadow = '0 2px 6px rgba(0, 0, 0, 0.5)';
+    badge.style.pointerEvents = 'none';
+    badge.style.zIndex = '24';
+    setElementSvg(badge, getCheckmarkSvg(12, 3));
+    parent.appendChild(badge);
+  }
+};
 
 export const updateIndivButtonVisual = (btn: HTMLElement, isDone: boolean): void => {
   const isMobile = isMobileDevice();
-  const iconSize = isMobile ? 18 : 14;
+  const iconSize = isMobile ? 18 : 15;
   const strokeWidth = isMobile ? 2.8 : 2.5;
 
-  btn.style.backgroundColor = isDone ? 'rgba(18, 18, 18, 0.78)' : 'rgba(18, 18, 18, 0.72)';
-  btn.style.border = isDone ? '1.5px solid #2ed573' : '1.5px solid rgba(255, 255, 255, 0.35)';
+  btn.style.backgroundColor = 'rgba(18, 18, 18, 0.76)';
+  btn.style.border = '1.5px solid rgba(255, 255, 255, 0.35)';
   btn.title = isDone
     ? t('alreadyDownloadedTooltip')
     : isMobile
       ? t('downloadThis')
       : t('downloadThisHint');
 
-  if (isDone) {
-    setElementSvg(btn, getCheckmarkSvg(iconSize, strokeWidth));
-  } else {
-    setElementSvg(btn, getDownloadIconSvg(iconSize, strokeWidth));
-  }
+  const downloadHalf = btn.querySelector('[data-role="download-trigger"]') as HTMLElement | null;
+  const iconTarget = downloadHalf || btn;
+  // Always keep the download icon on the button; downloaded state lives in the top-right badge
+  setElementSvg(iconTarget, getDownloadIconSvg(iconSize, strokeWidth));
+  syncDownloadedBadge(btn.parentElement, isDone);
 };
 
 export const resetAllIndivButtonsVisual = (): void => {
@@ -182,17 +215,19 @@ const syncIndivButtonPosition = (
   img: HTMLImageElement,
   isMobile: boolean
 ): void => {
-  const btnSize = isMobile ? 38 : 28;
+  const btnHeight = isMobile ? 38 : 32;
+  const btnWidth = isMobile ? 38 : 60;
   const margin = isMobile ? 8 : 6;
-  const sizePx = `${btnSize}px`;
-  if (btn.style.width !== sizePx) {
-    btn.style.width = sizePx;
-    btn.style.height = sizePx;
+  const widthPx = `${btnWidth}px`;
+  const heightPx = `${btnHeight}px`;
+  if (btn.style.width !== widthPx || btn.style.height !== heightPx) {
+    btn.style.width = widthPx;
+    btn.style.height = heightPx;
   }
 
   if (!isParentTightWrapper(parent, img)) {
-    const left = Math.max(margin, img.offsetLeft + img.offsetWidth - btnSize - margin);
-    const top = Math.max(margin, img.offsetTop + img.offsetHeight - btnSize - margin);
+    const left = Math.max(margin, img.offsetLeft + img.offsetWidth - btnWidth - margin);
+    const top = Math.max(margin, img.offsetTop + img.offsetHeight - btnHeight - margin);
     btn.style.left = `${Math.round(left)}px`;
     btn.style.top = `${Math.round(top)}px`;
     btn.style.right = 'auto';
@@ -266,10 +301,11 @@ const attachIndividualDownloadButton = (
   btn.dataset.mediaKind = kind;
   btn.style.position = 'absolute';
   btn.style.cursor = 'pointer';
-  btn.style.borderRadius = '50%';
+  btn.style.borderRadius = isMobile ? '50%' : '999px';
   btn.style.display = 'flex';
   btn.style.alignItems = 'center';
   btn.style.justifyContent = 'center';
+  btn.style.overflow = 'hidden';
   btn.style.backdropFilter = 'blur(4px)';
   btn.style.boxShadow = '0 2px 6px rgba(0,0,0,0.5)';
   btn.style.zIndex = '25';
@@ -278,6 +314,43 @@ const attachIndividualDownloadButton = (
   btn.style.touchAction = 'manipulation';
   (btn.style as CSSStyleDeclaration & { webkitTapHighlightColor?: string }).webkitTapHighlightColor =
     'transparent';
+
+  let downloadHalfEl: HTMLDivElement | null = null;
+  let formatHalfEl: HTMLDivElement | null = null;
+
+  if (!isMobile) {
+    downloadHalfEl = document.createElement('div');
+    downloadHalfEl.dataset.role = 'download-trigger';
+    downloadHalfEl.style.width = '34px';
+    downloadHalfEl.style.height = '100%';
+    downloadHalfEl.style.display = 'flex';
+    downloadHalfEl.style.alignItems = 'center';
+    downloadHalfEl.style.justifyContent = 'center';
+    downloadHalfEl.style.color = '#ffffff';
+    downloadHalfEl.style.transition = 'background-color 0.15s ease';
+
+    const divider = document.createElement('div');
+    divider.style.width = '1px';
+    divider.style.height = '16px';
+    divider.style.backgroundColor = 'rgba(255, 255, 255, 0.22)';
+    divider.style.flexShrink = '0';
+
+    formatHalfEl = document.createElement('div');
+    formatHalfEl.dataset.role = 'format-trigger';
+    formatHalfEl.title = t('downloadFormatTitle');
+    formatHalfEl.style.width = '25px';
+    formatHalfEl.style.height = '100%';
+    formatHalfEl.style.display = 'flex';
+    formatHalfEl.style.alignItems = 'center';
+    formatHalfEl.style.justifyContent = 'center';
+    formatHalfEl.style.color = 'rgba(255, 255, 255, 0.85)';
+    formatHalfEl.style.transition = 'background-color 0.15s ease, color 0.15s ease';
+    setElementSvg(formatHalfEl, SVG_SPLIT_CHEVRON_DOWN);
+
+    btn.appendChild(downloadHalfEl);
+    btn.appendChild(divider);
+    btn.appendChild(formatHalfEl);
+  }
 
   syncIndivButtonPosition(btn, parent, htmlImg, isMobile);
 
@@ -319,17 +392,6 @@ const attachIndividualDownloadButton = (
       btn.style.opacity = '0';
       btn.style.pointerEvents = 'none';
     }
-  };
-
-  const scheduleHoverClose = () => {
-    if (isMobile) return;
-    if (hoverCloseTimer !== null) clearTimeout(hoverCloseTimer);
-    hoverCloseTimer = setTimeout(() => {
-      hoverCloseTimer = null;
-      if (isPopoverOpenForBtn) {
-        closeSingleFormatPopover();
-      }
-    }, 200);
   };
 
   const downloadSingleMedia = async (
@@ -415,6 +477,10 @@ const attachIndividualDownloadButton = (
   const openPopoverForBtn = () => {
     clearHoverTimers();
     isPopoverOpenForBtn = true;
+    if (formatHalfEl) {
+      formatHalfEl.style.backgroundColor = 'rgba(254, 44, 85, 0.85)';
+      formatHalfEl.style.color = '#ffffff';
+    }
     syncDesktopBtnVisibility();
     const { domUrl, primaryUrl } = resolveTargetUrls();
     openSingleFormatPopover({
@@ -427,17 +493,23 @@ const attachIndividualDownloadButton = (
       onSelect: (cfg, prefetched) => {
         void downloadSingleMedia(cfg, prefetched);
       },
-      onMouseEnter: () => {
-        if (hoverCloseTimer !== null) {
-          clearTimeout(hoverCloseTimer);
-          hoverCloseTimer = null;
-        }
-      },
-      onMouseLeave: () => {
-        scheduleHoverClose();
+      onEdit: () => {
+        showVideoClipperModal({
+          actionBar: parent,
+          videoEl: null,
+          videoId: null,
+          videoPageUrl: window.location.href,
+          directVideoUrl: null,
+          photoUrls: [primaryUrl],
+          initialPhotoIndex: 0,
+        });
       },
       onClose: () => {
         isPopoverOpenForBtn = false;
+        if (formatHalfEl) {
+          formatHalfEl.style.backgroundColor = 'transparent';
+          formatHalfEl.style.color = 'rgba(255, 255, 255, 0.85)';
+        }
         syncDesktopBtnVisibility();
       },
     });
@@ -468,26 +540,60 @@ const attachIndividualDownloadButton = (
     });
   }
 
+  if (downloadHalfEl) {
+    downloadHalfEl.addEventListener('mouseenter', () => {
+      if (downloadHalfEl) {
+        downloadHalfEl.style.backgroundColor = '#fe2c55';
+        setElementSvg(downloadHalfEl, getDownloadIconSvg(iconSize, strokeWidth));
+      }
+    });
+    downloadHalfEl.addEventListener('mouseleave', () => {
+      if (downloadHalfEl) {
+        downloadHalfEl.style.backgroundColor = 'transparent';
+        updateIndivButtonVisual(btn, isTargetDownloaded());
+      }
+    });
+  }
+
+  if (formatHalfEl) {
+    formatHalfEl.addEventListener('mouseenter', () => {
+      if (formatHalfEl) {
+        formatHalfEl.style.backgroundColor = 'rgba(255, 255, 255, 0.16)';
+        formatHalfEl.style.color = '#ffffff';
+      }
+    });
+    formatHalfEl.addEventListener('mouseleave', () => {
+      if (formatHalfEl) {
+        formatHalfEl.style.backgroundColor = isPopoverOpenForBtn
+          ? 'rgba(254, 44, 85, 0.85)'
+          : 'transparent';
+        formatHalfEl.style.color = 'rgba(255, 255, 255, 0.85)';
+      }
+    });
+    formatHalfEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      clearHoverTimers();
+      if (isPopoverOpenForBtn) {
+        closeSingleFormatPopover();
+      } else {
+        openPopoverForBtn();
+      }
+    });
+  }
+
   btn.addEventListener('mouseenter', () => {
     isBtnHovered = true;
-    btn.style.transform = 'scale(1.15)';
-    btn.style.backgroundColor = '#fe2c55';
-    btn.style.borderColor = '#fe2c55';
-    setElementSvg(btn, getDownloadIconSvg(iconSize, strokeWidth));
-    if (!isMobile) {
+    btn.style.transform = isMobile ? 'scale(1.15)' : 'scale(1.06)';
+    if (isMobile) {
+      btn.style.backgroundColor = '#fe2c55';
+      btn.style.borderColor = '#fe2c55';
+      setElementSvg(btn, getDownloadIconSvg(iconSize, strokeWidth));
+    } else {
       syncDesktopBtnVisibility();
-      if (!isBusy) {
-        if (hoverCloseTimer !== null) {
-          clearTimeout(hoverCloseTimer);
-          hoverCloseTimer = null;
-        }
-        if (!isPopoverOpenForBtn) {
-          if (hoverOpenTimer !== null) clearTimeout(hoverOpenTimer);
-          hoverOpenTimer = setTimeout(() => {
-            hoverOpenTimer = null;
-            openPopoverForBtn();
-          }, 130);
-        }
+      if (hoverCloseTimer !== null) {
+        clearTimeout(hoverCloseTimer);
+        hoverCloseTimer = null;
       }
     }
   });
@@ -497,13 +603,6 @@ const attachIndividualDownloadButton = (
     updateIndivButtonVisual(btn, isTargetDownloaded());
     if (!isMobile) {
       syncDesktopBtnVisibility();
-      if (hoverOpenTimer !== null) {
-        clearTimeout(hoverOpenTimer);
-        hoverOpenTimer = null;
-      }
-      if (isPopoverOpenForBtn) {
-        scheduleHoverClose();
-      }
     }
   });
 
@@ -623,6 +722,7 @@ const attachIndividualDownloadButton = (
   });
 
   parent.appendChild(btn);
+  syncDownloadedBadge(parent, isTargetDownloaded());
 };
 
 export const addIndividualDownloadButtons = (onAfterDownload?: () => void): void => {

@@ -240,8 +240,10 @@ export class ExtensionWorkerPool {
     opts: {
       startSec: number;
       endSec: number;
+      segments?: Array<{ start: number; end: number }> | null;
       fps?: number;
       maxShortSide?: number | null;
+      allowUpscale?: boolean;
       crop?: { x: number; y: number; w: number; h: number } | null;
       onProgress?: (ratio: number) => void;
     }
@@ -255,8 +257,10 @@ export class ExtensionWorkerPool {
           base64: bytesToBase64(mp4Bytes),
           startSec: opts.startSec,
           endSec: opts.endSec,
+          segments: opts.segments ?? null,
           fps: opts.fps,
           maxShortSide: opts.maxShortSide ?? null,
+          allowUpscale: Boolean(opts.allowUpscale),
           crop: opts.crop ?? null,
         },
         undefined,
@@ -274,8 +278,81 @@ export class ExtensionWorkerPool {
         buffer: transferBuf,
         startSec: opts.startSec,
         endSec: opts.endSec,
+        segments: opts.segments ?? null,
         fps: opts.fps,
         maxShortSide: opts.maxShortSide ?? null,
+        allowUpscale: Boolean(opts.allowUpscale),
+        crop: opts.crop ?? null,
+      },
+      transferBuf,
+      opts.onProgress
+    );
+  }
+
+  public async encodeVideoClipToWebm(
+    mp4Bytes: Uint8Array,
+    opts: {
+      startSec: number;
+      endSec: number;
+      segments?: Array<{ start: number; end: number }> | null;
+      includeAudio: boolean;
+      audioPcm?: { planar: Float32Array; numberOfChannels: number; numberOfFrames: number } | null;
+      maxShortSide?: number | null;
+      allowUpscale?: boolean;
+      crop?: { x: number; y: number; w: number; h: number } | null;
+      onProgress?: (ratio: number) => void;
+    }
+  ): Promise<WorkerConversionResult | null> {
+    if (!this.ready || this.disposed || !this.iframe?.contentWindow) return null;
+    const pcm = opts.includeAudio && opts.audioPcm ? opts.audioPcm : null;
+    if (this.useBase64Transport) {
+      const pcmBytes = pcm
+        ? new Uint8Array(pcm.planar.buffer, pcm.planar.byteOffset, pcm.planar.byteLength)
+        : null;
+      return this.dispatchJob(
+        {
+          type: 'job',
+          kind: 'videoClipWebm',
+          base64: bytesToBase64(mp4Bytes),
+          startSec: opts.startSec,
+          endSec: opts.endSec,
+          segments: opts.segments ?? null,
+          includeAudio: Boolean(pcm),
+          audioPcmBase64: pcmBytes ? bytesToBase64(pcmBytes) : undefined,
+          audioChannels: pcm?.numberOfChannels,
+          audioFrames: pcm?.numberOfFrames,
+          maxShortSide: opts.maxShortSide ?? null,
+          allowUpscale: Boolean(opts.allowUpscale),
+          crop: opts.crop ?? null,
+        },
+        undefined,
+        opts.onProgress
+      );
+    }
+    const transferBuf = mp4Bytes.buffer.slice(
+      mp4Bytes.byteOffset,
+      mp4Bytes.byteOffset + mp4Bytes.byteLength
+    ) as ArrayBuffer;
+    const pcmTransferBuf = pcm
+      ? (pcm.planar.buffer.slice(
+          pcm.planar.byteOffset,
+          pcm.planar.byteOffset + pcm.planar.byteLength
+        ) as ArrayBuffer)
+      : undefined;
+    return this.dispatchJob(
+      {
+        type: 'job',
+        kind: 'videoClipWebm',
+        buffer: transferBuf,
+        startSec: opts.startSec,
+        endSec: opts.endSec,
+        segments: opts.segments ?? null,
+        includeAudio: Boolean(pcm),
+        audioPcmBuffer: pcmTransferBuf,
+        audioChannels: pcm?.numberOfChannels,
+        audioFrames: pcm?.numberOfFrames,
+        maxShortSide: opts.maxShortSide ?? null,
+        allowUpscale: Boolean(opts.allowUpscale),
         crop: opts.crop ?? null,
       },
       transferBuf,

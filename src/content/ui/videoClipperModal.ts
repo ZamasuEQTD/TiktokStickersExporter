@@ -1,3 +1,4 @@
+import { recordDownloadHistory } from '../downloadHistory';
 import { triggerBlobDownload } from '../downloader';
 import { t } from '../i18n';
 import { ELEMENT_IDS } from '../selectors';
@@ -28,7 +29,6 @@ import {
   getDownloadIconSvg,
   setElementSvg,
   SVG_ALERT_CIRCLE,
-  SVG_CHEVRON_DOWN_SM,
   SVG_CHEVRON_LEFT,
   SVG_CHEVRON_RIGHT,
   SVG_CLOSE,
@@ -36,6 +36,10 @@ import {
   SVG_CROP_CORNER,
   SVG_PAUSE,
   SVG_PLAY,
+  SVG_PRESET_DISCORD,
+  SVG_PRESET_TELEGRAM,
+  SVG_PRESET_WHATSAPP,
+  SVG_SCISSORS,
   SVG_SPINNER,
   SVG_VOLUME_OFF,
   SVG_VOLUME_ON,
@@ -55,6 +59,8 @@ export interface ShowVideoClipperModalOptions {
   exportClip?: typeof exportTrimmedVideoClip;
   /** Optional dependency override for deterministic unit tests. */
   exportFrame?: typeof exportVideoFrameImage;
+  /** Optional callback invoked after an edited sticker/clip is saved to history. */
+  onSaved?: () => void;
 }
 
 export const showVideoClipperModal = (
@@ -86,7 +92,7 @@ export const showVideoClipperModal = (
   applyFixedViewportOverlay(overlay);
   overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.86)';
   overlay.style.backdropFilter = 'blur(6px)';
-  overlay.style.zIndex = '999999';
+  overlay.style.zIndex = '1000001';
   overlay.style.display = 'flex';
   overlay.style.alignItems = 'center';
   overlay.style.justifyContent = 'center';
@@ -129,12 +135,22 @@ export const showVideoClipperModal = (
   let saveIconResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   type EditorMode = 'animated' | 'photo';
+  type StickerPreset = 'none' | 'whatsapp' | 'telegram' | 'discord';
+  type CropAspectMode = 'free' | '1:1' | '4:5' | '9:16';
   let editorMode: EditorMode = 'animated';
+  let activePreset: StickerPreset = 'none';
   let isSettingsOpen = false;
 
   let durationSec = 0;
   let startSec = 0;
   let endSec = 0;
+  interface ClipSegment {
+    start: number;
+    end: number;
+  }
+  let segments: ClipSegment[] = [];
+  let selectedSegmentIndex: number | null = null;
+  let draggingSegmentEdge: { index: number; edge: 'start' | 'end' } | null = null;
   let frameTimeSec = 0;
   let selectedFormat: ClipOutputFormat = 'mp4';
   let selectedFrameFormat: FrameOutputFormat = 'webp';
@@ -165,7 +181,7 @@ export const showVideoClipperModal = (
   let activeCrop: NormalizedCropRect | null = null;
   let draftCrop: NormalizedCropRect | null = null;
   let isCropping = false;
-  let cropAspectMode: 'free' | '1:1' = 'free';
+  let cropAspectMode: CropAspectMode = 'free';
   let cropDragState: CropDragState | null = null;
 
   const stopPlayheadLoop = (): void => {
@@ -369,6 +385,9 @@ export const showVideoClipperModal = (
   let bottomOverlayEl: HTMLDivElement | null = null;
   let timelineTrack: HTMLDivElement | null = null;
   let selectionBar: HTMLDivElement | null = null;
+  let segmentsLayerEl: HTMLDivElement | null = null;
+  let segmentsBarEl: HTMLDivElement | null = null;
+  let splitAtPlayheadBtn: HTMLButtonElement | null = null;
   let playheadEl: HTMLDivElement | null = null;
   let startHandle: HTMLDivElement | null = null;
   let endHandle: HTMLDivElement | null = null;
@@ -391,7 +410,11 @@ export const showVideoClipperModal = (
   let cropBoxEl: HTMLDivElement | null = null;
   let cropHudEl: HTMLDivElement | null = null;
   let cropSquareBtn: HTMLButtonElement | null = null;
+  let crop45Btn: HTMLButtonElement | null = null;
+  let crop916Btn: HTMLButtonElement | null = null;
   let cropDoneBtnEl: HTMLButtonElement | null = null;
+  let presetBtns: Partial<Record<Exclude<StickerPreset, 'none'>, HTMLButtonElement>> = {};
+  let presetDimsEl: HTMLSpanElement | null = null;
   let modeSwitchEl: HTMLDivElement | null = null;
   let modeBtns: Partial<Record<EditorMode, HTMLButtonElement>> = {};
   let settingsWrapEl: HTMLDivElement | null = null;
@@ -414,6 +437,9 @@ export const showVideoClipperModal = (
   let progressTextEl: HTMLSpanElement | null = null;
   let statusBannerEl: HTMLDivElement | null = null;
   let saveBtn: HTMLButtonElement | null = null;
+  let saveBtnIconWrapEl: HTMLSpanElement | null = null;
+  let saveBtnLabelEl: HTMLSpanElement | null = null;
+  let metaHintEl: HTMLDivElement | null = null;
 
   const setSettingsOpen = (open: boolean): void => {
     isSettingsOpen = open;
@@ -429,21 +455,10 @@ export const showVideoClipperModal = (
   const clampNum = (v: number, min: number, max: number): number =>
     Math.max(min, Math.min(max, v));
 
-  const updateStageSizeForDimensions = (w: number, h: number): void => {
-    if (!stageEl) return;
-    const aspect = w > 0 && h > 0 ? w / h : 9 / 16;
-    const vh = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 800;
-    const vw = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1280;
-    const maxStageH = Math.min(Math.round(vh * 0.82), 780);
-    const maxStageW = Math.min(Math.round(vw * 0.88), 860);
-    let targetW = Math.round(maxStageH * aspect);
-    let targetH = maxStageH;
-    if (targetW > maxStageW) {
-      targetW = maxStageW;
-      targetH = Math.round(maxStageW / aspect);
-    }
-    stageEl.style.width = `${Math.max(400, targetW)}px`;
-    stageEl.style.height = `${Math.max(440, targetH)}px`;
+  const updateStageSizeForDimensions = (_w: number, _h: number): void => {
+    // Fixed 2-column Studio layout keeps modal size stable across mixed-ratio carousel photos
+    void _w;
+    void _h;
   };
 
   const updateCarouselNavUI = (): void => {
@@ -477,6 +492,7 @@ export const showVideoClipperModal = (
     }
     selectedFrameFormat = 'webp';
     selectedFrameResolution = null;
+    activePreset = 'none';
     setSettingsOpen(false);
 
     currentPhotoIndex = clamped;
@@ -513,8 +529,21 @@ export const showVideoClipperModal = (
     videoW: number;
     videoH: number;
   } => {
-    const stageW = stageEl?.clientWidth || parseFloat(stageEl?.style.width || '') || 400;
-    const stageH = stageEl?.clientHeight || parseFloat(stageEl?.style.height || '') || 440;
+    const rawStageW = stageEl?.clientWidth || parseFloat(stageEl?.style.width || '') || 400;
+    const rawStageH = stageEl?.clientHeight || parseFloat(stageEl?.style.height || '') || 440;
+    let padL = 0;
+    let padR = 0;
+    let padT = 0;
+    let padB = 0;
+    if (stageEl) {
+      const cs = window.getComputedStyle(stageEl);
+      padL = parseFloat(cs.paddingLeft) || 0;
+      padR = parseFloat(cs.paddingRight) || 0;
+      padT = parseFloat(cs.paddingTop) || 0;
+      padB = parseFloat(cs.paddingBottom) || 0;
+    }
+    const stageW = Math.max(1, rawStageW - padL - padR);
+    const stageH = Math.max(1, rawStageH - padT - padB);
     const videoW =
       previewImg && previewImg.naturalWidth > 0
         ? previewImg.naturalWidth
@@ -547,7 +576,7 @@ export const showVideoClipperModal = (
       width = stageH * videoAspect;
       left = (stageW - width) / 2;
     }
-    return { left, top, width, height, videoW, videoH };
+    return { left: left + padL, top: top + padT, width, height, videoW, videoH };
   };
 
   const applyCropBoxElementStyle = (el: HTMLDivElement | null, rect: NormalizedCropRect): void => {
@@ -619,34 +648,43 @@ export const showVideoClipperModal = (
     syncCropDraftUI();
   };
 
-  const updateCropAspectButtons = (): void => {
-    if (cropSquareBtn) {
-      const isSquare = cropAspectMode === '1:1';
-      cropSquareBtn.dataset.active = isSquare ? 'true' : 'false';
-      cropSquareBtn.setAttribute('aria-pressed', isSquare ? 'true' : 'false');
-    }
+  const getAspectRatioValue = (mode: CropAspectMode): number | null => {
+    if (mode === '1:1') return 1;
+    if (mode === '4:5') return 4 / 5;
+    if (mode === '9:16') return 9 / 16;
+    return null;
   };
 
-  const fitSquareInsideCrop = (
-    rect: NormalizedCropRect,
+  const updateCropAspectButtons = (): void => {
+    const syncRatioBtn = (btn: HTMLButtonElement | null, mode: Exclude<CropAspectMode, 'free'>) => {
+      if (!btn) return;
+      const active = cropAspectMode === mode;
+      btn.dataset.active = active ? 'true' : 'false';
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    };
+    syncRatioBtn(cropSquareBtn, '1:1');
+    syncRatioBtn(crop45Btn, '4:5');
+    syncRatioBtn(crop916Btn, '9:16');
+  };
+
+  const fitAspectInsideVideo = (
+    ar: number,
     videoW: number,
     videoH: number
   ): NormalizedCropRect => {
-    const minDim = Math.min(videoW, videoH);
-    const cx = (rect.x + rect.w / 2) * videoW;
-    const cy = (rect.y + rect.h / 2) * videoH;
-    const side = clampNum(
-      Math.min(rect.w * videoW, rect.h * videoH),
-      minDim * MIN_CROP_NORM,
-      minDim
-    );
-    const px = clampNum(cx - side / 2, 0, Math.max(0, videoW - side));
-    const py = clampNum(cy - side / 2, 0, Math.max(0, videoH - side));
+    let cropW = videoW;
+    let cropH = cropW / ar;
+    if (cropH > videoH) {
+      cropH = videoH;
+      cropW = cropH * ar;
+    }
+    const normW = cropW / videoW;
+    const normH = cropH / videoH;
     return {
-      x: px / videoW,
-      y: py / videoH,
-      w: side / videoW,
-      h: side / videoH,
+      x: (1 - normW) / 2,
+      y: (1 - normH) / 2,
+      w: normW,
+      h: normH,
     };
   };
 
@@ -673,18 +711,23 @@ export const showVideoClipperModal = (
       setCropHudHidden(true);
       const curX = clampNum(e.clientX - st.layerRect.left, 0, layerW);
       const curY = clampNum(e.clientY - st.layerRect.top, 0, layerH);
-      if (cropAspectMode === '1:1') {
+      const lockedAr = getAspectRatioValue(cropAspectMode);
+      if (lockedAr !== null) {
         const sx = curX >= st.anchorX ? 1 : -1;
         const sy = curY >= st.anchorY ? 1 : -1;
         const maxW = sx > 0 ? layerW - st.anchorX : st.anchorX;
         const maxH = sy > 0 ? layerH - st.anchorY : st.anchorY;
-        const maxSide = Math.max(1, Math.min(maxW, maxH));
-        const rawSide = Math.max(Math.abs(curX - st.anchorX), Math.abs(curY - st.anchorY));
-        const side = clampNum(rawSide, Math.min(minSide, maxSide), maxSide);
-        x = sx > 0 ? st.anchorX : st.anchorX - side;
-        y = sy > 0 ? st.anchorY : st.anchorY - side;
-        w = side;
-        h = side;
+        const maxHForAr = Math.max(1, Math.min(maxH, maxW / lockedAr));
+        const desiredH = Math.max(
+          Math.abs(curY - st.anchorY),
+          Math.abs(curX - st.anchorX) / lockedAr
+        );
+        const nextH = clampNum(desiredH, Math.min(minSide, maxHForAr), maxHForAr);
+        const nextW = nextH * lockedAr;
+        x = sx > 0 ? st.anchorX : st.anchorX - nextW;
+        y = sy > 0 ? st.anchorY : st.anchorY - nextH;
+        w = nextW;
+        h = nextH;
       } else {
         const x1 = Math.min(st.anchorX, curX);
         const y1 = Math.min(st.anchorY, curY);
@@ -695,71 +738,56 @@ export const showVideoClipperModal = (
         x = clampNum(x1, 0, Math.max(0, layerW - w));
         y = clampNum(y1, 0, Math.max(0, layerH - h));
       }
-    } else if (cropAspectMode === '1:1') {
+    } else if (getAspectRatioValue(cropAspectMode) !== null) {
+      const ar = getAspectRatioValue(cropAspectMode) as number;
       const s = st.startPx;
       const right0 = s.x + s.w;
       const bottom0 = s.y + s.h;
 
       if (st.mode === 'se') {
-        const maxSide = Math.min(layerW - s.x, layerH - s.y);
-        const side = clampNum(Math.max(s.w + dx, s.h + dy), Math.min(minSide, maxSide), maxSide);
+        const maxH = Math.min(layerH - s.y, (layerW - s.x) / ar);
+        const nextH = clampNum(
+          Math.max(s.h + dy, (s.w + dx) / ar),
+          Math.min(minSide, maxH),
+          maxH
+        );
         x = s.x;
         y = s.y;
-        w = side;
-        h = side;
+        w = nextH * ar;
+        h = nextH;
       } else if (st.mode === 'nw') {
-        const maxSide = Math.min(right0, bottom0);
-        const side = clampNum(Math.max(s.w - dx, s.h - dy), Math.min(minSide, maxSide), maxSide);
-        x = right0 - side;
-        y = bottom0 - side;
-        w = side;
-        h = side;
+        const maxH = Math.min(bottom0, right0 / ar);
+        const nextH = clampNum(
+          Math.max(s.h - dy, (s.w - dx) / ar),
+          Math.min(minSide, maxH),
+          maxH
+        );
+        w = nextH * ar;
+        h = nextH;
+        x = right0 - w;
+        y = bottom0 - h;
       } else if (st.mode === 'ne') {
-        const maxSide = Math.min(layerW - s.x, bottom0);
-        const side = clampNum(Math.max(s.w + dx, s.h - dy), Math.min(minSide, maxSide), maxSide);
+        const maxH = Math.min(bottom0, (layerW - s.x) / ar);
+        const nextH = clampNum(
+          Math.max(s.h - dy, (s.w + dx) / ar),
+          Math.min(minSide, maxH),
+          maxH
+        );
+        w = nextH * ar;
+        h = nextH;
         x = s.x;
-        y = bottom0 - side;
-        w = side;
-        h = side;
+        y = bottom0 - h;
       } else if (st.mode === 'sw') {
-        const maxSide = Math.min(right0, layerH - s.y);
-        const side = clampNum(Math.max(s.w - dx, s.h + dy), Math.min(minSide, maxSide), maxSide);
-        x = right0 - side;
+        const maxH = Math.min(layerH - s.y, right0 / ar);
+        const nextH = clampNum(
+          Math.max(s.h + dy, (s.w - dx) / ar),
+          Math.min(minSide, maxH),
+          maxH
+        );
+        w = nextH * ar;
+        h = nextH;
+        x = right0 - w;
         y = s.y;
-        w = side;
-        h = side;
-      } else if (st.mode === 'e') {
-        const maxSide = Math.min(layerW - s.x, layerH);
-        const side = clampNum(s.w + dx, Math.min(minSide, maxSide), maxSide);
-        const cy = s.y + s.h / 2;
-        x = s.x;
-        y = clampNum(cy - side / 2, 0, Math.max(0, layerH - side));
-        w = side;
-        h = side;
-      } else if (st.mode === 'w') {
-        const maxSide = Math.min(right0, layerH);
-        const side = clampNum(s.w - dx, Math.min(minSide, maxSide), maxSide);
-        const cy = s.y + s.h / 2;
-        x = right0 - side;
-        y = clampNum(cy - side / 2, 0, Math.max(0, layerH - side));
-        w = side;
-        h = side;
-      } else if (st.mode === 's') {
-        const maxSide = Math.min(layerH - s.y, layerW);
-        const side = clampNum(s.h + dy, Math.min(minSide, maxSide), maxSide);
-        const cx = s.x + s.w / 2;
-        x = clampNum(cx - side / 2, 0, Math.max(0, layerW - side));
-        y = s.y;
-        w = side;
-        h = side;
-      } else if (st.mode === 'n') {
-        const maxSide = Math.min(bottom0, layerW);
-        const side = clampNum(s.h - dy, Math.min(minSide, maxSide), maxSide);
-        const cx = s.x + s.w / 2;
-        x = clampNum(cx - side / 2, 0, Math.max(0, layerW - side));
-        y = bottom0 - side;
-        w = side;
-        h = side;
       }
     } else {
       let left = st.startPx.x;
@@ -813,6 +841,12 @@ export const showVideoClipperModal = (
     if (mode !== 'draw' && !draftCrop) return;
     e.preventDefault();
     e.stopPropagation();
+
+    // Dragging a single side edge (top/bottom/left/right) unlocks locked aspect ratio so you can freely expand
+    if ((mode === 'n' || mode === 's' || mode === 'e' || mode === 'w') && cropAspectMode !== 'free') {
+      cropAspectMode = 'free';
+      updateCropAspectButtons();
+    }
 
     const domRect = cropLayerEl.getBoundingClientRect();
     const b = getRenderedVideoBounds();
@@ -893,8 +927,12 @@ export const showVideoClipperModal = (
       activeCrop = null;
       draftCrop = null;
       cropAspectMode = 'free';
+      activePreset = 'none';
     } else if (commit) {
       activeCrop = normalizeCropRect(draftCrop);
+      if (!activeCrop || cropAspectMode !== '1:1') {
+        activePreset = 'none';
+      }
     }
 
     if (cropLayerEl) cropLayerEl.style.display = 'none';
@@ -910,6 +948,7 @@ export const showVideoClipperModal = (
     updateCropButtonVisual();
     renderResolutionPill();
     updateSettingsPillSummary();
+    updatePresetAndMetaUI();
   };
 
   const getMinClipGap = (): number => Math.min(0.5, Math.max(0.1, durationSec * 0.1));
@@ -981,6 +1020,214 @@ export const showVideoClipperModal = (
     }
   };
 
+  const MIN_SEGMENT_SEC = 0.4;
+
+  const getActiveSegments = (): ClipSegment[] => {
+    if (segments.length <= 1) {
+      return [{ start: startSec, end: endSec }];
+    }
+    return segments;
+  };
+
+  const syncSaveButtonLabel = (): void => {
+    if (!saveBtnLabelEl) return;
+    saveBtnLabelEl.textContent = t('clipDownloadSticker');
+  };
+
+  const deleteSegmentAt = (idx: number): void => {
+    if (isExporting || segments.length <= 1 || idx < 0 || idx >= segments.length) return;
+    segments.splice(idx, 1);
+    if (segments.length === 1) {
+      startSec = segments[0].start;
+      endSec = segments[0].end;
+      segments = [];
+      selectedSegmentIndex = null;
+    } else if (selectedSegmentIndex !== null) {
+      selectedSegmentIndex = Math.min(selectedSegmentIndex, segments.length - 1);
+    }
+    updateRangeVisuals();
+  };
+
+  const renderSegmentsUI = (): void => {
+    const segs = getActiveSegments();
+    const hasSegments = editorMode === 'animated' && !isPhotoOnlyPost && segments.length > 1;
+    if (selectedSegmentIndex !== null && selectedSegmentIndex >= segs.length) {
+      selectedSegmentIndex = null;
+    }
+
+    if (splitAtPlayheadBtn) {
+      splitAtPlayheadBtn.style.display =
+        editorMode === 'animated' && !isPhotoOnlyPost && durationSec >= 1 ? 'inline-flex' : 'none';
+      splitAtPlayheadBtn.disabled =
+        isExporting || !segs.some((s) => s.end - s.start >= MIN_SEGMENT_SEC * 2);
+      splitAtPlayheadBtn.dataset.active = hasSegments ? 'true' : 'false';
+    }
+
+    if (selectionBar) {
+      selectionBar.style.display = hasSegments ? 'none' : 'block';
+    }
+    if (startHandle) {
+      startHandle.style.display = hasSegments ? 'none' : 'block';
+    }
+    if (endHandle) {
+      endHandle.style.display = hasSegments ? 'none' : 'block';
+    }
+
+    if (segmentsLayerEl) {
+      segmentsLayerEl.replaceChildren();
+      if (hasSegments && durationSec > 0) {
+        segments.forEach((seg, idx) => {
+          const leftPct = (seg.start / durationSec) * 100;
+          const widthPct = Math.max(0.8, ((seg.end - seg.start) / durationSec) * 100);
+          const block = document.createElement('div');
+          block.className = 'tt-clip-segment-block';
+          block.dataset.segmentIndex = String(idx);
+          block.dataset.selected = selectedSegmentIndex === idx ? 'true' : 'false';
+          block.style.left = `calc(${leftPct}% + 1px)`;
+          block.style.width = `calc(${widthPct}% - 2px)`;
+          block.title = `#${idx + 1}: ${formatClipTime(seg.start)} – ${formatClipTime(seg.end)}`;
+
+          const labelSpan = document.createElement('span');
+          labelSpan.style.pointerEvents = 'none';
+          if (widthPct >= 6) {
+            labelSpan.textContent = String(idx + 1);
+          }
+          block.appendChild(labelSpan);
+
+          const leftEdge = document.createElement('div');
+          leftEdge.className = 'tt-clip-seg-edge tt-clip-seg-edge-l';
+          leftEdge.title = 'Drag to trim start';
+          leftEdge.addEventListener('pointerdown', (e: PointerEvent) => {
+            if (isExporting) return;
+            e.preventDefault();
+            e.stopPropagation();
+            selectedSegmentIndex = idx;
+            draggingSegmentEdge = { index: idx, edge: 'start' };
+            if (previewVideo && !previewVideo.paused) {
+              previewVideo.pause();
+              updatePlayButtonIcon();
+            }
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp);
+          });
+
+          const rightEdge = document.createElement('div');
+          rightEdge.className = 'tt-clip-seg-edge tt-clip-seg-edge-r';
+          rightEdge.title = 'Drag to trim end';
+          rightEdge.addEventListener('pointerdown', (e: PointerEvent) => {
+            if (isExporting) return;
+            e.preventDefault();
+            e.stopPropagation();
+            selectedSegmentIndex = idx;
+            draggingSegmentEdge = { index: idx, edge: 'end' };
+            if (previewVideo && !previewVideo.paused) {
+              previewVideo.pause();
+              updatePlayButtonIcon();
+            }
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp);
+          });
+
+          block.appendChild(leftEdge);
+          block.appendChild(rightEdge);
+
+          block.addEventListener('pointerdown', (e: PointerEvent) => {
+            if (isExporting) return;
+            e.stopPropagation();
+            selectedSegmentIndex = idx;
+            const clickedSec = clampNum(clientXToTime(e.clientX), seg.start, seg.end);
+            if (previewVideo) {
+              previewVideo.currentTime = clickedSec;
+              updatePlayheadVisual(clickedSec);
+            }
+            renderSegmentsUI();
+          });
+          segmentsLayerEl!.appendChild(block);
+        });
+      }
+    }
+
+    if (segmentsBarEl) {
+      segmentsBarEl.replaceChildren();
+      if (hasSegments) {
+        segmentsBarEl.style.display = 'flex';
+        segments.forEach((seg, idx) => {
+          const chip = document.createElement('div');
+          chip.className = 'tt-clip-segment-chip';
+          chip.dataset.selected = selectedSegmentIndex === idx ? 'true' : 'false';
+          const dur = Math.max(0.1, Math.round((seg.end - seg.start) * 10) / 10);
+          const chipText = document.createElement('span');
+          chipText.textContent = `#${idx + 1} · ${dur}s`;
+          chip.title = `${formatClipTime(seg.start)} – ${formatClipTime(seg.end)}`;
+          chip.onclick = () => {
+            selectedSegmentIndex = idx;
+            if (previewVideo) {
+              previewVideo.currentTime = seg.start;
+              updatePlayheadVisual(seg.start);
+            }
+            renderSegmentsUI();
+          };
+          chip.appendChild(chipText);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'tt-clip-segment-chip-del';
+          delBtn.dataset.ttClipDeleteSegment = String(idx);
+          delBtn.title = `Remove segment #${idx + 1}`;
+          delBtn.setAttribute('aria-label', `Remove segment #${idx + 1}`);
+          delBtn.textContent = '×';
+          delBtn.onclick = (e: MouseEvent) => {
+            e.stopPropagation();
+            deleteSegmentAt(idx);
+          };
+          chip.appendChild(delBtn);
+
+          segmentsBarEl!.appendChild(chip);
+        });
+
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'tt-clip-segment-clear';
+        clearBtn.dataset.ttClipClearSplits = 'true';
+        clearBtn.textContent = t('clipResetSegments');
+        clearBtn.onclick = () => {
+          if (isExporting) return;
+          segments = [];
+          selectedSegmentIndex = null;
+          updateRangeVisuals();
+        };
+        segmentsBarEl.appendChild(clearBtn);
+      } else {
+        segmentsBarEl.style.display = 'none';
+      }
+    }
+
+    syncSaveButtonLabel();
+  };
+
+  const addSplitAtPlayhead = (): void => {
+    if (isExporting || editorMode !== 'animated' || isPhotoOnlyPost) return;
+    if (segments.length === 0) {
+      segments = [{ start: startSec, end: endSec }];
+    }
+    const playTime = previewVideo ? previewVideo.currentTime : startSec;
+
+    // Cut strictly at the current playhead position inside a segment (like CapCut / Premiere)
+    const targetIdx = segments.findIndex(
+      (s) => playTime > s.start + MIN_SEGMENT_SEC && playTime < s.end - MIN_SEGMENT_SEC
+    );
+    if (targetIdx < 0) {
+      if (segments.length <= 1) segments = [];
+      return;
+    }
+
+    const splitAt = Math.round(playTime * 10) / 10;
+    const orig = segments[targetIdx];
+    segments.splice(targetIdx, 1, { start: orig.start, end: splitAt }, { start: splitAt, end: orig.end });
+    selectedSegmentIndex = targetIdx + 1;
+    updateRangeVisuals();
+  };
+
   const updateRangeVisuals = (): void => {
     if (durationSec <= 0) return;
     const startPct = (startSec / durationSec) * 100;
@@ -1012,6 +1259,7 @@ export const showVideoClipperModal = (
         durationReadoutEl.textContent = `· ${durRounded}s`;
       }
     }
+    renderSegmentsUI();
   };
 
   const getCurrentResolutionOptions = (): Array<{
@@ -1036,31 +1284,95 @@ export const showVideoClipperModal = (
         : t('clipQualityOriginal');
     const originalOpt = { value: null as number | null, label: originalLabel, title: originalTitle };
 
+    const withActivePresetTier = (
+      tiers: number[],
+      selectedVal: number | null
+    ): Array<{ value: number | null; label: string; title?: string }> => {
+      const merged = [...tiers];
+      if (
+        selectedVal !== null &&
+        shortSide > 0 &&
+        selectedVal < shortSide &&
+        !merged.includes(selectedVal)
+      ) {
+        merged.push(selectedVal);
+        merged.sort((a, b) => b - a);
+      }
+      return [originalOpt, ...merged.slice(0, 2).map((p) => ({ value: p, label: `${p}p` }))];
+    };
+
     if (editorMode === 'photo') {
-      const photoTiers = [512, 360].filter((p) => shortSide > 0 && p < shortSide - 16);
-      return [originalOpt, ...photoTiers.map((p) => ({ value: p, label: `${p}p` }))];
+      const photoTiers = [512, 320].filter((p) => shortSide > 0 && p < shortSide - 16);
+      return withActivePresetTier(photoTiers, selectedFrameResolution);
     }
 
     if (selectedFormat === 'mp4') {
-      if (!mp4ResizeSupported || shortSide <= 380) {
+      if (!mp4ResizeSupported || shortSide <= 340) {
         return [originalOpt];
       }
-      const tiers = [720, 480, 360].filter((p) => p < shortSide - 16).slice(0, 2);
-      return [originalOpt, ...tiers.map((p) => ({ value: p, label: `${p}p` }))];
+      const tiers = [720, 512, 320].filter((p) => p < shortSide - 16).slice(0, 2);
+      return withActivePresetTier(tiers, selectedResolutionByFormat.mp4);
     }
 
     if (selectedFormat === 'webm') {
-      if (shortSide <= 380) {
+      if (shortSide <= 340) {
         return [originalOpt];
       }
-      const tiers = [720, 480, 360].filter((p) => p < shortSide - 16).slice(0, 2);
-      return [originalOpt, ...tiers.map((p) => ({ value: p, label: `${p}p` }))];
+      const tiers = [720, 512, 320].filter((p) => p < shortSide - 16).slice(0, 2);
+      return withActivePresetTier(tiers, selectedResolutionByFormat.webm);
     }
 
     // GIF: detected native resolution first (default), followed by lighter presets
-    const gifCandidates = shortSide >= 700 ? [480, 360, 240] : [360, 240];
+    const gifCandidates = shortSide >= 700 ? [512, 320] : [360, 240];
     const gifTiers = gifCandidates.filter((p) => shortSide > 0 && p < shortSide - 16);
-    return [originalOpt, ...gifTiers.map((p) => ({ value: p, label: `${p}p` }))];
+    return withActivePresetTier(gifTiers, selectedResolutionByFormat.gif);
+  };
+
+  const updatePresetAndMetaUI = (): void => {
+    for (const key of ['whatsapp', 'telegram', 'discord'] as const) {
+      const btn = presetBtns[key];
+      if (!btn) continue;
+      const isActive = activePreset === key;
+      btn.dataset.active = isActive ? 'true' : 'false';
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    }
+
+    if (!loadedVideo || loadedVideo.width <= 0 || loadedVideo.height <= 0) {
+      if (presetDimsEl) presetDimsEl.textContent = '';
+      if (metaHintEl) metaHintEl.textContent = '';
+      return;
+    }
+    const cropForDims = isCropping ? normalizeCropRect(draftCrop) : getEffectiveCrop();
+    const box = resolveCropPixelBox(loadedVideo.width, loadedVideo.height, cropForDims);
+    const presetTarget =
+      activePreset === 'whatsapp' || activePreset === 'telegram'
+        ? 512
+        : activePreset === 'discord'
+          ? 320
+          : null;
+    const targetShort =
+      presetTarget !== null
+        ? presetTarget
+        : editorMode === 'photo'
+          ? selectedFrameResolution
+          : selectedResolutionByFormat[selectedFormat];
+    let outW = box.sw;
+    let outH = box.sh;
+    const minSide = Math.min(box.sw, box.sh);
+    if (
+      targetShort !== null &&
+      (presetTarget !== null ? minSide !== targetShort : minSide > targetShort)
+    ) {
+      const scale = targetShort / minSide;
+      outW = Math.max(2, Math.round((box.sw * scale) / 2) * 2);
+      outH = Math.max(2, Math.round((box.sh * scale) / 2) * 2);
+    }
+    if (presetDimsEl) {
+      presetDimsEl.textContent = `${outW}×${outH}`;
+    }
+    if (metaHintEl) {
+      metaHintEl.textContent = `${outW}×${outH}`;
+    }
   };
 
   const getSelectedResolutionLabel = (): string => {
@@ -1105,11 +1417,16 @@ export const showVideoClipperModal = (
   const renderResolutionPill = (): void => {
     if (!resolutionPillEl) return;
     const opts = getCurrentResolutionOptions();
-    const hasKnownSize = Boolean(loadedVideo && loadedVideo.width > 0 && loadedVideo.height > 0);
-    if (opts.length === 0 || (opts.length < 2 && !hasKnownSize)) {
+    if (opts.length < 2) {
+      if (editorMode === 'photo') {
+        selectedFrameResolution = opts[0]?.value ?? null;
+      } else {
+        selectedResolutionByFormat[selectedFormat] = opts[0]?.value ?? null;
+      }
       if (resolutionSectionEl) resolutionSectionEl.style.display = 'none';
       resolutionPillEl.replaceChildren();
       updateSettingsPillSummary();
+      updatePresetAndMetaUI();
       return;
     }
 
@@ -1162,6 +1479,7 @@ export const showVideoClipperModal = (
     }
 
     updateSettingsPillSummary();
+    updatePresetAndMetaUI();
   };
 
   const updateFormatAndAudioUI = (): void => {
@@ -1244,6 +1562,7 @@ export const showVideoClipperModal = (
     renderResolutionPill();
     updateCropButtonVisual();
     renderCropPreviewMask();
+    renderSegmentsUI();
     if (isPhoto) {
       updateFrameVisuals();
     } else {
@@ -1259,12 +1578,31 @@ export const showVideoClipperModal = (
     }
   };
 
+  const resolveNextPlayableTime = (cur: number): number | null => {
+    if (segments.length <= 1) {
+      if (cur >= endSec - 0.03 || cur < startSec - 0.15) return startSec;
+      return null;
+    }
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      if (cur < seg.start - 0.03) {
+        return seg.start;
+      }
+      if (cur >= seg.start - 0.03 && cur < seg.end - 0.03) {
+        return null; // currently inside a valid segment
+      }
+    }
+    return segments[0].start; // past last segment -> loop to first segment
+  };
+
   const togglePreviewPlay = (): void => {
     if (!previewVideo || isExporting) return;
     if (previewVideo.paused) {
       if (editorMode === 'animated') {
-        if (previewVideo.currentTime < startSec || previewVideo.currentTime >= endSec - 0.05) {
-          previewVideo.currentTime = startSec;
+        const jumpTo = resolveNextPlayableTime(previewVideo.currentTime);
+        if (jumpTo !== null) {
+          previewVideo.currentTime = jumpTo;
+          updatePlayheadVisual(jumpTo);
         }
       } else if (durationSec > 0 && previewVideo.currentTime >= durationSec - 0.05) {
         previewVideo.currentTime = 0;
@@ -1282,10 +1620,9 @@ export const showVideoClipperModal = (
       if (closed || !previewVideo) return;
       if (!previewVideo.paused) {
         if (editorMode === 'animated') {
-          if (previewVideo.currentTime >= endSec) {
-            previewVideo.currentTime = startSec;
-          } else if (previewVideo.currentTime < startSec - 0.15) {
-            previewVideo.currentTime = startSec;
+          const jumpTo = resolveNextPlayableTime(previewVideo.currentTime);
+          if (jumpTo !== null) {
+            previewVideo.currentTime = jumpTo;
           }
         }
         updatePlayheadVisual(previewVideo.currentTime);
@@ -1334,11 +1671,41 @@ export const showVideoClipperModal = (
   };
 
   const onPointerMove = (e: PointerEvent): void => {
-    if (!draggingHandle || isExporting) return;
+    if (isExporting) return;
+    if (draggingSegmentEdge !== null) {
+      const { index, edge } = draggingSegmentEdge;
+      const seg = segments[index];
+      if (!seg) return;
+      const prevEnd = index > 0 ? segments[index - 1].end : 0;
+      const nextStart = index < segments.length - 1 ? segments[index + 1].start : durationSec;
+      const raw = clientXToTime(e.clientX);
+      if (edge === 'start') {
+        seg.start = Math.round(clampNum(raw, prevEnd, seg.end - MIN_SEGMENT_SEC) * 10) / 10;
+        if (previewVideo) {
+          previewVideo.currentTime = seg.start;
+          updatePlayheadVisual(seg.start);
+        }
+      } else {
+        seg.end = Math.round(clampNum(raw, seg.start + MIN_SEGMENT_SEC, nextStart) * 10) / 10;
+        if (previewVideo) {
+          previewVideo.currentTime = seg.end;
+          updatePlayheadVisual(seg.end);
+        }
+      }
+      renderSegmentsUI();
+      return;
+    }
+    if (!draggingHandle) return;
     applyHandleTime(draggingHandle, clientXToTime(e.clientX));
   };
 
   const onPointerUp = (): void => {
+    if (draggingSegmentEdge !== null) {
+      draggingSegmentEdge = null;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      return;
+    }
     if (!draggingHandle) return;
     if (startHandle) startHandle.dataset.dragging = 'false';
     if (endHandle) endHandle.dataset.dragging = 'false';
@@ -1359,21 +1726,34 @@ export const showVideoClipperModal = (
   };
 
   const showStatusBanner = (message: string, variant: 'success' | 'error'): void => {
-    if (!statusBannerEl) return;
     if (statusFadeTimer) {
       clearTimeout(statusFadeTimer);
       statusFadeTimer = null;
     }
 
-    const icon =
-      variant === 'success'
-        ? createSvgElement(getCheckmarkSvg(14, 2.8))
-        : createSvgElement(SVG_ALERT_CIRCLE);
-    if (variant === 'error') {
-      icon.setAttribute('width', '14');
-      icon.setAttribute('height', '14');
-      icon.style.color = '#fe2c55';
+    if (variant === 'success') {
+      if (saveBtn) {
+        if (saveIconResetTimer) clearTimeout(saveIconResetTimer);
+        const iconTarget = saveBtnIconWrapEl || saveBtn;
+        const whiteCheck = createSvgElement(getCheckmarkSvg(18, 2.8));
+        whiteCheck.setAttribute('stroke', '#ffffff');
+        iconTarget.replaceChildren(whiteCheck);
+        saveIconResetTimer = setTimeout(() => {
+          saveIconResetTimer = null;
+          if (!closed && saveBtn) {
+            const target = saveBtnIconWrapEl || saveBtn;
+            target.replaceChildren(createSvgElement(getDownloadIconSvg(16, 2.5)));
+          }
+        }, 1600);
+      }
+      return;
     }
+
+    if (!statusBannerEl) return;
+    const icon = createSvgElement(SVG_ALERT_CIRCLE);
+    icon.setAttribute('width', '14');
+    icon.setAttribute('height', '14');
+    icon.style.color = '#fe2c55';
     icon.style.flexShrink = '0';
 
     const label = document.createElement('span');
@@ -1382,33 +1762,15 @@ export const showVideoClipperModal = (
     statusBannerEl.replaceChildren(icon, label);
     statusBannerEl.style.display = 'inline-flex';
     statusBannerEl.style.backgroundColor = 'rgba(14, 14, 14, 0.8)';
-    statusBannerEl.style.borderColor =
-      variant === 'error' ? 'rgba(254, 44, 85, 0.45)' : 'rgba(255, 255, 255, 0.12)';
+    statusBannerEl.style.borderColor = 'rgba(254, 44, 85, 0.45)';
     statusBannerEl.style.color = 'rgba(255, 255, 255, 0.92)';
-
-    if (variant === 'success') {
-      if (saveBtn) {
-        if (saveIconResetTimer) clearTimeout(saveIconResetTimer);
-        const whiteCheck = createSvgElement(getCheckmarkSvg(18, 2.8));
-        whiteCheck.setAttribute('stroke', '#ffffff');
-        saveBtn.replaceChildren(whiteCheck);
-        saveIconResetTimer = setTimeout(() => {
-          saveIconResetTimer = null;
-          if (!closed && saveBtn) {
-            saveBtn.replaceChildren(createSvgElement(getDownloadIconSvg(18, 2.5)));
-          }
-        }, 1600);
-      }
-      statusFadeTimer = setTimeout(() => {
-        if (!closed) clearStatusBanner();
-      }, 2800);
-    }
   };
 
   const setExportBusyState = (busy: boolean, statusLabel?: string, ratio = 0): void => {
     isExporting = busy;
     if (saveBtn) {
       saveBtn.disabled = busy;
+      saveBtn.style.display = busy ? 'none' : 'flex';
     }
     updateCropButtonVisual();
     for (const btn of Object.values(formatBtns)) {
@@ -1447,14 +1809,37 @@ export const showVideoClipperModal = (
       isExporting = true;
       if (saveBtn) saveBtn.disabled = true;
       try {
+        const presetTarget =
+          activePreset === 'whatsapp' || activePreset === 'telegram'
+            ? 512
+            : activePreset === 'discord'
+              ? 320
+              : null;
         const frameRes = await exportFrameFn(mediaEl, loadedVideo, {
           format: selectedFrameFormat,
           frameTimeSec: isPhotoOnlyPost ? currentPhotoIndex + 1 : frameTimeSec,
-          maxShortSide: selectedFrameResolution,
+          maxShortSide: presetTarget ?? selectedFrameResolution,
+          allowUpscale: presetTarget !== null,
           crop: getEffectiveCrop(),
         });
         if (closed) return;
         triggerBlobDownload(frameRes.blob, frameRes.filename);
+        const clipId = `clip:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        void recordDownloadHistory([
+          {
+            id: clipId,
+            url: clipId,
+            source: 'clip',
+            mediaKind: 'sticker',
+            action: 'single',
+            format: frameRes.ext,
+            filename: frameRes.filename,
+            blob: frameRes.blob,
+            blobExt: frameRes.ext,
+          },
+        ]).then(() => {
+          options?.onSaved?.();
+        });
         isExporting = false;
         if (saveBtn) saveBtn.disabled = false;
         showStatusBanner(t('clipFrameSavedSuccess'), 'success');
@@ -1471,12 +1856,33 @@ export const showVideoClipperModal = (
     setExportBusyState(true, t('clipExportingStatus', { format: formatName, percent: 0 }), 0.02);
 
     try {
+      const presetTarget =
+        activePreset === 'whatsapp' || activePreset === 'telegram'
+          ? 512
+          : activePreset === 'discord'
+            ? 320
+            : null;
+      const activeSegments = getActiveSegments();
+      const hasMultiSegments = activeSegments.length > 1;
+      const effectiveFormat: ClipOutputFormat =
+        hasMultiSegments && selectedFormat === 'mp4' && !mp4ResizeSupported
+          ? isWebmExportSupported()
+            ? 'webm'
+            : 'gif'
+          : selectedFormat;
+      const effectiveStart = hasMultiSegments ? activeSegments[0].start : startSec;
+      const effectiveEnd = hasMultiSegments
+        ? activeSegments[activeSegments.length - 1].end
+        : endSec;
+
       const result = await exportClipFn(loadedVideo, {
-        format: selectedFormat,
-        startSec,
-        endSec,
-        includeAudio: selectedFormat !== 'gif' && includeAudio && loadedVideo.hasAudio,
-        maxShortSide: selectedResolutionByFormat[selectedFormat],
+        format: effectiveFormat,
+        startSec: effectiveStart,
+        endSec: effectiveEnd,
+        segments: hasMultiSegments ? activeSegments : undefined,
+        includeAudio: effectiveFormat !== 'gif' && includeAudio && loadedVideo.hasAudio,
+        maxShortSide: presetTarget ?? selectedResolutionByFormat[selectedFormat],
+        allowUpscale: presetTarget !== null,
         crop: getEffectiveCrop(),
         fps: selectedFormat === 'gif' ? selectedGifFps : undefined,
         shouldCancel: () => exportCancelled || closed,
@@ -1493,6 +1899,22 @@ export const showVideoClipperModal = (
 
       if (closed || exportCancelled) return;
       triggerBlobDownload(result.blob, result.filename);
+      const clipId = `clip:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      void recordDownloadHistory([
+        {
+          id: clipId,
+          url: clipId,
+          source: 'clip',
+          mediaKind: result.ext === 'gif' ? 'sticker' : 'clip',
+          action: 'single',
+          format: result.ext,
+          filename: result.filename,
+          blob: result.blob,
+          blobExt: result.ext,
+        },
+      ]).then(() => {
+        options?.onSaved?.();
+      });
       setExportBusyState(false);
       showStatusBanner(t('clipSavedSuccess'), 'success');
     } catch (err: unknown) {
@@ -1608,8 +2030,11 @@ export const showVideoClipperModal = (
     mp4ResizeSupported = false;
     activeCrop = null;
     draftCrop = null;
+    segments = [];
+    selectedSegmentIndex = null;
     isCropping = false;
     cropAspectMode = 'free';
+    activePreset = 'none';
 
     selectedResolutionByFormat.mp4 = null;
     selectedResolutionByFormat.webm = null;
@@ -1626,18 +2051,26 @@ export const showVideoClipperModal = (
       });
     }
 
-    // Video-first stage: large crisp video with floating top & bottom overlays
+    // 2-Column Desktop Studio container (fixed size — zero jumping on mixed-ratio carousels)
+    const studio = document.createElement('div');
+    studio.className = 'tt-clip-studio';
+
+    const leftCol = document.createElement('div');
+    leftCol.className = 'tt-clip-left-col';
+
+    // Fixed-size media stage (object-fit: contain, never overlaps bottom controls)
     const stage = document.createElement('div');
     stageEl = stage;
     stage.style.position = 'relative';
+    stage.style.flex = '1';
+    stage.style.minHeight = '0';
+    stage.style.width = '100%';
     stage.style.display = 'flex';
     stage.style.alignItems = 'center';
     stage.style.justifyContent = 'center';
-    stage.style.minWidth = '400px';
-    stage.style.minHeight = '460px';
-    stage.style.maxWidth = 'min(90vw, 880px)';
-    stage.style.maxHeight = '84vh';
-    stage.style.backgroundColor = '#0a0a0a';
+    stage.style.padding = '16px';
+    stage.style.boxSizing = 'border-box';
+    stage.style.backgroundColor = '#0a0a0c';
     stage.style.overflow = 'hidden';
 
     // Match aspect ratio smoothly so portrait TikToks fill ~80vh tall with minimal black margins
@@ -1847,25 +2280,45 @@ export const showVideoClipperModal = (
       exitCropMode(false);
     };
 
-    cropSquareBtn = document.createElement('button');
-    cropSquareBtn.type = 'button';
-    cropSquareBtn.className = 'tt-clip-crop-ratio-btn';
-    cropSquareBtn.dataset.cropAspect = '1:1';
-    cropSquareBtn.dataset.active = 'false';
-    cropSquareBtn.setAttribute('aria-pressed', 'false');
-    cropSquareBtn.textContent = '1:1';
-    cropSquareBtn.onclick = () => {
-      if (cropAspectMode === '1:1') {
-        cropAspectMode = 'free';
-      } else {
-        cropAspectMode = '1:1';
-        const b = getRenderedVideoBounds();
-        const baseRect = draftCrop ?? { x: 0, y: 0, w: 1, h: 1 };
-        draftCrop = fitSquareInsideCrop(baseRect, b.videoW, b.videoH);
-        syncCropDraftUI();
-      }
-      updateCropAspectButtons();
+    const createCropAspectBtn = (mode: Exclude<CropAspectMode, 'free'>): HTMLButtonElement => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tt-clip-crop-ratio-btn';
+      btn.dataset.cropAspect = mode;
+      btn.dataset.active = 'false';
+      btn.setAttribute('aria-pressed', 'false');
+      btn.title = mode;
+      btn.textContent = mode;
+      btn.onclick = () => {
+        if (cropAspectMode === mode && draftCrop) {
+          cropAspectMode = 'free';
+        } else {
+          cropAspectMode = mode;
+          const ar = getAspectRatioValue(mode);
+          if (ar !== null) {
+            const b = getRenderedVideoBounds();
+            draftCrop = fitAspectInsideVideo(ar, b.videoW, b.videoH);
+            syncCropDraftUI();
+          }
+        }
+        if (cropAspectMode !== '1:1') {
+          activePreset = 'none';
+        }
+        updateCropAspectButtons();
+        updatePresetAndMetaUI();
+      };
+      return btn;
     };
+
+    cropSquareBtn = createCropAspectBtn('1:1');
+    crop45Btn = createCropAspectBtn('4:5');
+    crop916Btn = createCropAspectBtn('9:16');
+
+    const cropTopRight = document.createElement('div');
+    cropTopRight.className = 'tt-clip-crop-top-right';
+    cropTopRight.appendChild(cropSquareBtn);
+    cropTopRight.appendChild(crop45Btn);
+    cropTopRight.appendChild(crop916Btn);
 
     cropDoneBtnEl = document.createElement('button');
     cropDoneBtnEl.type = 'button';
@@ -1881,7 +2334,7 @@ export const showVideoClipperModal = (
     };
 
     cropHudEl.appendChild(cropCancelBtn);
-    cropHudEl.appendChild(cropSquareBtn);
+    cropHudEl.appendChild(cropTopRight);
     cropHudEl.appendChild(cropDoneBtnEl);
     stage.appendChild(cropHudEl);
 
@@ -1892,71 +2345,29 @@ export const showVideoClipperModal = (
       }
     });
 
-    // ── Top overlay (Ultra-clean: [×] left | single [Settings pill ▾] right) ──
-    const topOverlay = document.createElement('div');
-    topOverlayEl = topOverlay;
-    topOverlay.dataset.ttClipTopOverlay = 'true';
-    topOverlay.style.position = 'absolute';
-    topOverlay.style.top = '0';
-    topOverlay.style.left = '0';
-    topOverlay.style.right = '0';
-    topOverlay.style.padding = '12px 14px 28px 14px';
-    topOverlay.style.background =
-      'linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.24) 65%, transparent 100%)';
-    topOverlay.style.display = 'flex';
-    topOverlay.style.alignItems = 'center';
-    topOverlay.style.justifyContent = 'space-between';
-    topOverlay.style.gap = '8px';
-    topOverlay.style.pointerEvents = 'none';
-    topOverlay.style.zIndex = '6';
+    // ── Right Sidebar Panel (2-Column Studio) ──
+    topOverlayEl = null;
+    settingsWrapEl = null;
+    settingsPillBtn = null;
+    settingsPillLabelEl = null;
+    settingsPillMuteEl = null;
+    settingsPopoverEl = null;
 
+    const rightCol = document.createElement('div');
+    rightCol.className = 'tt-clip-right-col';
+    rightCol.dataset.ttClipSidebar = 'true';
+
+    const sidebarHeader = document.createElement('div');
+    sidebarHeader.className = 'tt-clip-sidebar-header';
+    const sidebarTitle = document.createElement('span');
+    sidebarTitle.className = 'tt-clip-sidebar-title';
+    sidebarTitle.textContent = 'Sticker';
     const closeBtn = createFloatingCloseBtn();
-    closeBtn.style.pointerEvents = 'auto';
-    topOverlay.appendChild(closeBtn);
+    sidebarHeader.appendChild(sidebarTitle);
+    sidebarHeader.appendChild(closeBtn);
+    rightCol.appendChild(sidebarHeader);
 
-    // Right: ONE compact summary pill + collapsible floating settings popover (includes Animated | Photo mode)
-    settingsWrapEl = document.createElement('div');
-    settingsWrapEl.style.position = 'relative';
-    settingsWrapEl.style.pointerEvents = 'auto';
-    settingsWrapEl.style.flexShrink = '0';
-
-    settingsPillBtn = document.createElement('button');
-    settingsPillBtn.type = 'button';
-    settingsPillBtn.className = 'tt-clip-settings-pill-btn';
-    settingsPillBtn.dataset.ttClipSettingsBtn = 'true';
-    settingsPillBtn.dataset.open = 'false';
-    settingsPillBtn.setAttribute('aria-haspopup', 'true');
-    settingsPillBtn.setAttribute('aria-expanded', 'false');
-
-    settingsPillLabelEl = document.createElement('span');
-    settingsPillMuteEl = document.createElement('span');
-    settingsPillMuteEl.style.display = 'none';
-    settingsPillMuteEl.style.alignItems = 'center';
-    settingsPillMuteEl.style.opacity = '0.85';
-    const miniMuteSvg = createSvgElement(SVG_VOLUME_OFF);
-    miniMuteSvg.setAttribute('width', '12');
-    miniMuteSvg.setAttribute('height', '12');
-    settingsPillMuteEl.appendChild(miniMuteSvg);
-
-    const caretWrap = document.createElement('span');
-    caretWrap.className = 'tt-clip-settings-caret';
-    caretWrap.appendChild(createSvgElement(SVG_CHEVRON_DOWN_SM));
-
-    settingsPillBtn.appendChild(settingsPillLabelEl);
-    settingsPillBtn.appendChild(settingsPillMuteEl);
-    settingsPillBtn.appendChild(caretWrap);
-    settingsPillBtn.onclick = () => {
-      if (isExporting) return;
-      setSettingsOpen(!isSettingsOpen);
-    };
-    settingsWrapEl.appendChild(settingsPillBtn);
-
-    settingsPopoverEl = document.createElement('div');
-    settingsPopoverEl.className = 'tt-clip-settings-popover';
-    settingsPopoverEl.dataset.ttClipSettingsPopover = 'true';
-    settingsPopoverEl.style.display = 'none';
-
-    // Top row inside popover: Animated | Photo mode switch (hidden for photo-only posts)
+    // Animated | Photo mode switch (hidden for photo-only posts)
     const modeSwitch = document.createElement('div');
     modeSwitchEl = modeSwitch;
     modeSwitch.className = 'tt-clip-popover-grid';
@@ -1984,12 +2395,130 @@ export const showVideoClipperModal = (
           }
           frameTimeSec = clampNum(previewVideo?.currentTime ?? startSec, 0, durationSec);
         }
+        if (activePreset !== 'none') {
+          const b = getRenderedVideoBounds();
+          const minDim = Math.min(b.videoW, b.videoH);
+          const sizePx = activePreset === 'discord' ? 320 : 512;
+          const targetRes = minDim > sizePx ? sizePx : null;
+          if (editorMode === 'photo') {
+            selectedFrameFormat = activePreset === 'discord' ? 'png' : 'webp';
+            selectedFrameResolution = targetRes;
+          } else {
+            selectedFormat =
+              activePreset === 'discord' ? 'gif' : webmAvailable ? 'webm' : 'gif';
+            selectedResolutionByFormat[selectedFormat] = targetRes;
+          }
+        }
         updateFormatAndAudioUI();
       };
       modeBtns[mDef.id] = mBtn;
       modeSwitch.appendChild(mBtn);
     }
-    settingsPopoverEl.appendChild(modeSwitch);
+    rightCol.appendChild(modeSwitch);
+
+    // 1-click Platform Sticker Presets (WhatsApp / Telegram / Discord)
+    const presetSection = document.createElement('div');
+    presetSection.className = 'tt-clip-popover-section';
+    const presetHeader = document.createElement('div');
+    presetHeader.className = 'tt-clip-preset-header';
+    const presetLabel = document.createElement('span');
+    presetLabel.className = 'tt-clip-popover-label';
+    presetLabel.textContent = t('clipSettingsPreset');
+    presetDimsEl = document.createElement('span');
+    presetDimsEl.className = 'tt-clip-preset-dims';
+    presetHeader.appendChild(presetLabel);
+    presetHeader.appendChild(presetDimsEl);
+    presetSection.appendChild(presetHeader);
+
+    const presetGrid = document.createElement('div');
+    presetGrid.className = 'tt-clip-preset-grid';
+    presetBtns = {};
+    const presetDefs: Array<{
+      id: Exclude<StickerPreset, 'none'>;
+      title: string;
+      svg: string;
+      sizePx: 512 | 320;
+      photoFmt: FrameOutputFormat;
+      animFmt: ClipOutputFormat;
+    }> = [
+      {
+        id: 'whatsapp',
+        title: 'WhatsApp (512×512)',
+        svg: SVG_PRESET_WHATSAPP,
+        sizePx: 512,
+        photoFmt: 'webp',
+        animFmt: webmAvailable ? 'webm' : 'gif',
+      },
+      {
+        id: 'telegram',
+        title: 'Telegram (512×512)',
+        svg: SVG_PRESET_TELEGRAM,
+        sizePx: 512,
+        photoFmt: 'webp',
+        animFmt: webmAvailable ? 'webm' : 'gif',
+      },
+      {
+        id: 'discord',
+        title: 'Discord (320×320)',
+        svg: SVG_PRESET_DISCORD,
+        sizePx: 320,
+        photoFmt: 'png',
+        animFmt: 'gif',
+      },
+    ];
+
+    for (const pDef of presetDefs) {
+      const pBtn = document.createElement('button');
+      pBtn.type = 'button';
+      pBtn.className = 'tt-clip-preset-btn';
+      pBtn.dataset.preset = pDef.id;
+      pBtn.dataset.active = 'false';
+      pBtn.title = pDef.title;
+      pBtn.setAttribute('aria-label', pDef.title);
+      pBtn.setAttribute('aria-pressed', 'false');
+      pBtn.appendChild(createSvgElement(pDef.svg));
+      pBtn.onclick = () => {
+        if (isExporting) return;
+        clearStatusBanner();
+        if (activePreset === pDef.id) {
+          activePreset = 'none';
+          activeCrop = null;
+          draftCrop = null;
+          cropAspectMode = 'free';
+          if (editorMode === 'photo') {
+            selectedFrameResolution = null;
+          } else {
+            selectedResolutionByFormat[selectedFormat] = null;
+          }
+        } else {
+          activePreset = pDef.id;
+          cropAspectMode = '1:1';
+          const b = getRenderedVideoBounds();
+          const squareCrop = normalizeCropRect(fitAspectInsideVideo(1, b.videoW, b.videoH));
+          activeCrop = squareCrop;
+          draftCrop = squareCrop ? { ...squareCrop } : null;
+          const minDim = Math.min(b.videoW, b.videoH);
+          const targetRes = minDim > pDef.sizePx ? pDef.sizePx : null;
+          if (editorMode === 'photo') {
+            selectedFrameFormat = pDef.photoFmt;
+            selectedFrameResolution = targetRes;
+          } else {
+            selectedFormat = pDef.animFmt;
+            selectedResolutionByFormat[selectedFormat] = targetRes;
+          }
+        }
+        if (isCropping) {
+          syncCropDraftUI();
+          updateCropAspectButtons();
+        }
+        updateFormatAndAudioUI();
+        renderCropPreviewMask();
+      };
+      presetBtns[pDef.id] = pBtn;
+      presetGrid.appendChild(pBtn);
+    }
+    presetSection.appendChild(presetGrid);
+    rightCol.appendChild(presetSection);
 
     // Animated-mode popover controls (Format + Audio/FPS)
     animSettingsWrapEl = document.createElement('div');
@@ -2028,6 +2557,7 @@ export const showVideoClipperModal = (
       btn.onclick = () => {
         if (isExporting || !def.available) return;
         selectedFormat = def.id;
+        activePreset = 'none';
         clearStatusBanner();
         updateFormatAndAudioUI();
       };
@@ -2081,7 +2611,7 @@ export const showVideoClipperModal = (
     fpsGrid.className = 'tt-clip-popover-grid';
 
     fpsBtns = new Map();
-    for (const fpsVal of [8, 12, 15]) {
+    for (const fpsVal of [15, 12, 8]) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tt-clip-sub-pill-btn';
@@ -2098,9 +2628,9 @@ export const showVideoClipperModal = (
     }
     fpsPillEl.appendChild(fpsGrid);
     animSettingsWrapEl.appendChild(fpsPillEl);
-    settingsPopoverEl.appendChild(animSettingsWrapEl);
+    rightCol.appendChild(animSettingsWrapEl);
 
-    // Photo-mode popover controls (WebP | PNG | JPG)
+    // Photo-mode controls (WebP | PNG | JPG)
     photoSettingsWrapEl = document.createElement('div');
     photoSettingsWrapEl.className = 'tt-clip-popover-section';
     photoSettingsWrapEl.style.display = 'none';
@@ -2128,6 +2658,7 @@ export const showVideoClipperModal = (
       btn.onclick = () => {
         if (isExporting) return;
         selectedFrameFormat = def.id;
+        activePreset = 'none';
         clearStatusBanner();
         updateFormatAndAudioUI();
       };
@@ -2135,7 +2666,7 @@ export const showVideoClipperModal = (
       photoFmtGrid.appendChild(btn);
     }
     photoSettingsWrapEl.appendChild(photoFmtGrid);
-    settingsPopoverEl.appendChild(photoSettingsWrapEl);
+    rightCol.appendChild(photoSettingsWrapEl);
 
     // Shared Resolution section (adapts dynamically to active mode, format & crop)
     resolutionSectionEl = document.createElement('div');
@@ -2149,27 +2680,20 @@ export const showVideoClipperModal = (
     resolutionPillEl.className = 'tt-clip-popover-grid';
     resolutionPillEl.dataset.ttClipResolutionGroup = 'true';
     resolutionSectionEl.appendChild(resolutionPillEl);
-    settingsPopoverEl.appendChild(resolutionSectionEl);
+    rightCol.appendChild(resolutionSectionEl);
 
-    settingsWrapEl.appendChild(settingsPopoverEl);
-    topOverlay.appendChild(settingsWrapEl);
-    stage.appendChild(topOverlay);
-
-    // ── Bottom overlay (Status / Progress + Minimalist Timeline + Compact Controls & Pink Scissors Save) ──
+    // ── Bottom Transport Bar (sits cleanly below stage in leftCol — never covers media) ──
     const bottomOverlay = document.createElement('div');
     bottomOverlayEl = bottomOverlay;
     bottomOverlay.dataset.ttClipBottomOverlay = 'true';
-    bottomOverlay.style.position = 'absolute';
-    bottomOverlay.style.bottom = '0';
-    bottomOverlay.style.left = '0';
-    bottomOverlay.style.right = '0';
-    bottomOverlay.style.padding = '34px 14px 12px 14px';
-    bottomOverlay.style.background =
-      'linear-gradient(0deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.52) 62%, transparent 100%)';
+    bottomOverlay.style.position = 'relative';
+    bottomOverlay.style.padding = '10px 16px 12px 16px';
+    bottomOverlay.style.backgroundColor = '#111114';
+    bottomOverlay.style.borderTop = '1px solid rgba(255, 255, 255, 0.08)';
     bottomOverlay.style.display = 'flex';
     bottomOverlay.style.flexDirection = 'column';
     bottomOverlay.style.gap = '8px';
-    bottomOverlay.style.zIndex = '5';
+    bottomOverlay.style.flexShrink = '0';
 
     // Floating status toast pill (success / error)
     const statusRow = document.createElement('div');
@@ -2188,17 +2712,19 @@ export const showVideoClipperModal = (
     statusBannerEl.style.backdropFilter = 'blur(10px)';
     statusBannerEl.style.pointerEvents = 'none';
     statusRow.appendChild(statusBannerEl);
-    bottomOverlay.appendChild(statusRow);
 
-    // Inline export progress strip (visible only while exporting)
+    // Inline export progress strip (replaces Save button in right sidebar while exporting)
     progressContainer = document.createElement('div');
     progressContainer.style.display = 'none';
     progressContainer.style.flexDirection = 'column';
-    progressContainer.style.gap = '5px';
-    progressContainer.style.padding = '7px 10px';
-    progressContainer.style.borderRadius = '8px';
-    progressContainer.style.backgroundColor = 'rgba(14, 14, 14, 0.78)';
-    progressContainer.style.backdropFilter = 'blur(8px)';
+    progressContainer.style.justifyContent = 'center';
+    progressContainer.style.gap = '6px';
+    progressContainer.style.minHeight = '46px';
+    progressContainer.style.padding = '8px 11px';
+    progressContainer.style.boxSizing = 'border-box';
+    progressContainer.style.borderRadius = '11px';
+    progressContainer.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+    progressContainer.style.border = '1px solid rgba(255, 255, 255, 0.1)';
 
     const progressHeader = document.createElement('div');
     progressHeader.style.display = 'flex';
@@ -2243,7 +2769,6 @@ export const showVideoClipperModal = (
     progressTrack.appendChild(progressBarFill);
     progressContainer.appendChild(progressHeader);
     progressContainer.appendChild(progressTrack);
-    bottomOverlay.appendChild(progressContainer);
 
     // Minimalist flat timeline scrubber
     timelineTrack = document.createElement('div');
@@ -2313,8 +2838,17 @@ export const showVideoClipperModal = (
       }
     });
 
+    segmentsBarEl = document.createElement('div');
+    segmentsBarEl.className = 'tt-clip-segments-bar';
+    segmentsBarEl.dataset.ttClipSegmentsBar = 'true';
+    bottomOverlay.appendChild(segmentsBarEl);
+
+    segmentsLayerEl = document.createElement('div');
+    segmentsLayerEl.className = 'tt-clip-segments-layer';
+
     timelineTrack.appendChild(rail);
     timelineTrack.appendChild(selectionBar);
+    timelineTrack.appendChild(segmentsLayerEl);
     timelineTrack.appendChild(playheadEl);
     timelineTrack.appendChild(startHandle);
     timelineTrack.appendChild(endHandle);
@@ -2499,6 +3033,22 @@ export const showVideoClipperModal = (
     rightActions.style.gap = '8px';
     rightActions.style.flexShrink = '0';
 
+    splitAtPlayheadBtn = document.createElement('button');
+    splitAtPlayheadBtn.type = 'button';
+    splitAtPlayheadBtn.className = 'tt-clip-crop-action-btn';
+    splitAtPlayheadBtn.dataset.ttClipSplitBtn = 'true';
+    splitAtPlayheadBtn.dataset.active = 'false';
+    splitAtPlayheadBtn.title = t('clipSplitAtPlayhead');
+    splitAtPlayheadBtn.setAttribute('aria-label', t('clipSplitAtPlayhead'));
+    splitAtPlayheadBtn.style.display = 'none';
+    const scissorsSvg = createSvgElement(SVG_SCISSORS);
+    scissorsSvg.setAttribute('width', '15');
+    scissorsSvg.setAttribute('height', '15');
+    splitAtPlayheadBtn.appendChild(scissorsSvg);
+    splitAtPlayheadBtn.onclick = () => {
+      addSplitAtPlayhead();
+    };
+
     cropBtn = document.createElement('button');
     cropBtn.type = 'button';
     cropBtn.className = 'tt-clip-crop-action-btn';
@@ -2511,25 +3061,50 @@ export const showVideoClipperModal = (
       enterCropMode();
     };
 
-    // Save button: white download icon on solid pink (#FE2C55) circle
+    // Flat pink Save button in the right sidebar (no pink glow)
     saveBtn = document.createElement('button');
     saveBtn.type = 'button';
-    saveBtn.className = 'tt-clip-save-icon-btn';
+    saveBtn.className = 'tt-clip-studio-save-btn';
     saveBtn.dataset.ttClipSaveBtn = 'true';
-    saveBtn.appendChild(createSvgElement(getDownloadIconSvg(18, 2.5)));
+    saveBtnIconWrapEl = document.createElement('span');
+    saveBtnIconWrapEl.style.display = 'inline-flex';
+    saveBtnIconWrapEl.style.alignItems = 'center';
+    saveBtnIconWrapEl.appendChild(createSvgElement(getDownloadIconSvg(18, 2.5)));
+    saveBtnLabelEl = document.createElement('span');
+    saveBtnLabelEl.textContent = t('clipDownloadSticker');
+    saveBtn.appendChild(saveBtnIconWrapEl);
+    saveBtn.appendChild(saveBtnLabelEl);
     saveBtn.onclick = () => {
       void runExport();
     };
 
+    rightActions.appendChild(splitAtPlayheadBtn);
     rightActions.appendChild(cropBtn);
-    rightActions.appendChild(saveBtn);
 
     bottomControls.appendChild(leftControls);
     bottomControls.appendChild(rightActions);
     bottomOverlay.appendChild(bottomControls);
-    stage.appendChild(bottomOverlay);
 
-    body.appendChild(stage);
+    leftCol.appendChild(stage);
+    leftCol.appendChild(bottomOverlay);
+
+    const sidebarSpacer = document.createElement('div');
+    sidebarSpacer.style.flex = '1';
+    rightCol.appendChild(sidebarSpacer);
+
+    const saveWrap = document.createElement('div');
+    saveWrap.style.display = 'flex';
+    saveWrap.style.flexDirection = 'column';
+    saveWrap.style.gap = '6px';
+    saveWrap.appendChild(statusRow);
+    saveWrap.appendChild(progressContainer);
+    saveWrap.appendChild(saveBtn);
+    metaHintEl = null;
+    rightCol.appendChild(saveWrap);
+
+    studio.appendChild(leftCol);
+    studio.appendChild(rightCol);
+    body.appendChild(studio);
 
     window.removeEventListener('resize', syncCropOverlayBounds);
     window.addEventListener('resize', syncCropOverlayBounds);
@@ -2538,6 +3113,7 @@ export const showVideoClipperModal = (
     updatePlayheadVisual(0);
     updateFormatAndAudioUI();
     updateCropButtonVisual();
+    updatePresetAndMetaUI();
     syncCropOverlayBounds();
   };
 

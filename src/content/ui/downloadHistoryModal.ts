@@ -16,6 +16,7 @@ import { getLang, t } from '../i18n';
 import { ELEMENT_IDS } from '../selectors';
 import {
   getCachedSticker,
+  getCachedStickerAnimatedSync,
   getCachedStickersBatch,
   isStickerCachedSync,
 } from '../stickerCache';
@@ -38,11 +39,13 @@ import {
   type DateCalendarPopoverHandle,
   type DaySelectionState,
 } from './dateCalendarPopover';
+import { showVideoClipperModal } from './videoClipperModal';
 import {
   createSvgElement,
   setButtonIconAndLabel,
   setElementSvg,
   SVG_CALENDAR,
+  SVG_EDIT_PENCIL,
   SVG_CALENDAR_CHECK,
   SVG_CHEVRON_ACCORDION,
   SVG_DAY_CHECK,
@@ -58,6 +61,7 @@ import { setSidebarHistoryButtonActive } from './sidebarHistoryButton';
 
 export interface DownloadHistoryModalCallbacks {
   onHistoryChanged?: () => void;
+  onOpenSettings?: () => void;
 }
 
 interface HistoryCellSlot {
@@ -94,11 +98,30 @@ interface HistoryDayController {
 }
 
 type HistoryFilterValue = 'all' | 'clip' | 'comment' | 'other' | `chat:${string}`;
+type MediaTypeFilter = 'all' | 'static' | 'animated';
 
 let activeCloseHistoryModal: (() => void) | null = null;
 
 export const closeDownloadHistoryModal = (): void => {
   activeCloseHistoryModal?.();
+};
+
+const isRecordAnimated = (rec: DownloadHistoryRecord): boolean => {
+  if (typeof rec.isAnimated === 'boolean') return rec.isAnimated;
+  const fmt = (rec.lastFormat || '').toLowerCase();
+  if (rec.mediaKind === 'clip' || fmt === 'mp4' || fmt === 'webm' || fmt === 'gif') {
+    return true;
+  }
+  if (fmt === 'png' || fmt === 'jpg' || fmt === 'jpeg') {
+    return false;
+  }
+  return getCachedStickerAnimatedSync(rec.id) === true;
+};
+
+const recordMatchesMediaType = (rec: DownloadHistoryRecord, filter: MediaTypeFilter): boolean => {
+  if (filter === 'all') return true;
+  const anim = isRecordAnimated(rec);
+  return filter === 'animated' ? anim : !anim;
 };
 
 const isVideoClipRecord = (rec: DownloadHistoryRecord): boolean => {
@@ -201,6 +224,9 @@ export const showDownloadHistoryModal = async (
     recomputeUnavailable(allRecords);
 
     let activeFilter: HistoryFilterValue = 'all';
+    let mediaTypeFilter: MediaTypeFilter = 'all';
+    let multiSourceMode = false;
+    const multiSelectedSources = new Set<HistoryFilterValue>();
     const selectedIds = new Set<string>();
     const idSlotMap = new Map<string, HistoryCellSlot>();
     let dayControllers: HistoryDayController[] = [];
@@ -312,19 +338,153 @@ export const showDownloadHistoryModal = async (
 
     const modal = document.createElement('div');
     modal.style.position = 'relative';
-    modal.style.backgroundColor = '#252525';
+    modal.style.backgroundColor = '#16161a';
     modal.style.borderRadius = isMobile ? s(16) : '16px';
-    modal.style.padding = isMobile ? s(18) : '22px 26px';
-    modal.style.width = isMobile ? '92%' : 'min(820px, 94vw)';
-    modal.style.maxWidth = isMobile ? s(460) : '920px';
-    modal.style.maxHeight = isMobile ? '85%' : '84%';
+    modal.style.padding = isMobile ? s(18) : '0';
+    modal.style.width = isMobile ? '92%' : 'min(960px, 94vw)';
+    modal.style.maxWidth = isMobile ? s(460) : '980px';
+    modal.style.height = isMobile ? 'auto' : 'min(660px, 86vh)';
+    modal.style.maxHeight = isMobile ? '85%' : '86vh';
     modal.style.boxSizing = 'border-box';
-    modal.style.display = 'flex';
-    modal.style.flexDirection = 'column';
-    modal.style.border = '1px solid rgba(255, 255, 255, 0.08)';
-    modal.style.boxShadow = 'none';
+    modal.style.display = isMobile ? 'flex' : 'grid';
+    if (isMobile) {
+      modal.style.flexDirection = 'column';
+    } else {
+      modal.style.gridTemplateColumns = '232px minmax(0, 1fr)';
+    }
+    modal.style.overflow = 'hidden';
+    modal.style.border = '1px solid rgba(255, 255, 255, 0.1)';
+    modal.style.boxShadow = '0 24px 72px rgba(0, 0, 0, 0.78)';
     modal.style.color = 'white';
     modal.style.fontFamily = 'sans-serif';
+
+    // Desktop 2-column Sticky Hub left sidebar (NO storage footer — kept in Settings)
+    let hubNavList: HTMLDivElement | null = null;
+    let multiSelectToggleBtn: HTMLButtonElement | null = null;
+    let mainContainer: HTMLElement = modal;
+
+    if (!isMobile) {
+      const hubSidebar = document.createElement('aside');
+      hubSidebar.dataset.ttHubSidebar = 'true';
+      hubSidebar.style.backgroundColor = '#121215';
+      hubSidebar.style.borderRight = '1px solid rgba(255, 255, 255, 0.08)';
+      hubSidebar.style.display = 'flex';
+      hubSidebar.style.flexDirection = 'column';
+      hubSidebar.style.padding = '16px 12px 14px';
+      hubSidebar.style.gap = '12px';
+      hubSidebar.style.minHeight = '0';
+      hubSidebar.style.boxSizing = 'border-box';
+
+      const sideHeader = document.createElement('div');
+      sideHeader.style.display = 'flex';
+      sideHeader.style.alignItems = 'center';
+      sideHeader.style.justifyContent = 'space-between';
+      sideHeader.style.gap = '6px';
+      sideHeader.style.padding = '0 6px';
+
+      const brandWrap = document.createElement('div');
+      brandWrap.style.display = 'inline-flex';
+      brandWrap.style.alignItems = 'center';
+      brandWrap.style.gap = '8px';
+      brandWrap.style.fontSize = '15px';
+      brandWrap.style.fontWeight = '700';
+      brandWrap.style.color = '#ffffff';
+      const brandIcon = document.createElement('span');
+      brandIcon.style.display = 'inline-flex';
+      brandIcon.style.color = '#fe2c55';
+      setElementSvg(brandIcon, SVG_STICKY_GRID_SM);
+      const brandText = document.createElement('span');
+      brandText.textContent = 'Sticky';
+      brandWrap.appendChild(brandIcon);
+      brandWrap.appendChild(brandText);
+
+      multiSelectToggleBtn = document.createElement('button');
+      multiSelectToggleBtn.type = 'button';
+      multiSelectToggleBtn.dataset.role = 'multi-source-toggle';
+      multiSelectToggleBtn.textContent = t('hubSelectSources');
+      multiSelectToggleBtn.style.padding = '4px 9px';
+      multiSelectToggleBtn.style.borderRadius = '7px';
+      multiSelectToggleBtn.style.border = '1px solid rgba(255, 255, 255, 0.14)';
+      multiSelectToggleBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+      multiSelectToggleBtn.style.color = 'rgba(255, 255, 255, 0.82)';
+      multiSelectToggleBtn.style.fontSize = '11px';
+      multiSelectToggleBtn.style.fontWeight = '600';
+      multiSelectToggleBtn.style.cursor = 'pointer';
+      multiSelectToggleBtn.onclick = () => {
+        multiSourceMode = !multiSourceMode;
+        if (!multiSourceMode) {
+          multiSelectedSources.clear();
+        }
+        if (multiSelectToggleBtn) {
+          multiSelectToggleBtn.style.backgroundColor = multiSourceMode
+            ? '#fe2c55'
+            : 'rgba(255, 255, 255, 0.05)';
+          multiSelectToggleBtn.style.borderColor = multiSourceMode
+            ? '#fe2c55'
+            : 'rgba(255, 255, 255, 0.14)';
+          multiSelectToggleBtn.style.color = '#ffffff';
+        }
+        rebuildFilterOptions();
+        renderFilteredGrid();
+      };
+
+      const sideHeaderActions = document.createElement('div');
+      sideHeaderActions.style.display = 'inline-flex';
+      sideHeaderActions.style.alignItems = 'center';
+      sideHeaderActions.style.gap = '6px';
+
+      sideHeaderActions.appendChild(multiSelectToggleBtn);
+
+      if (callbacks.onOpenSettings) {
+        const gearBtn = document.createElement('button');
+        gearBtn.type = 'button';
+        gearBtn.title = t('settingsTitle');
+        gearBtn.setAttribute('aria-label', t('settingsTitle'));
+        gearBtn.textContent = '⚙';
+        gearBtn.style.width = '28px';
+        gearBtn.style.height = '26px';
+        gearBtn.style.borderRadius = '7px';
+        gearBtn.style.border = '1px solid rgba(255, 255, 255, 0.14)';
+        gearBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+        gearBtn.style.color = 'rgba(255, 255, 255, 0.82)';
+        gearBtn.style.fontSize = '13px';
+        gearBtn.style.cursor = 'pointer';
+        gearBtn.style.display = 'inline-flex';
+        gearBtn.style.alignItems = 'center';
+        gearBtn.style.justifyContent = 'center';
+        gearBtn.onclick = () => {
+          closeModal(null);
+          callbacks.onOpenSettings?.();
+        };
+        sideHeaderActions.appendChild(gearBtn);
+      }
+
+      sideHeader.appendChild(brandWrap);
+      sideHeader.appendChild(sideHeaderActions);
+      hubSidebar.appendChild(sideHeader);
+
+      hubNavList = document.createElement('div');
+      hubNavList.dataset.ttHubNavList = 'true';
+      hubNavList.style.display = 'flex';
+      hubNavList.style.flexDirection = 'column';
+      hubNavList.style.gap = '3px';
+      hubNavList.style.overflowY = 'auto';
+      hubNavList.style.flex = '1';
+      hubNavList.style.minHeight = '0';
+      hubSidebar.appendChild(hubNavList);
+
+      const hubMain = document.createElement('div');
+      hubMain.style.display = 'flex';
+      hubMain.style.flexDirection = 'column';
+      hubMain.style.minWidth = '0';
+      hubMain.style.minHeight = '0';
+      hubMain.style.padding = '18px 22px';
+      hubMain.style.boxSizing = 'border-box';
+
+      modal.appendChild(hubSidebar);
+      modal.appendChild(hubMain);
+      mainContainer = hubMain;
+    }
 
     // Header Row
     const modalHeaderRow = document.createElement('div');
@@ -392,7 +552,7 @@ export const showDownloadHistoryModal = async (
     }
     modalHeaderRow.appendChild(headerTitleGroup);
     modalHeaderRow.appendChild(btnX);
-    modal.appendChild(modalHeaderRow);
+    mainContainer.appendChild(modalHeaderRow);
 
     // Toolbar (Filter by chat/source + Calendar + Remove + Select all)
     const toolbar = document.createElement('div');
@@ -416,6 +576,9 @@ export const showDownloadHistoryModal = async (
     const filterSelect = document.createElement('select');
     filterSelect.className = 'tt-history-filter-select';
     filterSelect.setAttribute('aria-label', t('downloadHistoryTitle'));
+    if (!isMobile) {
+      filterSelect.style.display = 'none';
+    }
     filterSelect.style.padding = isMobile ? `${s(7)} ${s(10)}` : '6px 10px';
     filterSelect.style.height = isMobile ? s(36) : '32px';
     filterSelect.style.borderRadius = isMobile ? s(8) : '6px';
@@ -504,6 +667,43 @@ export const showDownloadHistoryModal = async (
 
     leftControls.appendChild(filterSelect);
     leftControls.appendChild(btnCalendar);
+
+    const mediaFilterGroup = document.createElement('div');
+    mediaFilterGroup.className = 'tt-media-type-filter';
+    mediaFilterGroup.dataset.ttMediaTypeFilter = 'true';
+    const mediaFilterDefs: Array<{ id: MediaTypeFilter; label: string }> = [
+      { id: 'all', label: t('historyFilterAll', { count: 0 }).replace(/\s*\(\d+\)\s*$/, '') || 'All' },
+      { id: 'static', label: t('filterMediaStatic') },
+      { id: 'animated', label: t('clipModeAnimated') },
+    ];
+    const mediaFilterBtns: Partial<Record<MediaTypeFilter, HTMLButtonElement>> = {};
+    const updateMediaFilterUI = () => {
+      for (const def of mediaFilterDefs) {
+        const b = mediaFilterBtns[def.id];
+        if (!b) continue;
+        const active = mediaTypeFilter === def.id;
+        b.dataset.active = active ? 'true' : 'false';
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    };
+    for (const def of mediaFilterDefs) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tt-media-type-filter-btn';
+      b.dataset.mediaType = def.id;
+      b.textContent = def.label;
+      b.onclick = () => {
+        if (mediaTypeFilter === def.id) return;
+        mediaTypeFilter = def.id;
+        updateMediaFilterUI();
+        renderFilteredGrid();
+      };
+      mediaFilterBtns[def.id] = b;
+      mediaFilterGroup.appendChild(b);
+    }
+    updateMediaFilterUI();
+    leftControls.appendChild(mediaFilterGroup);
+
     if (isMobile) {
       leftControls.appendChild(btnSelectDates);
     }
@@ -546,7 +746,7 @@ export const showDownloadHistoryModal = async (
 
     toolbar.appendChild(leftControls);
     toolbar.appendChild(rightControls);
-    modal.appendChild(toolbar);
+    mainContainer.appendChild(toolbar);
 
     // Scroll Container
     const scrollContainer = document.createElement('div');
@@ -559,7 +759,7 @@ export const showDownloadHistoryModal = async (
     scrollContainer.style.scrollbarColor = '#fe2c55 #333333';
     scrollContainer.style.display = 'flex';
     scrollContainer.style.flexDirection = 'column';
-    modal.appendChild(scrollContainer);
+    mainContainer.appendChild(scrollContainer);
 
     // Format bar & Download Footer
     const selectedFormatConfig: DownloadFormatConfig = getDefaultDownloadFormatConfig();
@@ -1169,6 +1369,150 @@ export const showDownloadHistoryModal = async (
         filterSelect.appendChild(opt);
       }
       filterSelect.disabled = allRecords.length === 0;
+
+      if (hubNavList) {
+        hubNavList.replaceChildren();
+        const addHubItem = (
+          value: HistoryFilterValue,
+          label: string,
+          count: number,
+          avatarInitial?: string
+        ) => {
+          const isChecked = multiSourceMode && multiSelectedSources.has(value);
+          const isActive = !multiSourceMode && activeFilter === value;
+          const itemBtn = document.createElement('button');
+          itemBtn.type = 'button';
+          itemBtn.dataset.hubFilter = value;
+          itemBtn.style.border = 'none';
+          itemBtn.style.borderRadius = '9px';
+          itemBtn.style.padding = '8px 10px';
+          itemBtn.style.display = 'flex';
+          itemBtn.style.alignItems = 'center';
+          itemBtn.style.gap = '9px';
+          itemBtn.style.cursor = 'pointer';
+          itemBtn.style.textAlign = 'left';
+          itemBtn.style.width = '100%';
+          itemBtn.style.boxSizing = 'border-box';
+          itemBtn.style.backgroundColor =
+            isActive || isChecked ? 'rgba(254, 44, 85, 0.18)' : 'transparent';
+          itemBtn.style.color = isActive || isChecked ? '#ffffff' : 'rgba(255, 255, 255, 0.8)';
+          itemBtn.style.transition = 'background-color 0.13s ease, color 0.13s ease';
+
+          if (multiSourceMode && value !== 'all') {
+            const box = document.createElement('span');
+            box.style.width = '15px';
+            box.style.height = '15px';
+            box.style.borderRadius = '4px';
+            box.style.border = isChecked
+              ? '1.5px solid #fe2c55'
+              : '1.5px solid rgba(255, 255, 255, 0.35)';
+            box.style.backgroundColor = isChecked ? '#fe2c55' : 'transparent';
+            box.style.display = 'inline-flex';
+            box.style.alignItems = 'center';
+            box.style.justifyContent = 'center';
+            box.style.fontSize = '10px';
+            box.style.fontWeight = '800';
+            box.style.color = '#ffffff';
+            box.style.flexShrink = '0';
+            box.textContent = isChecked ? '✓' : '';
+            itemBtn.appendChild(box);
+          } else if (avatarInitial) {
+            const av = document.createElement('span');
+            av.textContent = avatarInitial.toUpperCase();
+            av.style.width = '24px';
+            av.style.height = '24px';
+            av.style.borderRadius = '50%';
+            av.style.background = 'linear-gradient(135deg, #25f4ee, #fe2c55)';
+            av.style.color = '#ffffff';
+            av.style.fontSize = '11px';
+            av.style.fontWeight = '700';
+            av.style.display = 'inline-flex';
+            av.style.alignItems = 'center';
+            av.style.justifyContent = 'center';
+            av.style.flexShrink = '0';
+            itemBtn.appendChild(av);
+          }
+
+          const nameEl = document.createElement('span');
+          nameEl.textContent = label;
+          nameEl.style.fontSize = '13px';
+          nameEl.style.fontWeight = '600';
+          nameEl.style.flex = '1';
+          nameEl.style.minWidth = '0';
+          nameEl.style.whiteSpace = 'nowrap';
+          nameEl.style.overflow = 'hidden';
+          nameEl.style.textOverflow = 'ellipsis';
+          itemBtn.appendChild(nameEl);
+
+          const countEl = document.createElement('span');
+          countEl.textContent = String(count);
+          countEl.style.fontSize = '11px';
+          countEl.style.fontWeight = '700';
+          countEl.style.padding = '2px 7px';
+          countEl.style.borderRadius = '999px';
+          countEl.style.backgroundColor =
+            isActive || isChecked ? '#fe2c55' : 'rgba(255, 255, 255, 0.09)';
+          countEl.style.color = isActive || isChecked ? '#ffffff' : 'rgba(255, 255, 255, 0.72)';
+          countEl.style.flexShrink = '0';
+          itemBtn.appendChild(countEl);
+
+          itemBtn.onclick = () => {
+            if (multiSourceMode && value !== 'all') {
+              if (multiSelectedSources.has(value)) {
+                multiSelectedSources.delete(value);
+              } else {
+                multiSelectedSources.add(value);
+              }
+              selectedIds.clear();
+              for (const rec of allRecords) {
+                if (unavailableIds.has(rec.id)) continue;
+                for (const src of multiSelectedSources) {
+                  if (recordMatchesFilter(rec, src)) {
+                    selectedIds.add(rec.id);
+                    break;
+                  }
+                }
+              }
+            } else {
+              multiSourceMode = false;
+              multiSelectedSources.clear();
+              if (multiSelectToggleBtn) {
+                multiSelectToggleBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+                multiSelectToggleBtn.style.borderColor = 'rgba(255, 255, 255, 0.14)';
+              }
+              activeFilter = value;
+              filterSelect.value = value;
+            }
+            rebuildFilterOptions();
+            renderFilteredGrid();
+          };
+          hubNavList?.appendChild(itemBtn);
+        };
+
+        addHubItem(
+          'all',
+          t('historyFilterAll', { count: allRecords.length }).replace(/\s*\(\d+\)\s*$/, '') || 'All',
+          allRecords.length
+        );
+        addHubItem('clip', t('hubFilterCreated'), clipCount);
+        addHubItem('comment', 'Comments', commentCount);
+        if (sortedChats.length > 0) {
+          const chatsHeading = document.createElement('div');
+          chatsHeading.textContent = `Chats (${sortedChats.length})`;
+          chatsHeading.style.fontSize = '10.5px';
+          chatsHeading.style.fontWeight = '700';
+          chatsHeading.style.textTransform = 'uppercase';
+          chatsHeading.style.letterSpacing = '0.06em';
+          chatsHeading.style.color = 'rgba(255, 255, 255, 0.4)';
+          chatsHeading.style.padding = '10px 8px 4px';
+          hubNavList.appendChild(chatsHeading);
+
+          for (const chat of sortedChats) {
+            const label = formatChatDisplayLabel(chat.convId, chat.label);
+            addHubItem(`chat:${chat.convId}`, label, chat.count, label.trim()[0] || 'C');
+          }
+        }
+      }
     };
 
     let currentValidFilteredIds: string[] = [];
@@ -1245,7 +1589,18 @@ export const showDownloadHistoryModal = async (
 
       totalCountPill.textContent = String(allRecords.length);
 
-      const filtered = allRecords.filter((rec) => recordMatchesFilter(rec, activeFilter));
+      const sourceFiltered =
+        multiSourceMode && multiSelectedSources.size > 0
+          ? allRecords.filter((rec) => {
+              for (const srcFilter of multiSelectedSources) {
+                if (recordMatchesFilter(rec, srcFilter)) return true;
+              }
+              return false;
+            })
+          : allRecords.filter((rec) => recordMatchesFilter(rec, activeFilter));
+      const filtered = sourceFiltered.filter((rec) =>
+        recordMatchesMediaType(rec, mediaTypeFilter)
+      );
       currentValidFilteredIds = filtered
         .filter((rec) => !unavailableIds.has(rec.id))
         .map((rec) => rec.id);
@@ -1499,8 +1854,10 @@ export const showDownloadHistoryModal = async (
         grid.style.display = 'grid';
         grid.style.gridTemplateColumns = isMobile
           ? `repeat(auto-fill, minmax(${s(70)}, 1fr))`
-          : 'repeat(auto-fill, minmax(88px, 1fr))';
+          : 'repeat(auto-fill, minmax(100px, 1fr))';
         grid.style.gap = isMobile ? s(8) : '12px';
+        grid.style.padding = '4px 6px';
+        grid.style.boxSizing = 'border-box';
         gridWrapper.appendChild(grid);
         groupBlock.appendChild(gridWrapper);
 
@@ -1516,7 +1873,8 @@ export const showDownloadHistoryModal = async (
           container.dataset.stickerId = rec.id;
           container.style.position = 'relative';
           container.style.cursor = isUnavailable ? 'not-allowed' : 'pointer';
-          container.style.borderRadius = isMobile ? s(8) : '8px';
+          container.style.borderRadius = isMobile ? s(8) : '10px';
+          container.style.boxShadow = 'none';
           container.title = buildRecordTooltip(rec, isUnavailable);
 
           let checkBadge: HTMLSpanElement | null = null;
@@ -1577,6 +1935,57 @@ export const showDownloadHistoryModal = async (
             objectUrl: null,
             mountGen: 0,
           };
+
+          if (!isMobile && !isUnavailable) {
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'tt-grid-edit-btn';
+            editBtn.dataset.ttGridEditBtn = 'true';
+            editBtn.title = t('editSticker');
+            editBtn.setAttribute('aria-label', t('editSticker'));
+            const editSvg = createSvgElement(SVG_EDIT_PENCIL);
+            editSvg.setAttribute('width', '12');
+            editSvg.setAttribute('height', '12');
+            editBtn.appendChild(editSvg);
+            editBtn.onclick = (e: MouseEvent) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void (async () => {
+                const local = (await getHistoryBlob(rec.id)) || (await getCachedSticker(rec.id));
+                const isVideo = isVideoClipRecord(rec);
+                if (!local && (isVideo || rec.id.startsWith('clip:'))) {
+                  return;
+                }
+                showVideoClipperModal(
+                  {
+                    actionBar: container,
+                    videoEl: isVideo && slot.media instanceof HTMLVideoElement ? slot.media : null,
+                    videoId: rec.id,
+                    videoPageUrl: window.location.href,
+                    directVideoUrl: null,
+                    ...(local
+                      ? { localBlob: local.blob, localBlobExt: local.ext }
+                      : { photoUrls: [rec.url], initialPhotoIndex: 0 }),
+                  },
+                  {
+                    onSaved: () => {
+                      if (!document.getElementById(ELEMENT_IDS.historyModalOverlay)) return;
+                      void getDownloadHistory().then((updated) => {
+                        if (!document.getElementById(ELEMENT_IDS.historyModalOverlay)) return;
+                        allRecords = updated;
+                        recomputeUnavailable(allRecords);
+                        rebuildFilterOptions();
+                        renderFilteredGrid();
+                        callbacks.onHistoryChanged?.();
+                      });
+                    },
+                  }
+                );
+              })();
+            };
+            container.appendChild(editBtn);
+          }
+
           applySlotVisualState(slot);
           slots.push(slot);
           idSlotMap.set(rec.id, slot);
@@ -1989,7 +2398,7 @@ export const showDownloadHistoryModal = async (
     }
 
     footerWrap.appendChild(downloadBtnsRow);
-    modal.appendChild(footerWrap);
+    mainContainer.appendChild(footerWrap);
 
     overlay.appendChild(modal);
     document.body.appendChild(overlay);

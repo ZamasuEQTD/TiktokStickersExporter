@@ -1,3 +1,4 @@
+import { isAnimatedStickerBlob } from './converter';
 import {
   getAllStoredChatScanStates,
   getDownloadedSet,
@@ -17,6 +18,44 @@ const DB_NAME = 'StickyDownloadHistoryDB';
 const DB_VERSION = 2;
 const STORE_ENTRIES = 'entries';
 const STORE_BLOBS = 'blobs';
+const MAX_HISTORY_BLOB_BYTES = 4 * 1024 * 1024; // 4 MiB cap per cached history item
+
+const compressStaticImageBlobForCache = async (
+  blob: Blob,
+  ext: string
+): Promise<{ blob: Blob; ext: string }> => {
+  const lower = ext.toLowerCase();
+  if (lower !== 'png' && lower !== 'jpg' && lower !== 'jpeg') {
+    return { blob, ext };
+  }
+  if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') {
+    return { blob, ext };
+  }
+  try {
+    const bmp = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bmp.width;
+    canvas.height = bmp.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      bmp.close();
+      return { blob, ext };
+    }
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close();
+    const webpBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/webp', 0.88)
+    );
+    canvas.width = 0;
+    canvas.height = 0;
+    if (webpBlob && webpBlob.size > 0 && webpBlob.size < blob.size) {
+      return { blob: webpBlob, ext: 'webp' };
+    }
+  } catch {
+    // Keep original blob on any decode/canvas error
+  }
+  return { blob, ext };
+};
 
 interface HistoryBlobRecord {
   id: string;
@@ -399,10 +438,18 @@ export const recordDownloadHistory = async (inputs: RecordDownloadInput[]): Prom
     if (!id) continue;
 
     const existing = dirtyRecords.get(id) ?? historyMap.get(id);
+    const isClipItem = input.source === 'clip' || id.startsWith('clip:');
     const mediaKind: DownloadHistoryMediaKind =
       input.mediaKind ?? existing?.mediaKind ?? (id.startsWith('clip:') ? 'clip' : 'sticker');
 
-    if (mediaKind !== 'clip' && input.url) {
+    // Created clips/stickers live strictly in IndexedDB (no remote URL to re-fetch from),
+    // so skip recording metadata when the exported blob is missing or exceeds the 4 MiB cap
+    // to avoid leaving broken/unavailable ghost cards in "Created".
+    if (isClipItem && (!input.blob || input.blob.size === 0 || input.blob.size > MAX_HISTORY_BLOB_BYTES)) {
+      continue;
+    }
+
+    if (mediaKind !== 'clip' && !isClipItem && input.url) {
       markAsDownloaded(input.url);
     }
 
@@ -460,6 +507,20 @@ export const recordDownloadHistory = async (inputs: RecordDownloadInput[]): Prom
     const sizeBytes =
       input.blob && input.blob.size > 0 ? input.blob.size : existing?.sizeBytes;
 
+    let isAnimated: boolean | undefined = existing?.isAnimated;
+    const fmtLower = (input.blobExt || input.format || existing?.lastFormat || '').toLowerCase();
+    if (mediaKind === 'clip' || fmtLower === 'mp4' || fmtLower === 'webm' || fmtLower === 'gif') {
+      isAnimated = true;
+    } else if (fmtLower === 'png' || fmtLower === 'jpg' || fmtLower === 'jpeg') {
+      isAnimated = false;
+    } else if (input.blob && input.blob.size > 0) {
+      try {
+        isAnimated = await isAnimatedStickerBlob(input.blob, fmtLower || 'webp');
+      } catch {
+        // Keep existing classification on decode failure
+      }
+    }
+
     const record: DownloadHistoryRecord = {
       id,
       url: bestUrl,
@@ -467,6 +528,7 @@ export const recordDownloadHistory = async (inputs: RecordDownloadInput[]): Prom
       downloadCount: (existing?.downloadCount || 0) + 1,
       source: nextSource,
       mediaKind,
+      ...(typeof isAnimated === 'boolean' ? { isAnimated } : {}),
       ...(nextConvId ? { conversationId: nextConvId } : {}),
       ...(nextConvLabel ? { conversationLabel: nextConvLabel } : {}),
       ...(nextConvIds ? { conversationIds: nextConvIds } : {}),
@@ -491,11 +553,13 @@ export const recordDownloadHistory = async (inputs: RecordDownloadInput[]): Prom
     historyMap.set(id, record);
     dirtyRecords.set(id, record);
 
-    if (input.blob && input.blob.size > 0) {
+    if (input.blob && input.blob.size > 0 && input.blob.size <= MAX_HISTORY_BLOB_BYTES) {
+      const rawExt = input.blobExt || input.format || 'webp';
+      const compressed = await compressStaticImageBlobForCache(input.blob, rawExt);
       dirtyBlobs.set(id, {
         id,
-        blob: input.blob,
-        ext: input.blobExt || input.format || 'webp',
+        blob: compressed.blob,
+        ext: compressed.ext,
       });
     }
   }

@@ -70,10 +70,8 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     expect(styleAudit.avatarWidth).toBe('48px');
     expect(styleAudit.avatarHeight).toBe('48px');
     expect(styleAudit.avatarRadius).toBe('50%');
-    expect(styleAudit.btn0Width).toBe('28px');
-    expect(styleAudit.btn0Height).toBe('28px');
-    expect(styleAudit.btn0BorderColor).toBe('rgb(46, 213, 115)'); // #2ed573 downloaded
-    expect(styleAudit.btn1BorderColor).toBe('rgba(255, 255, 255, 0.35)');
+    expect(styleAudit.btn0Width).toBe('60px');
+    expect(styleAudit.btn0Height).toBe('32px');
 
     // Baseline screenshot 1: Desktop /messages base view
     await expect(page).toHaveScreenshot('desktop-01-messages-base.png');
@@ -600,12 +598,12 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     const pngInside = await zip.file(pngName!)!.async('uint8array');
     expect(Array.from(pngInside.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
 
-    // 2) Hover static WebP sticker -> reveals download button -> hover button opens static popover (Original, PNG, JPG)
+    // 2) Hover static WebP sticker -> reveals split-pill -> click chevron opens static popover (Original, PNG, JPG)
     const stickerWraps = page.locator('.sticker-wrap');
     const indivBtns = page.locator('.tiktok-sticker-indiv-btn');
     await stickerWraps.nth(0).hover();
     await expect(indivBtns.nth(0)).toHaveCSS('opacity', '1');
-    await indivBtns.nth(0).hover();
+    await indivBtns.nth(0).click({ button: 'right' });
     const staticPopover = page.locator('#tt-sticker-format-popover[data-sticker-kind="static"]');
     await expect(staticPopover).toBeVisible();
     await expect(staticPopover.locator('.tt-format-option-btn')).toHaveCount(3);
@@ -867,10 +865,12 @@ test.describe('Desktop (/messages) — Visual & Functional Regression', () => {
     await expect(historyOverlay.locator('.tt-history-total-pill')).toHaveText('2');
     await expect(historyOverlay.locator('.tt-sticker-grid-item')).toHaveCount(2);
 
-    // Filter dropdown shows All (2) and Alice Dev (2)
-    const filterSelect = historyOverlay.locator('.tt-history-filter-select');
-    await expect(filterSelect).toBeVisible();
-    await filterSelect.selectOption('chat:alice_dev');
+    // Desktop Sticky Hub sidebar shows Alice Dev chat item and filters cleanly
+    const aliceSidebarItem = historyOverlay
+      .locator('[data-tt-hub-sidebar="true"]')
+      .getByText('Alice Dev');
+    await expect(aliceSidebarItem).toBeVisible();
+    await aliceSidebarItem.click();
     await expect(historyOverlay.locator('.tt-sticker-grid-item')).toHaveCount(2);
 
     // Select both and re-download as ZIP directly from Download History

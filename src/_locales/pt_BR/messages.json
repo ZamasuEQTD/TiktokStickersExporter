@@ -559,5 +559,29 @@
   },
   "clipFrameSavedSuccess": {
     "message": "Imagem salva com sucesso!"
+  },
+  "clipDownloadSticker": {
+    "message": "Baixar Sticker"
+  },
+  "clipSettingsPreset": {
+    "message": "Predefinição"
+  },
+  "clipSplitAtPlayhead": {
+    "message": "Dividir no cursor"
+  },
+  "clipResetSegments": {
+    "message": "Redefinir"
+  },
+  "filterMediaStatic": {
+    "message": "Estáticos"
+  },
+  "hubFilterCreated": {
+    "message": "Criados"
+  },
+  "hubSelectSources": {
+    "message": "Selecionar"
+  },
+  "badgeNew": {
+    "message": "NOVO"
   }
 }
