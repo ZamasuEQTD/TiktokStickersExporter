@@ -71,6 +71,7 @@ export const openDateCalendarPopover = (options: {
   entries: CalendarDateEntry[];
   isMobile: boolean;
   onSelectDate: (dateKey: string) => void;
+  onJumpToDate?: (dateKey: string) => void;
   getSelectionState?: (dateKey: string) => DaySelectionState;
   onClose?: () => void;
 }): DateCalendarPopoverHandle | null => {
@@ -79,7 +80,8 @@ export const openDateCalendarPopover = (options: {
     existing.remove();
   }
 
-  const { mode, anchor, entries, isMobile, onSelectDate, getSelectionState, onClose } = options;
+  const { mode, anchor, entries, isMobile, onSelectDate, onJumpToDate, getSelectionState, onClose } =
+    options;
 
   const dayMap = new Map<string, CalendarDateEntry>();
   const monthKeySet = new Set<string>();
@@ -361,9 +363,9 @@ export const openDateCalendarPopover = (options: {
     } else {
       cellBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
       cellBtn.style.border = '1.5px solid transparent';
-      cellBtn.style.color = '#e0e0e0';
-      checkWrap.style.color = 'rgba(255, 255, 255, 0.32)';
-      checkWrap.style.opacity = '0.65';
+      cellBtn.style.color = 'rgba(255, 255, 255, 0.65)';
+      checkWrap.style.color = 'rgba(255, 255, 255, 0.35)';
+      checkWrap.style.opacity = '0.7';
     }
   };
 
@@ -465,11 +467,28 @@ export const openDateCalendarPopover = (options: {
             const initialState = getSelectionState ? getSelectionState(entry.dateKey) : 'none';
             applySelectDayStyle(cellBtn, checkWrap, initialState, Boolean(entry.allExpired));
 
-            cellBtn.onclick = () => {
-              onSelectDate(entry.dateKey);
-              const updatedState = getSelectionState ? getSelectionState(entry.dateKey) : 'none';
-              applySelectDayStyle(cellBtn, checkWrap, updatedState, Boolean(entry.allExpired));
-            };
+            if (onJumpToDate) {
+              checkWrap.style.cursor = 'pointer';
+              checkWrap.style.padding = '2px 6px';
+              checkWrap.style.borderRadius = '4px';
+              checkWrap.title = t('selectDay');
+              checkWrap.onclick = (e) => {
+                e.stopPropagation();
+                onSelectDate(entry.dateKey);
+                const updatedState = getSelectionState ? getSelectionState(entry.dateKey) : 'none';
+                applySelectDayStyle(cellBtn, checkWrap, updatedState, Boolean(entry.allExpired));
+              };
+              cellBtn.onclick = () => {
+                close();
+                onJumpToDate(entry.dateKey);
+              };
+            } else {
+              cellBtn.onclick = () => {
+                onSelectDate(entry.dateKey);
+                const updatedState = getSelectionState ? getSelectionState(entry.dateKey) : 'none';
+                applySelectDayStyle(cellBtn, checkWrap, updatedState, Boolean(entry.allExpired));
+              };
+            }
           }
         } else {
           cellBtn.style.backgroundColor = entry.allDeleted
@@ -563,10 +582,24 @@ export const openDateCalendarPopover = (options: {
         applySelectDayStyle(btnOther, checkWrap, st);
       };
       syncOtherStyle();
-      btnOther.onclick = () => {
-        onSelectDate(targetOther.dateKey);
-        syncOtherStyle();
-      };
+      if (onJumpToDate) {
+        checkWrap.style.cursor = 'pointer';
+        checkWrap.style.padding = '2px 4px';
+        checkWrap.onclick = (e) => {
+          e.stopPropagation();
+          onSelectDate(targetOther.dateKey);
+          syncOtherStyle();
+        };
+        btnOther.onclick = () => {
+          close();
+          onJumpToDate(targetOther.dateKey);
+        };
+      } else {
+        btnOther.onclick = () => {
+          onSelectDate(targetOther.dateKey);
+          syncOtherStyle();
+        };
+      }
     } else {
       btnOther.textContent = `${t('otherDates')} (${targetOther.count})`;
       btnOther.style.border = '1px solid rgba(255, 255, 255, 0.14)';

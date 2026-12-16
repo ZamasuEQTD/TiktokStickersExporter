@@ -44,6 +44,8 @@ import {
   SVG_CACHE_BADGE,
   SVG_CALENDAR,
   SVG_CALENDAR_CHECK,
+  SVG_DAY_CHECK,
+  SVG_FILTER,
   SVG_CHEVRON_ACCORDION,
   SVG_EDIT_PENCIL,
   SVG_DOWNLOAD_MODAL,
@@ -225,6 +227,7 @@ export const showCustomConfirm = async (
     modal.style.padding = isMobile ? s(18) : '22px 26px';
     modal.style.width = isMobile ? '92%' : 'min(820px, 94vw)';
     modal.style.maxWidth = isMobile ? s(460) : '920px';
+    modal.style.height = isMobile ? '85%' : '84%';
     modal.style.maxHeight = isMobile ? '85%' : '84%';
     modal.style.boxSizing = 'border-box';
     modal.style.display = 'flex';
@@ -756,18 +759,19 @@ export const showCustomConfirm = async (
         return btn;
       };
 
-      const btnCalendar = createToolbarBtn(
-        'tt-calendar-jump-btn',
-        SVG_CALENDAR,
-        t('goToDate'),
+      const btnFilters = createToolbarBtn(
+        'tt-filters-btn',
+        SVG_FILTER,
+        t('filters') !== 'filters' ? t('filters') : 'Filters',
         isMobile
       );
-      const btnSelectDates = createToolbarBtn(
+      const btnDates = createToolbarBtn(
         'tt-calendar-select-btn',
         SVG_CALENDAR_CHECK,
         t('selectDates'),
-        isMobile
+        false
       );
+      btnDates.style.width = '100%';
 
       const rightControls = document.createElement('div');
       rightControls.style.display = 'flex';
@@ -889,7 +893,7 @@ export const showCustomConfirm = async (
         }
       };
 
-      leftControls.appendChild(btnCalendar);
+      leftControls.appendChild(btnFilters);
 
       type MediaTypeFilter = 'all' | 'static' | 'animated';
       let mediaTypeFilter: MediaTypeFilter = 'all';
@@ -946,13 +950,61 @@ export const showCustomConfirm = async (
         mediaFilterBtns.all.dataset.active = 'true';
         mediaFilterBtns.all.setAttribute('aria-pressed', 'true');
       }
-      leftControls.appendChild(mediaFilterGroup);
 
-      if (isMobile) {
-        leftControls.appendChild(btnSelectDates);
-      } else {
-        rightControls.appendChild(btnSelectDates);
-      }
+      let filtersPopoverEl: HTMLElement | null = null;
+      const closeFiltersPopover = () => {
+        if (filtersPopoverEl) {
+          filtersPopoverEl.remove();
+          filtersPopoverEl = null;
+        }
+      };
+
+      btnFilters.onclick = (e) => {
+        e.stopPropagation();
+        if (filtersPopoverEl) {
+          closeFiltersPopover();
+          return;
+        }
+        const pop = document.createElement('div');
+        pop.id = 'tt-filters-popover';
+        pop.style.position = 'fixed';
+        pop.style.zIndex = '2147483647';
+        pop.style.backgroundColor = '#1e1e1e';
+        pop.style.border = '1px solid rgba(255, 255, 255, 0.16)';
+        pop.style.borderRadius = '10px';
+        pop.style.padding = '10px';
+        pop.style.boxShadow = '0 10px 30px rgba(0, 0, 0, 0.55)';
+        pop.style.display = 'flex';
+        pop.style.flexDirection = 'column';
+        pop.style.gap = '8px';
+        pop.style.minWidth = '210px';
+
+        pop.appendChild(mediaFilterGroup);
+        if (btnDates.style.display !== 'none') {
+          pop.appendChild(btnDates);
+        }
+
+        const rect = btnFilters.getBoundingClientRect();
+        pop.style.top = `${Math.round(rect.bottom + 6)}px`;
+        pop.style.left = `${Math.max(8, Math.round(rect.left))}px`;
+        pop.onclick = (ev) => ev.stopPropagation();
+
+        document.body.appendChild(pop);
+        filtersPopoverEl = pop;
+
+        const onDocClick = (ev: MouseEvent) => {
+          if (
+            filtersPopoverEl &&
+            !filtersPopoverEl.contains(ev.target as Node) &&
+            !btnFilters.contains(ev.target as Node)
+          ) {
+            closeFiltersPopover();
+            document.removeEventListener('click', onDocClick, true);
+          }
+        };
+        setTimeout(() => document.addEventListener('click', onDocClick, true), 0);
+      };
+
       rightControls.appendChild(btnToggleGlobal);
       sectionHeader.appendChild(leftControls);
       sectionHeader.appendChild(rightControls);
@@ -1331,13 +1383,17 @@ export const showCustomConfirm = async (
 
         const btnDayToggle = document.createElement('button');
         btnDayToggle.style.padding = isMobile ? `${s(5)} ${s(10)}` : '3px 10px';
-        btnDayToggle.style.borderRadius = isMobile ? s(4) : '4px';
+        btnDayToggle.style.width = isMobile ? s(24) : '24px';
+        btnDayToggle.style.height = isMobile ? s(24) : '24px';
+        btnDayToggle.style.padding = '0';
+        btnDayToggle.style.display = 'inline-flex';
+        btnDayToggle.style.alignItems = 'center';
+        btnDayToggle.style.justifyContent = 'center';
+        btnDayToggle.style.borderRadius = isMobile ? s(6) : '6px';
         btnDayToggle.style.cursor = 'pointer';
-        btnDayToggle.style.fontSize = isMobile ? s(11) : '12px';
-        btnDayToggle.style.fontWeight = '600';
-        btnDayToggle.style.whiteSpace = 'nowrap';
         btnDayToggle.style.flexShrink = '0';
         btnDayToggle.style.transition = 'all 0.2s';
+        setElementSvg(btnDayToggle, SVG_DAY_CHECK);
 
         const isDayAllSelected = () =>
           validDayUrls.length > 0 && validDayUrls.every((u) => selectedUrls.has(u));
@@ -1345,23 +1401,29 @@ export const showCustomConfirm = async (
         const updateDayToggle = () => {
           if (isAllDayDeleted) {
             btnDayToggle.disabled = true;
-            btnDayToggle.innerText = t('selectDay');
             btnDayToggle.style.border = '1px solid rgba(255, 255, 255, 0.14)';
             btnDayToggle.style.color = '#777';
             btnDayToggle.style.backgroundColor = 'transparent';
             btnDayToggle.style.opacity = '0.35';
             btnDayToggle.style.cursor = 'not-allowed';
             btnDayToggle.title = t('deletedDayTooltip');
+            btnDayToggle.setAttribute('aria-label', t('deletedDayTooltip'));
             return;
           }
           const allDay = isDayAllSelected();
+          const anyDay = validDayUrls.some((u) => selectedUrls.has(u));
+          countBadge.style.color = anyDay ? '#ffffff' : '#aaa';
+          countBadge.style.fontWeight = anyDay ? '700' : '600';
           btnDayToggle.disabled = false;
           btnDayToggle.style.opacity = '1';
           btnDayToggle.style.cursor = 'pointer';
-          btnDayToggle.innerText = allDay ? t('deselectDay') : t('selectDay');
-          btnDayToggle.style.border = allDay ? '1px solid #fe2c55' : '1px solid #666';
-          btnDayToggle.style.color = allDay ? '#fe2c55' : '#bbb';
-          btnDayToggle.style.backgroundColor = allDay ? 'rgba(254, 44, 85, 0.1)' : 'transparent';
+          btnDayToggle.title = allDay ? t('deselectDay') : t('selectDay');
+          btnDayToggle.setAttribute('aria-label', allDay ? t('deselectDay') : t('selectDay'));
+          btnDayToggle.style.border = allDay
+            ? '1px solid #fe2c55'
+            : '1px solid rgba(255, 255, 255, 0.28)';
+          btnDayToggle.style.color = allDay ? '#ffffff' : 'rgba(255, 255, 255, 0.45)';
+          btnDayToggle.style.backgroundColor = allDay ? '#fe2c55' : 'transparent';
         };
 
         updateDayToggle();
@@ -1682,33 +1744,11 @@ export const showCustomConfirm = async (
       }));
       const hasValidCalendarDates = calendarEntries.some((entry) => entry.timestamp > 0);
       if (!hasValidCalendarDates) {
-        btnCalendar.style.display = 'none';
-        btnSelectDates.style.display = 'none';
+        btnDates.style.display = 'none';
       } else {
-        btnCalendar.onclick = (e) => {
+        btnDates.onclick = (e) => {
           e.stopPropagation();
-          if (activeCalendarPopover?.mode === 'jump') {
-            closeActiveCalendar();
-            return;
-          }
-          closeActiveCalendar();
-          activeCalendarPopover = openDateCalendarPopover({
-            mode: 'jump',
-            anchor: btnCalendar,
-            entries: calendarEntries,
-            isMobile,
-            onSelectDate: (pickedDateKey) => {
-              activeCalendarPopover = null;
-              jumpToDate(pickedDateKey);
-            },
-            onClose: () => {
-              activeCalendarPopover = null;
-            },
-          });
-        };
-
-        btnSelectDates.onclick = (e) => {
-          e.stopPropagation();
+          closeFiltersPopover();
           if (activeCalendarPopover?.mode === 'select') {
             closeActiveCalendar();
             return;
@@ -1716,9 +1756,13 @@ export const showCustomConfirm = async (
           closeActiveCalendar();
           activeCalendarPopover = openDateCalendarPopover({
             mode: 'select',
-            anchor: btnSelectDates,
+            anchor: btnFilters,
             entries: calendarEntries,
             isMobile,
+            onJumpToDate: (pickedDateKey) => {
+              activeCalendarPopover = null;
+              jumpToDate(pickedDateKey);
+            },
             getSelectionState: (dateKey) =>
               controllerByDateKey.get(dateKey)?.getSelectionState() || 'none',
             onSelectDate: (pickedDateKey) => {

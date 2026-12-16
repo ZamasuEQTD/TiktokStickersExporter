@@ -51,6 +51,7 @@ import {
   SVG_DAY_CHECK,
   SVG_DOWNLOAD_MODAL,
   SVG_EXPIRED_BADGE,
+  SVG_FILTER,
   SVG_STICKY_GRID_SM,
   SVG_TRASH_BTN,
   SVG_ZIP_MODAL,
@@ -344,6 +345,7 @@ export const showDownloadHistoryModal = async (
     modal.style.width = isMobile ? '92%' : 'min(960px, 94vw)';
     modal.style.maxWidth = isMobile ? s(460) : '980px';
     modal.style.height = isMobile ? 'auto' : 'min(660px, 86vh)';
+    modal.style.height = isMobile ? '85%' : '86vh';
     modal.style.maxHeight = isMobile ? '85%' : '86vh';
     modal.style.boxSizing = 'border-box';
     modal.style.display = isMobile ? 'flex' : 'grid';
@@ -652,21 +654,22 @@ export const showDownloadHistoryModal = async (
       return btn;
     };
 
-    const btnCalendar = createToolbarBtn(
-      'tt-history-calendar-jump-btn',
-      SVG_CALENDAR,
-      t('goToDate'),
+    const btnFilters = createToolbarBtn(
+      'tt-history-filters-btn',
+      SVG_FILTER,
+      t('filters') !== 'filters' ? t('filters') : 'Filters',
       isMobile
     );
-    const btnSelectDates = createToolbarBtn(
+    const btnDates = createToolbarBtn(
       'tt-history-calendar-select-btn',
       SVG_CALENDAR_CHECK,
       t('selectDates'),
-      isMobile
+      false
     );
+    btnDates.style.width = '100%';
 
     leftControls.appendChild(filterSelect);
-    leftControls.appendChild(btnCalendar);
+    leftControls.appendChild(btnFilters);
 
     const mediaFilterGroup = document.createElement('div');
     mediaFilterGroup.className = 'tt-media-type-filter';
@@ -702,21 +705,66 @@ export const showDownloadHistoryModal = async (
       mediaFilterGroup.appendChild(b);
     }
     updateMediaFilterUI();
-    leftControls.appendChild(mediaFilterGroup);
 
-    if (isMobile) {
-      leftControls.appendChild(btnSelectDates);
-    }
+    let filtersPopoverEl: HTMLElement | null = null;
+    const closeFiltersPopover = () => {
+      if (filtersPopoverEl) {
+        filtersPopoverEl.remove();
+        filtersPopoverEl = null;
+      }
+    };
+
+    btnFilters.onclick = (e) => {
+      e.stopPropagation();
+      if (filtersPopoverEl) {
+        closeFiltersPopover();
+        return;
+      }
+      const pop = document.createElement('div');
+      pop.id = 'tt-history-filters-popover';
+      pop.style.position = 'fixed';
+      pop.style.zIndex = '2147483647';
+      pop.style.backgroundColor = '#1e1e1e';
+      pop.style.border = '1px solid rgba(255, 255, 255, 0.16)';
+      pop.style.borderRadius = '10px';
+      pop.style.padding = '10px';
+      pop.style.boxShadow = '0 10px 30px rgba(0, 0, 0, 0.55)';
+      pop.style.display = 'flex';
+      pop.style.flexDirection = 'column';
+      pop.style.gap = '8px';
+      pop.style.minWidth = '210px';
+
+      pop.appendChild(mediaFilterGroup);
+      if (btnDates.style.display !== 'none') {
+        pop.appendChild(btnDates);
+      }
+
+      const rect = btnFilters.getBoundingClientRect();
+      pop.style.top = `${Math.round(rect.bottom + 6)}px`;
+      pop.style.left = `${Math.max(8, Math.round(rect.left))}px`;
+      pop.onclick = (ev) => ev.stopPropagation();
+
+      document.body.appendChild(pop);
+      filtersPopoverEl = pop;
+
+      const onDocClick = (ev: MouseEvent) => {
+        if (
+          filtersPopoverEl &&
+          !filtersPopoverEl.contains(ev.target as Node) &&
+          !btnFilters.contains(ev.target as Node)
+        ) {
+          closeFiltersPopover();
+          document.removeEventListener('click', onDocClick, true);
+        }
+      };
+      setTimeout(() => document.addEventListener('click', onDocClick, true), 0);
+    };
 
     const rightControls = document.createElement('div');
     rightControls.style.display = 'flex';
     rightControls.style.alignItems = 'center';
     rightControls.style.gap = isMobile ? s(6) : '8px';
     rightControls.style.marginLeft = 'auto';
-
-    if (!isMobile) {
-      rightControls.appendChild(btnSelectDates);
-    }
 
     const btnRemoveSelected = createToolbarBtn(
       'tt-history-remove-btn',
@@ -1677,8 +1725,7 @@ export const showDownloadHistoryModal = async (
       footerWrap.style.display = 'flex';
 
       if (filtered.length === 0) {
-        btnCalendar.style.display = 'none';
-        btnSelectDates.style.display = 'none';
+        btnDates.style.display = 'none';
         const emptyFilterEl = document.createElement('div');
         emptyFilterEl.textContent = t('historyEmptyFilter');
         emptyFilterEl.style.textAlign = 'center';
@@ -1787,30 +1834,44 @@ export const showDownloadHistoryModal = async (
         btnDayToggle.style.flexShrink = '0';
         btnDayToggle.style.transition = 'all 0.2s';
 
+        setElementSvg(btnDayToggle, SVG_DAY_CHECK);
+        btnDayToggle.style.width = isMobile ? s(24) : '24px';
+        btnDayToggle.style.height = isMobile ? s(24) : '24px';
+        btnDayToggle.style.padding = '0';
+        btnDayToggle.style.display = 'inline-flex';
+        btnDayToggle.style.alignItems = 'center';
+        btnDayToggle.style.justifyContent = 'center';
+        btnDayToggle.style.borderRadius = isMobile ? s(6) : '6px';
+
         const isDayAllSelected = () =>
           validDayIds.length > 0 && validDayIds.every((id) => selectedIds.has(id));
 
         const updateDayToggle = () => {
           if (isAllUnavailable) {
             btnDayToggle.disabled = true;
-            btnDayToggle.innerText = t('selectDay');
             btnDayToggle.style.border = '1px solid rgba(255, 255, 255, 0.14)';
             btnDayToggle.style.color = '#777';
             btnDayToggle.style.backgroundColor = 'transparent';
             btnDayToggle.style.opacity = '0.35';
             btnDayToggle.style.cursor = 'not-allowed';
+            btnDayToggle.title = t('deletedDayTooltip');
+            btnDayToggle.setAttribute('aria-label', t('deletedDayTooltip'));
             return;
           }
           const allDay = isDayAllSelected();
+          const anyDay = validDayIds.some((id) => selectedIds.has(id));
+          countBadge.style.color = anyDay ? '#ffffff' : '#aaa';
+          countBadge.style.fontWeight = anyDay ? '700' : '600';
           btnDayToggle.disabled = false;
           btnDayToggle.style.opacity = '1';
           btnDayToggle.style.cursor = 'pointer';
-          btnDayToggle.innerText = allDay ? t('deselectDay') : t('selectDay');
-          btnDayToggle.style.border = allDay ? '1px solid #fe2c55' : '1px solid #666';
-          btnDayToggle.style.color = allDay ? '#fe2c55' : '#bbb';
-          btnDayToggle.style.backgroundColor = allDay
-            ? 'rgba(254, 44, 85, 0.1)'
-            : 'transparent';
+          btnDayToggle.title = allDay ? t('deselectDay') : t('selectDay');
+          btnDayToggle.setAttribute('aria-label', allDay ? t('deselectDay') : t('selectDay'));
+          btnDayToggle.style.border = allDay
+            ? '1px solid #fe2c55'
+            : '1px solid rgba(255, 255, 255, 0.28)';
+          btnDayToggle.style.color = allDay ? '#ffffff' : 'rgba(255, 255, 255, 0.45)';
+          btnDayToggle.style.backgroundColor = allDay ? '#fe2c55' : 'transparent';
         };
 
         const toggleDaySelection = () => {
@@ -2064,33 +2125,11 @@ export const showDownloadHistoryModal = async (
         allExpired: c.allUnavailable,
       }));
       const hasValidDates = calendarEntries.some((entry) => entry.timestamp > 0);
-      btnCalendar.style.display = hasValidDates ? 'inline-flex' : 'none';
-      btnSelectDates.style.display = hasValidDates ? 'inline-flex' : 'none';
+      btnDates.style.display = hasValidDates ? 'inline-flex' : 'none';
 
-      btnCalendar.onclick = (e) => {
+      btnDates.onclick = (e) => {
         e.stopPropagation();
-        if (activeCalendarPopover?.mode === 'jump') {
-          closeActiveCalendar();
-          return;
-        }
-        closeActiveCalendar();
-        activeCalendarPopover = openDateCalendarPopover({
-          mode: 'jump',
-          anchor: btnCalendar,
-          entries: calendarEntries,
-          isMobile,
-          onSelectDate: (pickedDateKey) => {
-            activeCalendarPopover = null;
-            jumpToDate(pickedDateKey);
-          },
-          onClose: () => {
-            activeCalendarPopover = null;
-          },
-        });
-      };
-
-      btnSelectDates.onclick = (e) => {
-        e.stopPropagation();
+        closeFiltersPopover();
         if (activeCalendarPopover?.mode === 'select') {
           closeActiveCalendar();
           return;
@@ -2098,13 +2137,17 @@ export const showDownloadHistoryModal = async (
         closeActiveCalendar();
         activeCalendarPopover = openDateCalendarPopover({
           mode: 'select',
-          anchor: btnSelectDates,
+          anchor: btnFilters,
           entries: calendarEntries,
           isMobile,
           getSelectionState: (dateKey) =>
             controllerByDateKey.get(dateKey)?.getSelectionState() || 'none',
           onSelectDate: (pickedDateKey) => {
             controllerByDateKey.get(pickedDateKey)?.toggleSelection();
+          },
+          onJumpToDate: (pickedDateKey) => {
+            activeCalendarPopover = null;
+            jumpToDate(pickedDateKey);
           },
           onClose: () => {
             activeCalendarPopover = null;

@@ -107,7 +107,10 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
 
     void showCustomConfirm(urls, [], convId, { onRequestScan: () => {} });
 
-    const calBtn = document.querySelector('.tt-calendar-jump-btn') as HTMLButtonElement;
+    const filtersBtn = document.querySelector('.tt-filters-btn') as HTMLButtonElement;
+    expect(filtersBtn).not.toBeNull();
+    filtersBtn.click();
+    const calBtn = document.querySelector('.tt-calendar-select-btn') as HTMLButtonElement;
     expect(calBtn).not.toBeNull();
     calBtn.click();
 
@@ -167,6 +170,9 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
 
     void showCustomConfirm(urls, [], convId, { onRequestScan: () => {} });
 
+    const filtersBtn = document.querySelector('.tt-filters-btn') as HTMLButtonElement;
+    expect(filtersBtn).not.toBeNull();
+    filtersBtn.click();
     const selectDatesBtn = document.querySelector('.tt-calendar-select-btn') as HTMLButtonElement;
     expect(selectDatesBtn).not.toBeNull();
     selectDatesBtn.click();
@@ -184,13 +190,13 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
     expect(oct20Btn.querySelector('.tt-cal-day-check svg')).not.toBeNull();
 
     // Clicking October 20 deselects its 3 stickers, turns it neutral ("none"), stays open, and updates total 6 -> 3
-    oct20Btn.click();
+    (oct20Btn.querySelector('.tt-cal-day-check') as HTMLElement).click();
     expect(document.getElementById('tt-date-calendar-popover')).not.toBeNull();
     expect(oct20Btn.dataset.selected).toBe('none');
     expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(3\)/);
 
     // Clicking again re-selects all 3 stickers -> pink ("all"), total back to 6
-    oct20Btn.click();
+    (oct20Btn.querySelector('.tt-cal-day-check') as HTMLElement).click();
     expect(oct20Btn.dataset.selected).toBe('all');
     expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(6\)/);
   });
@@ -397,6 +403,7 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
     (dialog!.querySelector('[data-action="dismiss"]') as HTMLButtonElement).click();
 
     // Opening Select dates calendar disables the 100%-deleted day ("October 15, 2026")
+    (document.querySelector('.tt-filters-btn') as HTMLButtonElement).click();
     const selectDatesBtn = document.querySelector('.tt-calendar-select-btn') as HTMLButtonElement;
     selectDatesBtn.click();
     const calPopover = document.getElementById('tt-date-calendar-popover')!;
@@ -452,6 +459,7 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
       expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(1\)/);
 
       // "Select dates" calendar also keeps October 15, 2026 ENABLED
+      (document.querySelector('.tt-filters-btn') as HTMLButtonElement).click();
       const selectDatesBtn = document.querySelector('.tt-calendar-select-btn') as HTMLButtonElement;
       selectDatesBtn.click();
       const calPopover = document.getElementById('tt-date-calendar-popover')!;
