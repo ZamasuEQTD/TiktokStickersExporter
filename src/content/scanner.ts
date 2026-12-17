@@ -6,7 +6,8 @@ import {
   registerStickersFromDOM,
   triggerScrollToTop,
 } from './dom';
-import { t } from './i18n';
+import { getDisplayDateTitle } from './dates';
+import { getLang, t } from './i18n';
 import { queryChatMediaImages } from './mediaDetect';
 import { ELEMENT_IDS, TIKTOK_SELECTORS } from './selectors';
 import { runtimeState } from './state';
@@ -206,15 +207,9 @@ export const executeChatScan = async (
   updateScanOverlayBounds();
   window.addEventListener('resize', updateScanOverlayBounds);
 
-  ensureScannerSpinStyle();
-
-  const spinner = document.createElement('div');
-  setElementSvg(spinner, SVG_SPINNER);
-  scanOverlay.appendChild(spinner);
-
   const scanTitle = document.createElement('h3');
   scanTitle.innerText = t('scanningTitle');
-  scanTitle.style.margin = '18px 0 8px 0';
+  scanTitle.style.margin = '0 0 8px 0';
   scanTitle.style.fontSize = '19px';
   scanTitle.style.fontWeight = 'bold';
   scanOverlay.appendChild(scanTitle);
@@ -224,8 +219,112 @@ export const executeChatScan = async (
   counterEl.style.fontSize = '15px';
   counterEl.style.color = '#FE004F';
   counterEl.style.fontWeight = '600';
-  counterEl.style.marginBottom = '14px';
+  counterEl.style.marginBottom = '6px';
   scanOverlay.appendChild(counterEl);
+
+  const dayLabelEl = document.createElement('div');
+  dayLabelEl.style.fontSize = '12px';
+  dayLabelEl.style.fontWeight = '600';
+  dayLabelEl.style.color = 'rgba(255, 255, 255, 0.78)';
+  dayLabelEl.style.marginBottom = '16px';
+  dayLabelEl.style.minHeight = '16px';
+  scanOverlay.appendChild(dayLabelEl);
+
+  if (!document.getElementById('tt-scan-shimmer-style')) {
+    const shimmerStyle = document.createElement('style');
+    shimmerStyle.id = 'tt-scan-shimmer-style';
+    shimmerStyle.textContent = `@keyframes tt-scan-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }`;
+    document.head.appendChild(shimmerStyle);
+  }
+
+  const carouselRow = document.createElement('div');
+  carouselRow.style.display = 'flex';
+  carouselRow.style.alignItems = 'center';
+  carouselRow.style.justifyContent = 'center';
+  carouselRow.style.gap = '14px';
+  carouselRow.style.marginBottom = '18px';
+
+  const makeSlotBox = (size: number, radius: number) => {
+    const box = document.createElement('div');
+    box.style.width = `${size}px`;
+    box.style.height = `${size}px`;
+    box.style.borderRadius = `${radius}px`;
+    box.style.overflow = 'hidden';
+    box.style.display = 'flex';
+    box.style.alignItems = 'center';
+    box.style.justifyContent = 'center';
+    box.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+    box.style.flexShrink = '0';
+    return box;
+  };
+
+  const prevSlot = makeSlotBox(64, 12);
+  prevSlot.style.opacity = '0.5';
+  prevSlot.style.filter = 'grayscale(0.45) brightness(0.75)';
+  prevSlot.style.transform = 'scale(0.92)';
+  prevSlot.style.visibility = 'hidden';
+  const prevImg = document.createElement('img');
+  prevImg.style.width = '100%';
+  prevImg.style.height = '100%';
+  prevImg.style.objectFit = 'contain';
+  prevSlot.appendChild(prevImg);
+
+  const centerSlot = makeSlotBox(104, 16);
+  centerSlot.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.45)';
+  const centerImg = document.createElement('img');
+  centerImg.style.width = '100%';
+  centerImg.style.height = '100%';
+  centerImg.style.objectFit = 'contain';
+  centerImg.style.display = 'none';
+  centerSlot.appendChild(centerImg);
+
+  const nextShimmerSlot = makeSlotBox(64, 12);
+  nextShimmerSlot.style.opacity = '0.85';
+  nextShimmerSlot.style.background =
+    'linear-gradient(90deg, rgba(255,255,255,0.05) 25%, rgba(255,255,255,0.14) 50%, rgba(255,255,255,0.05) 75%)';
+  nextShimmerSlot.style.backgroundSize = '200% 100%';
+  nextShimmerSlot.style.animation = 'tt-scan-shimmer 1.4s infinite linear';
+
+  carouselRow.appendChild(prevSlot);
+  carouselRow.appendChild(centerSlot);
+  carouselRow.appendChild(nextShimmerSlot);
+  scanOverlay.appendChild(carouselRow);
+
+  let activeCarouselDayKey = '';
+  let activeCarouselUrl = '';
+  let prevCarouselUrl = '';
+  let lastCarouselSwapAt = 0;
+
+  const updateScanCarousel = (forceSwap = false) => {
+    const recs = scanState.stickers;
+    if (recs.length === 0) return;
+    const latest = recs[recs.length - 1];
+    const dayKey = latest.dateKey || '';
+    const dayChanged = dayKey !== activeCarouselDayKey;
+    const now = Date.now();
+    if (!dayChanged && !forceSwap && now - lastCarouselSwapAt < 5000) return;
+
+    activeCarouselDayKey = dayKey;
+    dayLabelEl.innerText = dayKey ? getDisplayDateTitle(dayKey, getLang()) : '';
+
+    const dayRecs = dayKey ? recs.filter((r) => r.dateKey === dayKey) : recs;
+    const candidates =
+      dayRecs.length > 1 ? dayRecs.filter((r) => r.url !== activeCarouselUrl) : dayRecs;
+    const picked = candidates[Math.floor(Math.random() * candidates.length)] || latest;
+    if (!picked || picked.url === activeCarouselUrl) return;
+
+    if (activeCarouselUrl) {
+      prevCarouselUrl = activeCarouselUrl;
+      prevImg.src = prevCarouselUrl;
+      prevSlot.style.visibility = 'visible';
+    }
+    activeCarouselUrl = picked.url;
+    centerImg.src = activeCarouselUrl;
+    centerImg.style.display = 'block';
+    lastCarouselSwapAt = now;
+  };
+  updateScanCarousel(true);
+  const carouselTimer = window.setInterval(() => updateScanCarousel(false), 1000);
 
   const scanMode = options?.mode ?? 'default';
   const targetDayTs =
@@ -307,6 +406,7 @@ export const executeChatScan = async (
       scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan);
       const totalDiscovered = scanState.stickers.length;
       counterEl.innerText = t('stickersFound', { count: totalDiscovered });
+      updateScanCarousel();
 
       if (scanMode === 'untilDate' && targetDayTs > 0) {
         const separators = Array.from(container.querySelectorAll(TIKTOK_SELECTORS.timeSeparator));
@@ -419,6 +519,7 @@ export const executeChatScan = async (
 
     runtimeState.isChatScanning = false;
     window.removeEventListener('resize', updateScanOverlayBounds);
+    clearInterval(carouselTimer);
     scanOverlay.remove();
 
     scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan);

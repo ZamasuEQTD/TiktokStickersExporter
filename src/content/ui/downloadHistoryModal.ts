@@ -33,6 +33,7 @@ import type {
   DownloadHistoryRecord,
   StaticFormat,
 } from '../types';
+import { createDayCarouselBar } from './dayCarouselBar';
 import {
   openDateCalendarPopover,
   type CalendarDateEntry,
@@ -807,6 +808,17 @@ export const showDownloadHistoryModal = async (
     scrollContainer.style.scrollbarColor = '#fe2c55 #333333';
     scrollContainer.style.display = 'flex';
     scrollContainer.style.flexDirection = 'column';
+    let activeDayIndex = 0;
+    let mountedDayCtrl: HistoryDayController | null = null;
+    let activeGroupsContainer: HTMLDivElement | null = null;
+    const carouselBar = createDayCarouselBar({
+      isMobile,
+      onSelectIndex: (idx) => setActiveDay(idx),
+    });
+    if (isMobile) {
+      mainContainer.appendChild(carouselBar.element);
+      carouselBar.attachSwipe(scrollContainer);
+    }
     mainContainer.appendChild(scrollContainer);
 
     // Format bar & Download Footer
@@ -1588,7 +1600,57 @@ export const showDownloadHistoryModal = async (
         : 'transparent';
     };
 
+    const setActiveDay = (nextIdx: number, highlight = false) => {
+      if (dayControllers.length === 0) {
+        if (mountedDayCtrl) {
+          for (const slot of mountedDayCtrl.slots) unmountSlotMedia(mountedDayCtrl, slot);
+          mountedDayCtrl = null;
+        }
+        activeGroupsContainer?.replaceChildren();
+        carouselBar.update([], 0);
+        return;
+      }
+      const clamped = Math.max(0, Math.min(nextIdx, dayControllers.length - 1));
+      const targetCtrl = dayControllers[clamped];
+      if (mountedDayCtrl && mountedDayCtrl !== targetCtrl) {
+        for (const slot of mountedDayCtrl.slots) unmountSlotMedia(mountedDayCtrl, slot);
+      }
+      activeDayIndex = clamped;
+      mountedDayCtrl = targetCtrl;
+      if (highlight && !targetCtrl.isExpanded) {
+        targetCtrl.isExpanded = true;
+        targetCtrl.chevronEl.dataset.expanded = 'true';
+        targetCtrl.titleWrapper.setAttribute('aria-expanded', 'true');
+        targetCtrl.gridWrapper.style.display = 'block';
+      }
+      activeGroupsContainer?.replaceChildren(targetCtrl.groupBlock);
+      scrollContainer.scrollTop = 0;
+      lastScrollTop = 0;
+      carouselBar.update(
+        dayControllers.map((c) => ({
+          dateKey: c.dateKey,
+          label: getDisplayDateTitle(c.dateKey, getLang()),
+        })),
+        activeDayIndex
+      );
+      if (highlight) {
+        targetCtrl.dateHeader.classList.remove('tt-date-jump-highlight');
+        void targetCtrl.dateHeader.offsetWidth;
+        targetCtrl.dateHeader.classList.add('tt-date-jump-highlight');
+      }
+      layoutValid = false;
+      syncVisibleRows();
+      scheduleEvictionAfterSettle();
+    };
+
     const jumpToDate = (targetDateKey: string) => {
+      if (isMobile) {
+        const idx = dayControllers.findIndex((c) => c.dateKey === targetDateKey);
+        if (idx === -1) return;
+        cancelFastScrollTimer();
+        setActiveDay(idx, true);
+        return;
+      }
       const targetCtrl = dayControllers.find((c) => c.dateKey === targetDateKey);
       if (!targetCtrl) return;
       cancelFastScrollTimer();
@@ -1599,7 +1661,6 @@ export const showDownloadHistoryModal = async (
         targetCtrl.gridWrapper.style.display = 'block';
         layoutValid = false;
       }
-
       const scrollToTarget = () => {
         const containerRect = scrollContainer.getBoundingClientRect();
         const targetRect = targetCtrl.groupBlock.getBoundingClientRect();
@@ -1607,12 +1668,10 @@ export const showDownloadHistoryModal = async (
         const nextTop = Math.max(0, targetTop);
         scrollContainer.scrollTop = nextTop;
         lastScrollTop = nextTop;
-
         targetCtrl.dateHeader.classList.remove('tt-date-jump-highlight');
         void targetCtrl.dateHeader.offsetWidth;
         targetCtrl.dateHeader.classList.add('tt-date-jump-highlight');
       };
-
       scrollToTarget();
       syncVisibleRows();
       scheduleEvictionAfterSettle();
@@ -1726,6 +1785,8 @@ export const showDownloadHistoryModal = async (
 
       if (filtered.length === 0) {
         btnDates.style.display = 'none';
+        carouselBar.update([], 0);
+        activeGroupsContainer = null;
         const emptyFilterEl = document.createElement('div');
         emptyFilterEl.textContent = t('historyEmptyFilter');
         emptyFilterEl.style.textAlign = 'center';
@@ -1762,8 +1823,7 @@ export const showDownloadHistoryModal = async (
       groupsContainer.style.display = 'flex';
       groupsContainer.style.flexDirection = 'column';
       groupsContainer.style.gap = isMobile ? s(18) : '22px';
-
-      const allGroupsFragment = document.createDocumentFragment();
+      activeGroupsContainer = groupsContainer;
 
       for (const [dateKey, records] of sortedDateEntries) {
         const validDayIds = records
@@ -2107,10 +2167,17 @@ export const showDownloadHistoryModal = async (
         };
 
         dayControllers.push(ctrl);
-        allGroupsFragment.appendChild(groupBlock);
       }
 
-      groupsContainer.appendChild(allGroupsFragment);
+      if (isMobile) {
+        setActiveDay(0);
+      } else {
+        const allGroupsFragment = document.createDocumentFragment();
+        for (const ctrl of dayControllers) {
+          allGroupsFragment.appendChild(ctrl.groupBlock);
+        }
+        groupsContainer.appendChild(allGroupsFragment);
+      }
       scrollContainer.appendChild(groupsContainer);
 
       // Calendar popover hooks

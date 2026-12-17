@@ -12,10 +12,11 @@ export const isMobileDevice = (): boolean => {
   // 2. Hardware detection for physical smartphones where UA is spoofed to desktop on /messages
   const hasTouch =
     typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
-  const isPhoneScreen =
-    typeof window !== 'undefined' &&
-    typeof window.screen !== 'undefined' &&
-    Math.min(window.screen.width, window.screen.height) <= 600;
+  const minScreenDim =
+    typeof window !== 'undefined' && typeof window.screen !== 'undefined'
+      ? Math.min(window.screen.width, window.screen.height)
+      : 0;
+  const isPhoneScreen = minScreenDim > 0 && minScreenDim <= 600;
   if (hasTouch && isPhoneScreen) {
     return true;
   }

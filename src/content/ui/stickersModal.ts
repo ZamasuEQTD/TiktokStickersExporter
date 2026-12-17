@@ -25,6 +25,7 @@ import type {
   ScannedStickerRecord,
   StaticFormat,
 } from '../types';
+import { createDayCarouselBar } from './dayCarouselBar';
 import {
   openDateCalendarPopover,
   type CalendarDateEntry,
@@ -914,6 +915,8 @@ export const showCustomConfirm = async (
           b.dataset.active = active ? 'true' : 'false';
           b.setAttribute('aria-pressed', active ? 'true' : 'false');
         }
+        const prevKey = visibleDayControllers[activeDayIndex]?.dateKey;
+        const nextVisible: DayGroupController[] = [];
         for (const ctrl of dayControllers) {
           let visibleCount = 0;
           for (const slot of ctrl.slots) {
@@ -927,10 +930,19 @@ export const showCustomConfirm = async (
             if (show) visibleCount++;
           }
           ctrl.groupBlock.style.display = visibleCount > 0 ? '' : 'none';
+          if (visibleCount > 0) nextVisible.push(ctrl);
         }
-        invalidateLayout();
-        syncVisibleRows();
-        scheduleEvictionAfterSettle();
+        visibleDayControllers = nextVisible;
+        if (isMobile) {
+          const keepIdx = prevKey
+            ? visibleDayControllers.findIndex((c) => c.dateKey === prevKey)
+            : 0;
+          setActiveDay(keepIdx >= 0 ? keepIdx : 0);
+        } else {
+          invalidateLayout();
+          syncVisibleRows();
+          scheduleEvictionAfterSettle();
+        }
       };
       for (const def of mediaFilterDefs) {
         const b = document.createElement('button');
@@ -1009,6 +1021,18 @@ export const showCustomConfirm = async (
       sectionHeader.appendChild(leftControls);
       sectionHeader.appendChild(rightControls);
       section.appendChild(sectionHeader);
+
+      let visibleDayControllers: DayGroupController[] = [];
+      let activeDayIndex = 0;
+      let mountedDayCtrl: DayGroupController | null = null;
+      const carouselBar = createDayCarouselBar({
+        isMobile,
+        onSelectIndex: (idx) => setActiveDay(idx),
+      });
+      if (isMobile) {
+        section.appendChild(carouselBar.element);
+        carouselBar.attachSwipe(section);
+      }
 
       const groupsContainer = document.createElement('div');
       groupsContainer.style.display = 'flex';
@@ -1248,12 +1272,60 @@ export const showCustomConfirm = async (
 
       // Zero-queue instant calendar jump: all day blocks already exist in DOM, so we teleport
       // scrollTop directly to the target day header and hydrate only the visible rows immediately.
+      const setActiveDay = (nextIdx: number, highlight = false) => {
+        if (visibleDayControllers.length === 0) {
+          if (mountedDayCtrl) {
+            for (const slot of mountedDayCtrl.slots) unmountSlotImage(mountedDayCtrl, slot);
+            mountedDayCtrl = null;
+          }
+          groupsContainer.replaceChildren();
+          carouselBar.update([], 0);
+          return;
+        }
+        const clamped = Math.max(0, Math.min(nextIdx, visibleDayControllers.length - 1));
+        const targetCtrl = visibleDayControllers[clamped];
+        if (mountedDayCtrl && mountedDayCtrl !== targetCtrl) {
+          for (const slot of mountedDayCtrl.slots) unmountSlotImage(mountedDayCtrl, slot);
+        }
+        activeDayIndex = clamped;
+        mountedDayCtrl = targetCtrl;
+        if (highlight && !targetCtrl.isExpanded) {
+          targetCtrl.isExpanded = true;
+          targetCtrl.chevronEl.dataset.expanded = 'true';
+          targetCtrl.titleWrapper.setAttribute('aria-expanded', 'true');
+          targetCtrl.gridWrapper.style.display = 'block';
+        }
+        groupsContainer.replaceChildren(targetCtrl.groupBlock);
+        scrollContainer.scrollTop = 0;
+        lastScrollTop = 0;
+        carouselBar.update(
+          visibleDayControllers.map((c) => ({
+            dateKey: c.dateKey,
+            label: getDisplayDateTitle(c.dateKey, getLang()),
+          })),
+          activeDayIndex
+        );
+        if (highlight) {
+          targetCtrl.dateHeader.classList.remove('tt-date-jump-highlight');
+          void targetCtrl.dateHeader.offsetWidth;
+          targetCtrl.dateHeader.classList.add('tt-date-jump-highlight');
+        }
+        invalidateLayout();
+        syncVisibleRows();
+        scheduleEvictionAfterSettle();
+      };
+
       const jumpToDate = (targetDateKey: string) => {
+        if (isMobile) {
+          const idx = visibleDayControllers.findIndex((c) => c.dateKey === targetDateKey);
+          if (idx === -1) return;
+          cancelFastScrollTimer();
+          setActiveDay(idx, true);
+          return;
+        }
         const targetCtrl = dayControllers.find((c) => c.dateKey === targetDateKey);
         if (!targetCtrl) return;
-
         cancelFastScrollTimer();
-
         if (!targetCtrl.isExpanded) {
           targetCtrl.isExpanded = true;
           targetCtrl.chevronEl.dataset.expanded = 'true';
@@ -1261,7 +1333,6 @@ export const showCustomConfirm = async (
           targetCtrl.gridWrapper.style.display = 'block';
           invalidateLayout();
         }
-
         const scrollToTarget = () => {
           const containerRect = scrollContainer.getBoundingClientRect();
           const targetRect = targetCtrl.groupBlock.getBoundingClientRect();
@@ -1269,16 +1340,13 @@ export const showCustomConfirm = async (
           const nextTop = Math.max(0, targetTop);
           scrollContainer.scrollTop = nextTop;
           lastScrollTop = nextTop;
-
           targetCtrl.dateHeader.classList.remove('tt-date-jump-highlight');
           void targetCtrl.dateHeader.offsetWidth;
           targetCtrl.dateHeader.classList.add('tt-date-jump-highlight');
         };
-
         scrollToTarget();
         syncVisibleRows();
         scheduleEvictionAfterSettle();
-
         if (typeof requestAnimationFrame === 'function') {
           requestAnimationFrame(() => {
             scrollToTarget();
@@ -1724,11 +1792,16 @@ export const showCustomConfirm = async (
         dayControllers.push(ctrl);
       });
 
-      const allGroupsFragment = document.createDocumentFragment();
-      for (const ctrl of dayControllers) {
-        allGroupsFragment.appendChild(ctrl.groupBlock);
+      visibleDayControllers = [...dayControllers];
+      if (isMobile) {
+        setActiveDay(0);
+      } else {
+        const allGroupsFragment = document.createDocumentFragment();
+        for (const ctrl of dayControllers) {
+          allGroupsFragment.appendChild(ctrl.groupBlock);
+        }
+        groupsContainer.appendChild(allGroupsFragment);
       }
-      groupsContainer.appendChild(allGroupsFragment);
 
       const controllerByDateKey = new Map<string, DayGroupController>();
       for (const ctrl of dayControllers) {
