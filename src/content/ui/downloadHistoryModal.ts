@@ -894,35 +894,30 @@ export const showDownloadHistoryModal = async (
         return;
       }
 
-      const hasAnySelection = selectedIds.size > 0;
       const isSelected = selectedIds.has(record.id);
 
       if (checkBadge) {
-        checkBadge.style.display = isSelected ? 'flex' : 'none';
+        checkBadge.style.display = 'none';
       }
 
       if (!media) {
         container.style.backgroundColor = '#1b1b1b';
-        container.style.boxShadow = isSelected
-          ? '0 0 0 2px #fe2c55'
-          : 'inset 0 0 0 1px rgba(255, 255, 255, 0.07)';
-        container.style.opacity = '1';
+        container.style.boxShadow = 'inset 0 0 0 1px rgba(255, 255, 255, 0.07)';
+        container.style.opacity = isSelected ? '1' : '0.45';
         return;
       }
 
       const isLoaded = media.dataset.loaded === '1';
       container.style.opacity = '1';
       container.style.backgroundColor = isLoaded ? 'transparent' : '#1b1b1b';
-      container.style.boxShadow = isSelected
-        ? '0 0 0 2px #fe2c55'
-        : isLoaded
-          ? 'none'
-          : 'inset 0 0 0 1px rgba(255, 255, 255, 0.07)';
+      container.style.boxShadow = isLoaded
+        ? 'none'
+        : 'inset 0 0 0 1px rgba(255, 255, 255, 0.07)';
 
-      // Vivid full-color gallery when browsing (0 selected); clear dimming when actively selecting
+      // Match stickersModal.ts selection visuals: selected = full vivid color, unselected = dimmed & slightly scaled
       if (!isLoaded) {
         media.style.opacity = '0';
-      } else if (!hasAnySelection || isSelected) {
+      } else if (isSelected) {
         media.style.opacity = '1';
         media.style.transform = 'scale(1)';
         media.style.filter = 'none';
@@ -1975,7 +1970,7 @@ export const showDownloadHistoryModal = async (
         grid.style.display = 'grid';
         grid.style.gridTemplateColumns = isMobile
           ? `repeat(auto-fill, minmax(${s(70)}, 1fr))`
-          : 'repeat(auto-fill, minmax(100px, 1fr))';
+          : 'repeat(6, minmax(0, 1fr))';
         grid.style.gap = isMobile ? s(8) : '12px';
         grid.style.padding = '4px 6px';
         grid.style.boxSizing = 'border-box';

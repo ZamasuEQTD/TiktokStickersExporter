@@ -1600,7 +1600,7 @@ export const showCustomConfirm = async (
         grid.style.display = 'grid';
         grid.style.gridTemplateColumns = isMobile
           ? `repeat(auto-fill, minmax(${s(70)}, 1fr))`
-          : 'repeat(auto-fill, minmax(88px, 1fr))';
+          : 'repeat(6, minmax(0, 1fr))';
         grid.style.gap = isMobile ? s(8) : '12px';
         gridWrapper.appendChild(grid);
         groupBlock.appendChild(gridWrapper);
