@@ -2,6 +2,7 @@ import { resolveBestCommentImageUrl } from '../commentImageMeta';
 import { convertStickerBlob, readBlobBytes } from '../converter';
 import { isMobileDevice } from '../device';
 import {
+  findChatHeader,
   getActiveConversationId,
   getActiveConversationLabel,
   registerStickersFromDOM,
@@ -21,7 +22,7 @@ import {
   type DetectedMediaSource,
   type DetectedMediaTarget,
 } from '../mediaDetect';
-import { CSS_CLASSES, ELEMENT_IDS, TIKTOK_SELECTORS } from '../selectors';
+import { CSS_CLASSES, ELEMENT_IDS } from '../selectors';
 import { runtimeState } from '../state';
 import {
   deduplicateStickerUrls,
@@ -110,9 +111,21 @@ export const resetAllIndivButtonsVisual = (): void => {
 };
 
 export const addDownloadAllButton = (onOpenStickersModal: () => void): void => {
-  const headerContainer = document.querySelector(TIKTOK_SELECTORS.chatHeader) as HTMLElement | null;
-  if (!headerContainer) return;
+  const isMobile = isMobileDevice();
+  const composerInputArea = !isMobile
+    ? (document.querySelector(
+        '[data-e2e="dm-new-chat-bottom"] [data-e2e="message-input-area"], [data-e2e="message-input-area"]'
+      ) as HTMLElement | null)
+    : null;
+  const composerOuterRow =
+    composerInputArea && composerInputArea.parentElement && composerInputArea.parentElement !== document.body
+      ? composerInputArea.parentElement
+      : null;
+  const headerContainer = composerOuterRow ? null : findChatHeader();
+  const targetParent = composerOuterRow || headerContainer;
+  if (!targetParent) return;
 
+  const isComposerMode = Boolean(composerOuterRow);
   const convId = getActiveConversationId();
   const state = registerStickersFromDOM(convId);
 
@@ -123,11 +136,16 @@ export const addDownloadAllButton = (onOpenStickersModal: () => void): void => {
 
   const newStickers = allStickers.filter((url) => !isDownloaded(url));
   const newStickerCount = newStickers.length;
+  const badgeText = newStickerCount > 99 ? '+99' : String(newStickerCount);
 
   let btnContainer = document.getElementById(ELEMENT_IDS.headerButtons) as HTMLElement | null;
+  const expectedPlacement = isComposerMode ? 'composer' : 'header';
   if (
     btnContainer &&
-    (btnContainer.dataset.convId !== convId || !btnContainer.querySelector(`.${CSS_CLASSES.viewButton}`))
+    (btnContainer.dataset.convId !== convId ||
+      btnContainer.dataset.placement !== expectedPlacement ||
+      !btnContainer.querySelector(`.${CSS_CLASSES.viewButton}`) ||
+      !targetParent.contains(btnContainer))
   ) {
     btnContainer.remove();
     btnContainer = null;
@@ -137,58 +155,151 @@ export const addDownloadAllButton = (onOpenStickersModal: () => void): void => {
     btnContainer = document.createElement('div');
     btnContainer.id = ELEMENT_IDS.headerButtons;
     btnContainer.dataset.convId = convId;
+    btnContainer.dataset.placement = expectedPlacement;
     btnContainer.style.display = 'flex';
-    btnContainer.style.marginLeft = 'auto';
-    btnContainer.style.marginRight = '10px';
     btnContainer.style.alignItems = 'center';
+    btnContainer.style.flexShrink = '0';
 
-    const createTextBtn = (text: string, isPrimary: boolean) => {
-      const btn = document.createElement('button');
-      btn.innerText = text;
-      btn.style.cursor = 'pointer';
-      btn.style.padding = '6px 14px';
-      btn.style.borderRadius = '8px';
-      btn.style.backgroundColor = isPrimary ? '#fe2c55' : 'transparent';
-      btn.style.border = '1px solid #fe2c55';
-      btn.style.color = isPrimary ? 'white' : '#fe2c55';
-      btn.style.fontWeight = 'bold';
-      btn.style.fontSize = '13px';
-      btn.style.whiteSpace = 'nowrap';
-      btn.style.transition = 'transform 0.2s, background-color 0.2s';
+    if (isComposerMode) {
+      // Pink icon button placed OUTSIDE the message input box, cleanly to its right
+      if (window.getComputedStyle(targetParent).display !== 'flex') {
+        targetParent.style.display = 'flex';
+        targetParent.style.alignItems = 'center';
+      }
+      btnContainer.style.marginLeft = '10px';
+      btnContainer.style.marginRight = '0';
+      btnContainer.style.alignSelf = 'center';
 
-      btn.addEventListener('mouseenter', () => {
-        btn.style.transform = 'scale(1.05)';
-        if (!isPrimary) btn.style.backgroundColor = 'rgba(254, 44, 85, 0.1)';
+      const btnView = document.createElement('button');
+      btnView.type = 'button';
+      btnView.className = CSS_CLASSES.viewButton;
+      btnView.title =
+        newStickerCount > 0 ? t('viewStickers', { count: newStickerCount }) : t('viewStickersTitle');
+      btnView.setAttribute('aria-label', btnView.title);
+      btnView.style.position = 'relative';
+      btnView.style.width = '36px';
+      btnView.style.height = '36px';
+      btnView.style.borderRadius = '10px';
+      btnView.style.border = 'none';
+      btnView.style.backgroundColor = '#fe2c55';
+      btnView.style.color = '#ffffff';
+      btnView.style.display = 'inline-flex';
+      btnView.style.alignItems = 'center';
+      btnView.style.justifyContent = 'center';
+      btnView.style.cursor = 'pointer';
+      btnView.style.padding = '0';
+      btnView.style.boxShadow = '0 2px 8px rgba(254, 44, 85, 0.35)';
+      btnView.style.transition = 'transform 0.16s ease, filter 0.16s ease';
+
+      const iconWrap = document.createElement('span');
+      iconWrap.style.display = 'inline-flex';
+      iconWrap.style.alignItems = 'center';
+      iconWrap.style.justifyContent = 'center';
+      setElementSvg(iconWrap, SVG_STICKY_GRID_SM);
+      btnView.appendChild(iconWrap);
+
+      const badge = document.createElement('span');
+      badge.className = 'tt-composer-stickers-badge';
+      badge.textContent = badgeText;
+      badge.style.position = 'absolute';
+      badge.style.top = '-6px';
+      badge.style.right = '-6px';
+      badge.style.minWidth = '17px';
+      badge.style.height = '17px';
+      badge.style.padding = '0 4px';
+      badge.style.borderRadius = '999px';
+      badge.style.backgroundColor = '#2f2f2f';
+      badge.style.border = 'none';
+      badge.style.color = '#ffffff';
+      badge.style.fontSize = '10px';
+      badge.style.fontWeight = '800';
+      badge.style.lineHeight = '1';
+      badge.style.display = newStickerCount > 0 ? 'inline-flex' : 'none';
+      badge.style.alignItems = 'center';
+      badge.style.justifyContent = 'center';
+      badge.style.boxSizing = 'border-box';
+      badge.style.pointerEvents = 'none';
+      btnView.appendChild(badge);
+
+      btnView.addEventListener('mouseenter', () => {
+        btnView.style.transform = 'scale(1.07)';
+        btnView.style.filter = 'brightness(1.08)';
       });
-      btn.addEventListener('mouseleave', () => {
-        btn.style.transform = 'scale(1)';
-        if (!isPrimary) btn.style.backgroundColor = 'transparent';
+      btnView.addEventListener('mouseleave', () => {
+        btnView.style.transform = 'scale(1)';
+        btnView.style.filter = 'none';
       });
-      return btn;
-    };
+      btnView.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        onOpenStickersModal();
+      });
 
-    const viewText =
-      newStickerCount > 0 ? t('viewStickers', { count: newStickerCount }) : t('viewStickersNoCount');
-    const btnView = createTextBtn(viewText, true);
-    btnView.className = CSS_CLASSES.viewButton;
-    btnView.title = t('viewStickersTitle');
-    btnView.addEventListener('click', onOpenStickersModal);
+      btnContainer.appendChild(btnView);
+      targetParent.appendChild(btnContainer);
+    } else {
+      btnContainer.style.marginLeft = 'auto';
+      btnContainer.style.marginRight = '10px';
 
-    btnContainer.appendChild(btnView);
+      const createTextBtn = (text: string, isPrimary: boolean) => {
+        const btn = document.createElement('button');
+        btn.innerText = text;
+        btn.style.cursor = 'pointer';
+        btn.style.padding = '6px 14px';
+        btn.style.borderRadius = '8px';
+        btn.style.backgroundColor = isPrimary ? '#fe2c55' : 'transparent';
+        btn.style.border = '1px solid #fe2c55';
+        btn.style.color = isPrimary ? 'white' : '#fe2c55';
+        btn.style.fontWeight = 'bold';
+        btn.style.fontSize = '13px';
+        btn.style.whiteSpace = 'nowrap';
+        btn.style.transition = 'transform 0.2s, background-color 0.2s';
 
-    if (window.getComputedStyle(headerContainer).display !== 'flex') {
-      headerContainer.style.display = 'flex';
-      headerContainer.style.alignItems = 'center';
+        btn.addEventListener('mouseenter', () => {
+          btn.style.transform = 'scale(1.05)';
+          if (!isPrimary) btn.style.backgroundColor = 'rgba(254, 44, 85, 0.1)';
+        });
+        btn.addEventListener('mouseleave', () => {
+          btn.style.transform = 'scale(1)';
+          if (!isPrimary) btn.style.backgroundColor = 'transparent';
+        });
+        return btn;
+      };
+
+      const viewText =
+        newStickerCount > 0 ? t('viewStickers', { count: newStickerCount }) : t('viewStickersNoCount');
+      const btnView = createTextBtn(viewText, true);
+      btnView.className = CSS_CLASSES.viewButton;
+      btnView.title = t('viewStickersTitle');
+      btnView.addEventListener('click', onOpenStickersModal);
+
+      btnContainer.appendChild(btnView);
+
+      if (window.getComputedStyle(targetParent).display !== 'flex') {
+        targetParent.style.display = 'flex';
+        targetParent.style.alignItems = 'center';
+      }
+      targetParent.appendChild(btnContainer);
     }
-    headerContainer.appendChild(btnContainer);
   } else {
     const btnView = btnContainer.querySelector(`.${CSS_CLASSES.viewButton}`) as HTMLButtonElement | null;
     if (btnView && !runtimeState.isChatScanning) {
-      const viewText =
-        newStickerCount > 0
-          ? t('viewStickers', { count: newStickerCount })
-          : t('viewStickersNoCount');
-      btnView.innerText = viewText;
+      if (isComposerMode) {
+        const badge = btnView.querySelector('.tt-composer-stickers-badge') as HTMLElement | null;
+        if (badge) {
+          badge.textContent = badgeText;
+          badge.style.display = newStickerCount > 0 ? 'inline-flex' : 'none';
+        }
+        btnView.title =
+          newStickerCount > 0 ? t('viewStickers', { count: newStickerCount }) : t('viewStickersTitle');
+        btnView.setAttribute('aria-label', btnView.title);
+      } else {
+        const viewText =
+          newStickerCount > 0
+            ? t('viewStickers', { count: newStickerCount })
+            : t('viewStickersNoCount');
+        btnView.innerText = viewText;
+      }
     }
   }
 };

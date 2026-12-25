@@ -7,8 +7,88 @@ import { getStickerId, isNewerStickerUrl, loadConversationScanState, saveConvers
 import { enqueueStickersForCache } from './stickerCache';
 import type { ConversationScanState, ScannedStickerRecord } from './types';
 
+const isInsideSidebarOrNav = (el: HTMLElement): boolean =>
+  Boolean(
+    el.closest(
+      `${TIKTOK_SELECTORS.conversationList}, nav, [role="navigation"], [data-e2e="nav-sidebar"]`
+    )
+  );
+
+const isValidChatHeaderBar = (el: HTMLElement): boolean => {
+  if (el === document.body || el === document.documentElement) return false;
+  if (isInsideSidebarOrNav(el)) return false;
+  if (
+    el.querySelector(
+      `${TIKTOK_SELECTORS.stickerImg}, ${TIKTOK_SELECTORS.timeSeparator}, [contenteditable="true"], textarea`
+    )
+  ) {
+    return false;
+  }
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return false;
+  return (
+    rect.top >= -4 &&
+    rect.top < 160 &&
+    rect.height >= 40 &&
+    rect.height <= 125 &&
+    rect.width >= 240
+  );
+};
+
+/**
+ * Resilient chat header lookup that works even when TikTok renames obfuscated CSS classes.
+ */
+export const findChatHeader = (): HTMLElement | null => {
+  // 1. Fast path: known TikTok selectors
+  const direct = document.querySelector(TIKTOK_SELECTORS.chatHeader) as HTMLElement | null;
+  if (direct) return direct;
+
+  // 2. Stable data-e2e markers inside the chat header (survives Emotion CSS hash renames)
+  const e2eMarker = document.querySelector(
+    '[data-e2e="top-chat-avatar"], [data-e2e="dm-new-chat-nickname"], [data-e2e="chat-uniqueid"]'
+  ) as HTMLElement | null;
+  if (e2eMarker) {
+    const profileWrap = (e2eMarker.closest('[role="link"]') ||
+      e2eMarker.closest('a[href*="/@"]')) as HTMLElement | null;
+    if (profileWrap && profileWrap.parentElement && profileWrap.parentElement !== document.body) {
+      return profileWrap.parentElement;
+    }
+    let cur: HTMLElement | null = e2eMarker.parentElement;
+    for (
+      let depth = 0;
+      cur && cur !== document.body && depth < 5;
+      depth++, cur = cur.parentElement
+    ) {
+      if (isValidChatHeaderBar(cur)) return cur;
+    }
+  }
+
+  // 3. Semantic fallback: locate the active chat contact link (a[href*="/@"]) outside sidebar/nav
+  const profileLinks = Array.from(document.querySelectorAll('a[href*="/@"]')) as HTMLAnchorElement[];
+  for (const link of profileLinks) {
+    if (isInsideSidebarOrNav(link)) continue;
+    const linkRect = link.getBoundingClientRect();
+    if (linkRect.width > 0 && (linkRect.top < -4 || linkRect.top > 150)) continue;
+
+    let cur: HTMLElement | null = link.parentElement;
+    let best: HTMLElement | null = null;
+    for (
+      let depth = 0;
+      cur && cur !== document.body && depth < 6;
+      depth++, cur = cur.parentElement
+    ) {
+      if (isValidChatHeaderBar(cur)) {
+        best = cur;
+      }
+    }
+    if (best) return best;
+  }
+
+  return null;
+};
+
 export function getActiveConversationId(): string {
-  const headerContainer = document.querySelector(TIKTOK_SELECTORS.chatHeaderStrict) as HTMLElement | null;
+  const headerContainer = findChatHeader();
   if (headerContainer) {
     const profileLink = headerContainer.querySelector('a[href*="/@"]') as HTMLAnchorElement | null;
     if (profileLink && profileLink.getAttribute('href')) {
@@ -51,7 +131,7 @@ export function getActiveConversationId(): string {
 }
 
 export function getActiveConversationLabel(): string | undefined {
-  const headerContainer = document.querySelector(TIKTOK_SELECTORS.chatHeader) as HTMLElement | null;
+  const headerContainer = findChatHeader();
   if (headerContainer) {
     const profileLink = headerContainer.querySelector('a[href*="/@"]') as HTMLAnchorElement | null;
     const linkText = profileLink?.textContent?.trim();
@@ -224,7 +304,7 @@ export const findChatScrollable = (): HTMLElement | null => {
     }
   }
 
-  const header = document.querySelector(TIKTOK_SELECTORS.chatHeaderStrict) as HTMLElement | null;
+  const header = findChatHeader();
   if (header && header.parentElement) {
     const scrollables = Array.from(header.parentElement.querySelectorAll('div')).filter((el) => {
       const style = window.getComputedStyle(el);

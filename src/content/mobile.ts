@@ -1,5 +1,6 @@
 import browser from 'webextension-polyfill';
 import { isMobileDevice } from './device';
+import { findChatHeader } from './dom';
 import { t } from './i18n';
 import { CSS_CLASSES, ELEMENT_IDS, TIKTOK_SELECTORS } from './selectors';
 import { runtimeState } from './state';
@@ -343,7 +344,7 @@ export const updateMobileLayout = (): void => {
     return;
   }
 
-  const header = document.querySelector(TIKTOK_SELECTORS.chatHeader) as HTMLElement | null;
+  const header = findChatHeader();
   if (header) {
     if (header !== runtimeState.lastActiveHeader) {
       runtimeState.lastActiveHeader = header;

@@ -295,7 +295,7 @@ export const showCustomConfirm = async (
 
       btn.onclick = () => {
         closeModal(null);
-        callbacks.onRequestScan();
+        callbacks.onRequestScan(expiredUrlSet.size > 0 ? { mode: 'full' } : undefined);
       };
       return btn;
     };
