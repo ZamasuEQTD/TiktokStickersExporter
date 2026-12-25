@@ -4,7 +4,7 @@
   <p><strong>Effortlessly save, manage, and bulk-export stickers from TikTok directly in your browser.</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-2.1.0-blue.svg" alt="Version 2.1.0" />
+    <img src="https://img.shields.io/badge/version-2.1.1-blue.svg" alt="Version 2.1.1" />
     <img src="https://img.shields.io/badge/Manifest-V3-success.svg" alt="Manifest V3" />
     <img src="https://img.shields.io/badge/Chrome-Supported-4285F4?logo=googlechrome&logoColor=white" alt="Chrome" />
     <img src="https://img.shields.io/badge/Firefox-Desktop_%26_Android-FF7139?logo=firefoxbrowser&logoColor=white" alt="Firefox" />
