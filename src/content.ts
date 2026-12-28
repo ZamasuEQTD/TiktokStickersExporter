@@ -245,6 +245,7 @@ const scheduleResponsiveSync = (): void => {
 let commentObserverScheduled = false;
 
 const observer = new MutationObserver(() => {
+  if (runtimeState.isChatScanning) return;
   scheduleResponsiveSync();
 
   if (!isMessagesRoute()) {

@@ -1715,7 +1715,9 @@ export const showDownloadHistoryModal = async (
         emptyWrap.style.alignItems = 'center';
         emptyWrap.style.justifyContent = 'center';
         emptyWrap.style.textAlign = 'center';
-        emptyWrap.style.padding = isMobile ? `${s(36)} ${s(16)}` : '48px 24px';
+        emptyWrap.style.minHeight = '100%';
+        emptyWrap.style.boxSizing = 'border-box';
+        emptyWrap.style.padding = isMobile ? `${s(36)} ${s(16)}` : '24px';
         emptyWrap.style.gap = '12px';
 
         const emptyIcon = document.createElement('div');

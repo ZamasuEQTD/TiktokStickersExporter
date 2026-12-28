@@ -366,6 +366,9 @@ export const executeChatScan = async (
 
   document.body.appendChild(scanOverlay);
 
+  const prevContainerVisibility = container.style.visibility;
+  container.style.visibility = 'hidden';
+
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
@@ -518,6 +521,7 @@ export const executeChatScan = async (
     if (existingConfirm) existingConfirm.remove();
 
     runtimeState.isChatScanning = false;
+    container.style.visibility = prevContainerVisibility;
     window.removeEventListener('resize', updateScanOverlayBounds);
     clearInterval(carouselTimer);
     scanOverlay.remove();
