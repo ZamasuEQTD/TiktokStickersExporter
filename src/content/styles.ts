@@ -289,8 +289,18 @@ export const ensureModalAnimationsStyle = (): void => {
         pointer-events: none;
       }
       @media (hover: hover) and (pointer: fine) {
+        .tt-sticker-grid-item:hover {
+          transform: scale(1.08);
+          z-index: 20;
+        }
+        .tt-sticker-grid-item.tt-sticker-expired:hover {
+          transform: scale(1.04);
+        }
         .tt-sticker-grid-item.tt-sticker-expired:hover::after {
           border-color: rgba(255, 255, 255, 0.46);
+        }
+        .tt-sticker-grid-item.tt-sticker-deleted:hover {
+          transform: scale(1.02);
         }
         .tt-sticker-grid-item.tt-sticker-deleted:hover::after {
           border-color: rgba(255, 255, 255, 0.22);

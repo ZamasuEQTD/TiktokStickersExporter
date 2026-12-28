@@ -1070,7 +1070,7 @@ export const showCustomConfirm = async (
       groupsContainer.style.overflowY = 'auto';
       groupsContainer.style.scrollbarWidth = 'auto';
       groupsContainer.style.scrollbarColor = '#fe2c55 #333333';
-      groupsContainer.style.padding = isMobile ? `0 ${s(4)} ${s(8)} 0` : '0 18px 10px 0';
+      groupsContainer.style.padding = isMobile ? `0 ${s(4)} ${s(8)} 0` : '8px 18px 12px 10px';
       groupsContainer.style.gap = isMobile ? s(18) : '22px';
       groupsContainer.addEventListener('scroll', () => {
         scheduleSectionSync();
