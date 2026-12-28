@@ -762,6 +762,11 @@ export const showDownloadHistoryModal = async (
       setTimeout(() => document.addEventListener('click', onDocClick, true), 0);
     };
 
+    if (!isMobile) {
+      btnFilters.style.display = 'none';
+      leftControls.appendChild(mediaFilterGroup);
+    }
+
     const rightControls = document.createElement('div');
     rightControls.style.display = 'flex';
     rightControls.style.alignItems = 'center';
@@ -2302,9 +2307,9 @@ export const showDownloadHistoryModal = async (
       formatBar.style.alignItems = 'center';
       formatBar.style.justifyContent = 'space-between';
       formatBar.style.gap = '10px 16px';
-      formatBar.style.padding = '8px 12px';
-      formatBar.style.borderRadius = '8px';
-      formatBar.style.backgroundColor = 'rgba(255, 255, 255, 0.04)';
+      formatBar.style.padding = '4px 0';
+      formatBar.style.borderRadius = '0';
+      formatBar.style.backgroundColor = 'transparent';
       formatBar.style.marginTop = '4px';
 
       const createSegmentedGroup = <T extends string>(
@@ -2330,9 +2335,9 @@ export const showDownloadHistoryModal = async (
         pills.style.display = 'inline-flex';
         pills.style.alignItems = 'center';
         pills.style.gap = '3px';
-        pills.style.backgroundColor = 'rgba(0, 0, 0, 0.35)';
+        pills.style.backgroundColor = 'rgba(255, 255, 255, 0.07)';
         pills.style.padding = '3px';
-        pills.style.borderRadius = '7px';
+        pills.style.borderRadius = '8px';
 
         let activeVal = initialValue;
         const buttons: { value: T; btn: HTMLButtonElement }[] = [];
@@ -2341,9 +2346,9 @@ export const showDownloadHistoryModal = async (
           for (const item of buttons) {
             const active = item.value === activeVal;
             item.btn.dataset.active = String(active);
-            item.btn.style.backgroundColor = active ? '#fe2c55' : 'transparent';
-            item.btn.style.color = active ? '#ffffff' : '#bbbbbb';
-            item.btn.style.fontWeight = active ? '700' : '500';
+            item.btn.style.backgroundColor = active ? '#ffffff' : 'transparent';
+            item.btn.style.color = active ? '#121212' : 'rgba(255, 255, 255, 0.65)';
+            item.btn.style.fontWeight = '600';
           }
         };
 
@@ -2422,25 +2427,23 @@ export const showDownloadHistoryModal = async (
       btnSeq.style.justifyContent = 'center';
       btnSeq.style.padding = '11px 18px';
       btnSeq.style.borderRadius = '8px';
-      btnSeq.style.border = '1.5px solid #fe2c55';
-      btnSeq.style.backgroundColor = 'transparent';
-      btnSeq.style.color = '#fe2c55';
+      btnSeq.style.border = 'none';
+      btnSeq.style.backgroundColor = 'rgba(255, 255, 255, 0.09)';
+      btnSeq.style.color = '#ffffff';
       btnSeq.style.cursor = 'pointer';
-      btnSeq.style.fontWeight = 'bold';
+      btnSeq.style.fontWeight = '600';
       btnSeq.style.fontSize = '14px';
       btnSeq.style.flex = '1';
-      btnSeq.style.transition = 'background-color 0.2s, transform 0.2s';
+      btnSeq.style.transition = 'background-color 0.15s ease';
       btnSeq.title = t('downloadSeqTooltip');
 
       btnSeq.addEventListener('mouseenter', () => {
         if (!btnSeq.disabled) {
-          btnSeq.style.backgroundColor = 'rgba(254, 44, 85, 0.12)';
-          btnSeq.style.transform = 'scale(1.02)';
+          btnSeq.style.backgroundColor = 'rgba(255, 255, 255, 0.16)';
         }
       });
       btnSeq.addEventListener('mouseleave', () => {
-        btnSeq.style.backgroundColor = 'transparent';
-        btnSeq.style.transform = 'scale(1)';
+        btnSeq.style.backgroundColor = 'rgba(255, 255, 255, 0.09)';
       });
 
       btnZip.type = 'button';
