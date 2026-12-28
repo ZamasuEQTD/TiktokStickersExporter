@@ -29,22 +29,22 @@ export const showCancelScanConfirmationDialog = (
 
   const card = document.createElement('div');
   card.style.position = 'relative';
-  card.style.backgroundColor = '#1a1a1a';
+  card.style.backgroundColor = '#252525';
   card.style.borderRadius = isMobile ? '16px 16px 0 0' : '16px';
-  card.style.padding = isMobile ? '12px 16px 20px 16px' : '24px 22px 20px 22px';
+  card.style.padding = isMobile ? '12px 16px 20px 16px' : '26px 24px 22px 24px';
   if (isMobile) {
     card.style.paddingBottom = 'calc(20px + env(safe-area-inset-bottom, 0px))';
     card.style.maxHeight = '90%';
     card.style.overflowY = 'auto';
   }
-  card.style.width = isMobile ? '100%' : '380px';
-  card.style.maxWidth = isMobile ? '100%' : '380px';
+  card.style.width = isMobile ? '100%' : '340px';
+  card.style.maxWidth = isMobile ? '100%' : '340px';
   card.style.boxSizing = 'border-box';
   card.style.color = 'white';
   card.style.textAlign = 'center';
   card.style.boxShadow = isMobile
     ? '0 -4px 30px rgba(0, 0, 0, 0.8)'
-    : '0 10px 40px rgba(0, 0, 0, 0.8)';
+    : '0 10px 40px rgba(0, 0, 0, 0.65)';
 
   if (isMobile) {
     card.style.animation = 'ttSlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1)';
@@ -58,21 +58,21 @@ export const showCancelScanConfirmationDialog = (
   }
 
   const icon = document.createElement('div');
-  icon.style.margin = '0 auto 14px auto';
+  icon.style.margin = '0 auto 12px auto';
   icon.style.display = 'flex';
   icon.style.alignItems = 'center';
   icon.style.justifyContent = 'center';
-  icon.style.width = '48px';
-  icon.style.height = '48px';
+  icon.style.width = '46px';
+  icon.style.height = '46px';
   icon.style.borderRadius = '50%';
-  icon.style.backgroundColor = 'rgba(254, 0, 79, 0.12)';
-  icon.style.color = '#FE004F';
+  icon.style.backgroundColor = 'rgba(254, 44, 85, 0.14)';
+  icon.style.color = '#fe2c55';
   setElementSvg(icon, SVG_ALERT_CIRCLE);
   card.appendChild(icon);
 
   const title = document.createElement('h3');
   title.innerText = t('cancelScanTitle');
-  title.style.margin = '0 0 8px 0';
+  title.style.margin = '0 0 6px 0';
   title.style.fontSize = '17px';
   title.style.fontWeight = '700';
   title.style.color = '#ffffff';
@@ -81,59 +81,70 @@ export const showCancelScanConfirmationDialog = (
   const subtitle = document.createElement('p');
   subtitle.innerText = t('cancelScanSubtitle');
   subtitle.style.margin = '0 0 20px 0';
-  subtitle.style.fontSize = '14px';
+  subtitle.style.fontSize = '13px';
   subtitle.style.lineHeight = '1.45';
-  subtitle.style.color = 'rgba(255, 255, 255, 0.7)';
+  subtitle.style.color = 'rgba(255, 255, 255, 0.6)';
   card.appendChild(subtitle);
 
-  const btnCancelScan = document.createElement('button');
-  btnCancelScan.innerText = t('cancelScanConfirm');
-  btnCancelScan.style.width = '100%';
-  btnCancelScan.style.padding = '12px';
-  btnCancelScan.style.borderRadius = '10px';
-  btnCancelScan.style.backgroundColor = 'transparent';
-  btnCancelScan.style.border = '1.5px solid #FE004F';
-  btnCancelScan.style.color = '#FE004F';
-  btnCancelScan.style.fontWeight = '600';
-  btnCancelScan.style.fontSize = '15px';
-  btnCancelScan.style.cursor = 'pointer';
-  btnCancelScan.style.marginBottom = '10px';
-  btnCancelScan.style.transition = 'background-color 0.15s, transform 0.1s';
-  btnCancelScan.addEventListener('mouseenter', () => {
-    btnCancelScan.style.backgroundColor = 'rgba(254, 0, 79, 0.08)';
-  });
-  btnCancelScan.addEventListener('mouseleave', () => {
-    btnCancelScan.style.backgroundColor = 'transparent';
-  });
-  btnCancelScan.onclick = () => {
-    overlay.remove();
-    onConfirmCancel();
-  };
-  card.appendChild(btnCancelScan);
+  const actionsRow = document.createElement('div');
+  actionsRow.style.display = 'flex';
+  actionsRow.style.alignItems = 'center';
+  actionsRow.style.gap = '10px';
+  actionsRow.style.width = '100%';
 
   const btnContinue = document.createElement('button');
+  btnContinue.type = 'button';
   btnContinue.innerText = t('continueScanning');
-  btnContinue.style.width = '100%';
-  btnContinue.style.padding = '12px';
-  btnContinue.style.borderRadius = '10px';
-  btnContinue.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+  btnContinue.style.flex = '1';
+  btnContinue.style.height = '40px';
+  btnContinue.style.padding = '0 12px';
+  btnContinue.style.borderRadius = '8px';
+  btnContinue.style.backgroundColor = 'rgba(255, 255, 255, 0.09)';
   btnContinue.style.border = 'none';
   btnContinue.style.color = '#ffffff';
   btnContinue.style.fontWeight = '600';
-  btnContinue.style.fontSize = '15px';
+  btnContinue.style.fontSize = '13.5px';
   btnContinue.style.cursor = 'pointer';
-  btnContinue.style.transition = 'background-color 0.15s, transform 0.1s';
+  btnContinue.style.transition = 'background-color 0.15s ease';
   btnContinue.addEventListener('mouseenter', () => {
-    btnContinue.style.backgroundColor = 'rgba(255, 255, 255, 0.14)';
+    btnContinue.style.backgroundColor = 'rgba(255, 255, 255, 0.16)';
   });
   btnContinue.addEventListener('mouseleave', () => {
-    btnContinue.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+    btnContinue.style.backgroundColor = 'rgba(255, 255, 255, 0.09)';
   });
   btnContinue.onclick = () => {
     overlay.remove();
     onContinue();
   };
-  card.appendChild(btnContinue);
+
+  const btnCancelScan = document.createElement('button');
+  btnCancelScan.type = 'button';
+  btnCancelScan.innerText = t('cancelScanConfirm');
+  btnCancelScan.style.flex = '1';
+  btnCancelScan.style.height = '40px';
+  btnCancelScan.style.padding = '0 12px';
+  btnCancelScan.style.borderRadius = '8px';
+  btnCancelScan.style.backgroundColor = '#fe2c55';
+  btnCancelScan.style.border = 'none';
+  btnCancelScan.style.color = '#ffffff';
+  btnCancelScan.style.fontWeight = '600';
+  btnCancelScan.style.fontSize = '13.5px';
+  btnCancelScan.style.cursor = 'pointer';
+  btnCancelScan.style.transition = 'background-color 0.15s ease';
+  btnCancelScan.addEventListener('mouseenter', () => {
+    btnCancelScan.style.backgroundColor = '#e8254b';
+  });
+  btnCancelScan.addEventListener('mouseleave', () => {
+    btnCancelScan.style.backgroundColor = '#fe2c55';
+  });
+  btnCancelScan.onclick = () => {
+    overlay.remove();
+    onConfirmCancel();
+  };
+
+  actionsRow.appendChild(btnContinue);
+  actionsRow.appendChild(btnCancelScan);
+  card.appendChild(actionsRow);
 
   overlay.appendChild(card);
   document.body.appendChild(overlay);

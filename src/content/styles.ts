@@ -33,17 +33,10 @@ export const ensureModalAnimationsStyle = (): void => {
         }
       }
       .tt-date-accordion-trigger {
-        cursor: pointer;
+        cursor: default;
         user-select: none;
         border-radius: 8px;
-        padding: 4px 6px;
-        margin-left: -6px;
-        transition: background-color 0.15s;
-      }
-      @media (hover: hover) and (pointer: fine) {
-        .tt-date-accordion-trigger:hover {
-          background-color: rgba(255, 255, 255, 0.06);
-        }
+        padding: 4px 0;
       }
       .tt-accordion-chevron {
         display: inline-flex;
@@ -296,18 +289,8 @@ export const ensureModalAnimationsStyle = (): void => {
         pointer-events: none;
       }
       @media (hover: hover) and (pointer: fine) {
-        .tt-sticker-grid-item:hover {
-          transform: scale(1.18);
-          z-index: 20;
-        }
-        .tt-sticker-grid-item.tt-sticker-expired:hover {
-          transform: scale(1.05);
-        }
         .tt-sticker-grid-item.tt-sticker-expired:hover::after {
           border-color: rgba(255, 255, 255, 0.46);
-        }
-        .tt-sticker-grid-item.tt-sticker-deleted:hover {
-          transform: scale(1.03);
         }
         .tt-sticker-grid-item.tt-sticker-deleted:hover::after {
           border-color: rgba(255, 255, 255, 0.22);
