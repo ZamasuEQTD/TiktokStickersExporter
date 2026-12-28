@@ -340,7 +340,7 @@ export const showDownloadHistoryModal = async (
 
     const modal = document.createElement('div');
     modal.style.position = 'relative';
-    modal.style.backgroundColor = '#16161a';
+    modal.style.backgroundColor = '#252525';
     modal.style.borderRadius = isMobile ? s(16) : '16px';
     modal.style.padding = isMobile ? s(18) : '0';
     modal.style.width = isMobile ? '92%' : 'min(960px, 94vw)';
@@ -356,8 +356,7 @@ export const showDownloadHistoryModal = async (
       modal.style.gridTemplateColumns = '232px minmax(0, 1fr)';
     }
     modal.style.overflow = 'hidden';
-    modal.style.border = '1px solid rgba(255, 255, 255, 0.1)';
-    modal.style.boxShadow = '0 24px 72px rgba(0, 0, 0, 0.78)';
+    modal.style.boxShadow = '0 10px 40px rgba(0, 0, 0, 0.6)';
     modal.style.color = 'white';
     modal.style.fontFamily = 'sans-serif';
 
@@ -369,8 +368,7 @@ export const showDownloadHistoryModal = async (
     if (!isMobile) {
       const hubSidebar = document.createElement('aside');
       hubSidebar.dataset.ttHubSidebar = 'true';
-      hubSidebar.style.backgroundColor = '#121215';
-      hubSidebar.style.borderRight = '1px solid rgba(255, 255, 255, 0.08)';
+      hubSidebar.style.backgroundColor = '#1b1b1b';
       hubSidebar.style.display = 'flex';
       hubSidebar.style.flexDirection = 'column';
       hubSidebar.style.padding = '16px 12px 14px';
@@ -567,7 +565,6 @@ export const showDownloadHistoryModal = async (
     toolbar.style.gap = isMobile ? s(8) : '10px';
     toolbar.style.marginBottom = isMobile ? s(12) : '14px';
     toolbar.style.paddingBottom = isMobile ? s(10) : '10px';
-    toolbar.style.borderBottom = '1px solid rgba(255, 255, 255, 0.08)';
 
     const leftControls = document.createElement('div');
     leftControls.style.display = 'flex';
@@ -1559,7 +1556,7 @@ export const showDownloadHistoryModal = async (
           chatsHeading.style.textTransform = 'uppercase';
           chatsHeading.style.letterSpacing = '0.06em';
           chatsHeading.style.color = 'rgba(255, 255, 255, 0.4)';
-          chatsHeading.style.padding = '10px 8px 4px';
+          chatsHeading.style.padding = '4px 8px 2px';
           hubNavList.appendChild(chatsHeading);
 
           for (const chat of sortedChats) {
@@ -2312,7 +2309,6 @@ export const showDownloadHistoryModal = async (
       formatBar.style.padding = '8px 12px';
       formatBar.style.borderRadius = '8px';
       formatBar.style.backgroundColor = 'rgba(255, 255, 255, 0.04)';
-      formatBar.style.border = '1px solid rgba(255, 255, 255, 0.08)';
       formatBar.style.marginTop = '4px';
 
       const createSegmentedGroup = <T extends string>(
