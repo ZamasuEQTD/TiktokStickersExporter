@@ -814,6 +814,8 @@ export const showCustomConfirm = async (
       const isAllSelected = () =>
         validSectionUrls.length > 0 && validSectionUrls.every((u) => selectedUrls.has(u));
 
+      let refreshDesktopDayPills: (() => void) | null = null;
+
       const updateGlobalToggleBtn = () => {
         if (isSectionAllDeleted) {
           btnToggleGlobal.disabled = true;
@@ -836,6 +838,7 @@ export const showCustomConfirm = async (
         btnToggleGlobal.style.backgroundColor = allSel
           ? 'rgba(254, 44, 85, 0.15)'
           : 'rgba(255, 255, 255, 0.08)';
+        refreshDesktopDayPills?.();
       };
 
       updateGlobalToggleBtn();
@@ -1318,6 +1321,12 @@ export const showCustomConfirm = async (
             hasSelection: c.getSelectionState() !== 'none',
           };
         });
+
+      refreshDesktopDayPills = () => {
+        if (!isMobile && visibleDayControllers.length > 0) {
+          desktopDayPillsBar?.update(buildDesktopDayPills(), activeDayIndex);
+        }
+      };
 
       const setActiveDay = (nextIdx: number, highlight = false) => {
         if (visibleDayControllers.length === 0) {

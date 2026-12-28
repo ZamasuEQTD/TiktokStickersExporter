@@ -1613,6 +1613,9 @@ export const showDownloadHistoryModal = async (
       btnToggleAll.style.backgroundColor = allSelected
         ? 'rgba(254, 44, 85, 0.15)'
         : 'rgba(255, 255, 255, 0.08)';
+      if (!isMobile && dayControllers.length > 0) {
+        desktopDayPillsBar?.update(buildDesktopDayPills(), activeDayIndex);
+      }
     };
 
     const buildDesktopDayPills = (): DesktopDayPillEntry[] =>
