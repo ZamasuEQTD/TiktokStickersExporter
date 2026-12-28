@@ -268,16 +268,16 @@ export const showCustomConfirm = async (
       } else if (isMobile) {
         btn.style.height = s(36);
       }
-      btn.style.borderRadius = isMobile ? s(8) : '6px';
+      btn.style.borderRadius = isMobile ? s(8) : '8px';
       btn.style.outline = 'none';
       btn.style.fontWeight = '600';
       btn.style.fontSize = isMobile ? s(12) : '13px';
       btn.style.whiteSpace = 'nowrap';
       btn.style.cursor = 'pointer';
-      btn.style.transition = 'all 0.18s';
-      btn.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
-      btn.style.border = '1px solid rgba(255, 255, 255, 0.22)';
-      btn.style.color = '#e6e6e6';
+      btn.style.transition = 'background-color 0.15s ease, color 0.15s ease';
+      btn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+      btn.style.border = 'none';
+      btn.style.color = '#ffffff';
 
       if (iconOnly) {
         setCompactToolbarIcon(btn, SVG_SEARCH_MODAL);
@@ -287,14 +287,10 @@ export const showCustomConfirm = async (
       btn.setAttribute('aria-label', t('scanChat'));
       btn.title = t('scanChat');
       btn.addEventListener('mouseenter', () => {
-        btn.style.borderColor = '#fe2c55';
-        btn.style.color = '#ffffff';
-        btn.style.backgroundColor = 'rgba(254, 44, 85, 0.12)';
+        btn.style.backgroundColor = 'rgba(255, 255, 255, 0.15)';
       });
       btn.addEventListener('mouseleave', () => {
-        btn.style.borderColor = 'rgba(255, 255, 255, 0.22)';
-        btn.style.color = '#e6e6e6';
-        btn.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+        btn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
       });
 
       btn.onclick = () => {
@@ -685,7 +681,7 @@ export const showCustomConfirm = async (
       sectionHeader.style.gap = isMobile ? s(8) : '10px';
       sectionHeader.style.marginBottom = isMobile ? s(12) : '14px';
       sectionHeader.style.paddingBottom = isMobile ? s(10) : '10px';
-      sectionHeader.style.borderBottom = '1px solid rgba(255, 255, 255, 0.08)';
+      sectionHeader.style.borderBottom = 'none';
 
       const leftControls = document.createElement('div');
       leftControls.style.display = 'flex';
@@ -822,9 +818,9 @@ export const showCustomConfirm = async (
         if (isSectionAllDeleted) {
           btnToggleGlobal.disabled = true;
           btnToggleGlobal.innerText = t('selectAll');
-          btnToggleGlobal.style.border = '1px solid rgba(255, 255, 255, 0.14)';
+          btnToggleGlobal.style.border = 'none';
           btnToggleGlobal.style.color = '#777';
-          btnToggleGlobal.style.backgroundColor = 'transparent';
+          btnToggleGlobal.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
           btnToggleGlobal.style.opacity = '0.35';
           btnToggleGlobal.style.cursor = 'not-allowed';
           return;
@@ -834,9 +830,12 @@ export const showCustomConfirm = async (
         btnToggleGlobal.style.opacity = '1';
         btnToggleGlobal.style.cursor = 'pointer';
         btnToggleGlobal.innerText = allSel ? t('cancelSelection') : t('selectAll');
-        btnToggleGlobal.style.border = allSel ? '1px solid #fe2c55' : '1px solid #888';
-        btnToggleGlobal.style.color = allSel ? '#fe2c55' : '#ccc';
-        btnToggleGlobal.style.backgroundColor = allSel ? 'rgba(254, 44, 85, 0.1)' : 'transparent';
+        btnToggleGlobal.style.border = 'none';
+        btnToggleGlobal.style.borderRadius = isMobile ? s(8) : '8px';
+        btnToggleGlobal.style.color = allSel ? '#fe2c55' : '#ffffff';
+        btnToggleGlobal.style.backgroundColor = allSel
+          ? 'rgba(254, 44, 85, 0.15)'
+          : 'rgba(255, 255, 255, 0.08)';
       };
 
       updateGlobalToggleBtn();
@@ -2012,9 +2011,9 @@ export const showCustomConfirm = async (
           for (const item of buttons) {
             const active = item.value === activeVal;
             item.btn.dataset.active = String(active);
-            item.btn.style.backgroundColor = active ? '#ffffff' : 'transparent';
-            item.btn.style.color = active ? '#121212' : 'rgba(255, 255, 255, 0.65)';
-            item.btn.style.fontWeight = '600';
+            item.btn.style.backgroundColor = active ? '#fe2c55' : 'transparent';
+            item.btn.style.color = active ? '#ffffff' : 'rgba(255, 255, 255, 0.65)';
+            item.btn.style.fontWeight = active ? '700' : '600';
           }
         };
 

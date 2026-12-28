@@ -1595,9 +1595,9 @@ export const showDownloadHistoryModal = async (
       if (currentValidFilteredIds.length === 0) {
         btnToggleAll.disabled = true;
         btnToggleAll.innerText = t('selectAll');
-        btnToggleAll.style.border = '1px solid rgba(255, 255, 255, 0.14)';
+        btnToggleAll.style.border = 'none';
         btnToggleAll.style.color = '#777';
-        btnToggleAll.style.backgroundColor = 'transparent';
+        btnToggleAll.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
         btnToggleAll.style.opacity = '0.35';
         btnToggleAll.style.cursor = 'not-allowed';
         return;
@@ -1607,11 +1607,12 @@ export const showDownloadHistoryModal = async (
       btnToggleAll.style.opacity = '1';
       btnToggleAll.style.cursor = 'pointer';
       btnToggleAll.innerText = allSelected ? t('cancelSelection') : t('selectAll');
-      btnToggleAll.style.border = allSelected ? '1px solid #fe2c55' : '1px solid #888';
-      btnToggleAll.style.color = allSelected ? '#fe2c55' : '#ccc';
+      btnToggleAll.style.border = 'none';
+      btnToggleAll.style.borderRadius = isMobile ? s(8) : '8px';
+      btnToggleAll.style.color = allSelected ? '#fe2c55' : '#ffffff';
       btnToggleAll.style.backgroundColor = allSelected
-        ? 'rgba(254, 44, 85, 0.1)'
-        : 'transparent';
+        ? 'rgba(254, 44, 85, 0.15)'
+        : 'rgba(255, 255, 255, 0.08)';
     };
 
     const buildDesktopDayPills = (): DesktopDayPillEntry[] =>
@@ -2346,9 +2347,9 @@ export const showDownloadHistoryModal = async (
           for (const item of buttons) {
             const active = item.value === activeVal;
             item.btn.dataset.active = String(active);
-            item.btn.style.backgroundColor = active ? '#ffffff' : 'transparent';
-            item.btn.style.color = active ? '#121212' : 'rgba(255, 255, 255, 0.65)';
-            item.btn.style.fontWeight = '600';
+            item.btn.style.backgroundColor = active ? '#fe2c55' : 'transparent';
+            item.btn.style.color = active ? '#ffffff' : 'rgba(255, 255, 255, 0.65)';
+            item.btn.style.fontWeight = active ? '700' : '600';
           }
         };
 

@@ -98,20 +98,21 @@ export const ensureModalAnimationsStyle = (): void => {
         display: inline-flex;
         align-items: center;
         gap: 2px;
-        padding: 2px;
+        padding: 3px;
         border-radius: 8px;
-        background-color: rgba(255, 255, 255, 0.06);
-        border: 1px solid rgba(255, 255, 255, 0.14);
+        background-color: rgba(255, 255, 255, 0.07);
+        border: none;
         flex-shrink: 0;
+        user-select: none;
       }
       .tt-media-type-filter-btn {
-        height: 24px;
-        padding: 0 9px;
+        height: 28px;
+        padding: 0 11px;
         border: none;
         border-radius: 6px;
         background: transparent;
         color: rgba(255, 255, 255, 0.68);
-        font-size: 12px;
+        font-size: 12.5px;
         font-weight: 600;
         font-family: inherit;
         cursor: pointer;
