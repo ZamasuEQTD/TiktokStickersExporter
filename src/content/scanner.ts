@@ -207,41 +207,115 @@ export const executeChatScan = async (
   updateScanOverlayBounds();
   window.addEventListener('resize', updateScanOverlayBounds);
 
-  const scanTitle = document.createElement('h3');
-  scanTitle.innerText = t('scanningTitle');
-  scanTitle.style.margin = '0 0 8px 0';
-  scanTitle.style.fontSize = '19px';
-  scanTitle.style.fontWeight = 'bold';
-  scanOverlay.appendChild(scanTitle);
-
-  const counterEl = document.createElement('div');
-  counterEl.innerText = t('stickersFound', { count: scanState.stickers.length });
-  counterEl.style.fontSize = '15px';
-  counterEl.style.color = '#FE004F';
-  counterEl.style.fontWeight = '600';
-  counterEl.style.marginBottom = '6px';
-  scanOverlay.appendChild(counterEl);
-
-  const dayLabelEl = document.createElement('div');
-  dayLabelEl.style.fontSize = '12px';
-  dayLabelEl.style.fontWeight = '600';
-  dayLabelEl.style.color = 'rgba(255, 255, 255, 0.78)';
-  dayLabelEl.style.marginBottom = '16px';
-  dayLabelEl.style.minHeight = '16px';
-  scanOverlay.appendChild(dayLabelEl);
+  const scanCard = document.createElement('div');
+  scanCard.style.backgroundColor = '#252525';
+  scanCard.style.borderRadius = '16px';
+  scanCard.style.padding = '26px 24px 22px';
+  scanCard.style.width = '340px';
+  scanCard.style.maxWidth = '100%';
+  scanCard.style.display = 'flex';
+  scanCard.style.flexDirection = 'column';
+  scanCard.style.alignItems = 'center';
+  scanCard.style.boxShadow = '0 10px 40px rgba(0, 0, 0, 0.55)';
+  scanCard.style.boxSizing = 'border-box';
+  scanOverlay.appendChild(scanCard);
 
   if (!document.getElementById('tt-scan-shimmer-style')) {
     const shimmerStyle = document.createElement('style');
     shimmerStyle.id = 'tt-scan-shimmer-style';
-    shimmerStyle.textContent = `@keyframes tt-scan-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }`;
+    shimmerStyle.textContent = `
+      @keyframes tt-scan-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+      @keyframes tt-orbit-l { 0%, 100% { transform: translateX(0) scale(1); } 50% { transform: translateX(15px) scale(0.85); } }
+      @keyframes tt-orbit-r { 0%, 100% { transform: translateX(0) scale(1); } 50% { transform: translateX(-15px) scale(0.85); } }
+    `;
     document.head.appendChild(shimmerStyle);
   }
+
+  const dotsWrap = document.createElement('div');
+  dotsWrap.style.position = 'relative';
+  dotsWrap.style.width = '34px';
+  dotsWrap.style.height = '14px';
+  dotsWrap.style.marginBottom = '14px';
+
+  const dotCyan = document.createElement('span');
+  dotCyan.style.position = 'absolute';
+  dotCyan.style.top = '1px';
+  dotCyan.style.left = '4px';
+  dotCyan.style.width = '11px';
+  dotCyan.style.height = '11px';
+  dotCyan.style.borderRadius = '50%';
+  dotCyan.style.backgroundColor = '#25f4ee';
+  dotCyan.style.mixBlendMode = 'lighten';
+  dotCyan.style.animation = 'tt-orbit-l 1.1s infinite ease-in-out';
+
+  const dotPink = document.createElement('span');
+  dotPink.style.position = 'absolute';
+  dotPink.style.top = '1px';
+  dotPink.style.right = '4px';
+  dotPink.style.width = '11px';
+  dotPink.style.height = '11px';
+  dotPink.style.borderRadius = '50%';
+  dotPink.style.backgroundColor = '#fe2c55';
+  dotPink.style.mixBlendMode = 'lighten';
+  dotPink.style.animation = 'tt-orbit-r 1.1s infinite ease-in-out';
+
+  dotsWrap.appendChild(dotCyan);
+  dotsWrap.appendChild(dotPink);
+  scanCard.appendChild(dotsWrap);
+
+  const counterRow = document.createElement('div');
+  counterRow.style.display = 'flex';
+  counterRow.style.alignItems = 'center';
+  counterRow.style.justifyContent = 'center';
+  counterRow.style.gap = '8px';
+
+  const counterEl = document.createElement('span');
+  counterEl.innerText = t('stickersFound', { count: scanState.stickers.length });
+  counterEl.style.fontSize = '17px';
+  counterEl.style.color = '#ffffff';
+  counterEl.style.fontWeight = '700';
+  counterEl.style.fontVariantNumeric = 'tabular-nums';
+  counterRow.appendChild(counterEl);
+
+  const dayLabelEl = document.createElement('span');
+  dayLabelEl.style.fontSize = '11px';
+  dayLabelEl.style.fontWeight = '600';
+  dayLabelEl.style.padding = '2px 8px';
+  dayLabelEl.style.borderRadius = '999px';
+  dayLabelEl.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+  dayLabelEl.style.color = 'rgba(255, 255, 255, 0.78)';
+  dayLabelEl.style.display = 'none';
+  counterRow.appendChild(dayLabelEl);
+  scanCard.appendChild(counterRow);
+
+  const scanMode = options?.mode ?? 'default';
+  const targetDayTs =
+    scanMode === 'untilDate' && options?.targetDateTimestamp && options.targetDateTimestamp > 0
+      ? (() => {
+          const d = new Date(options.targetDateTimestamp);
+          d.setHours(0, 0, 0, 0);
+          return d.getTime();
+        })()
+      : 0;
+
+  const scanDesc = document.createElement('p');
+  scanDesc.innerText =
+    scanMode === 'untilDate' && options?.targetDateLabel
+      ? t('scanningUntilDateSubtitle', { date: options.targetDateLabel })
+      : scanMode === 'full'
+        ? t('scanningFullSubtitle')
+        : t('scanningSubtitle');
+  scanDesc.style.color = 'rgba(255, 255, 255, 0.55)';
+  scanDesc.style.fontSize = '12.5px';
+  scanDesc.style.margin = '4px 0 16px 0';
+  scanDesc.style.textAlign = 'center';
+  scanCard.appendChild(scanDesc);
 
   const carouselRow = document.createElement('div');
   carouselRow.style.display = 'flex';
   carouselRow.style.alignItems = 'center';
   carouselRow.style.justifyContent = 'center';
-  carouselRow.style.gap = '14px';
+  carouselRow.style.gap = '12px';
   carouselRow.style.marginBottom = '18px';
 
   const makeSlotBox = (size: number, radius: number) => {
@@ -253,14 +327,14 @@ export const executeChatScan = async (
     box.style.display = 'flex';
     box.style.alignItems = 'center';
     box.style.justifyContent = 'center';
-    box.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+    box.style.backgroundColor = '#1b1b1b';
     box.style.flexShrink = '0';
     return box;
   };
 
-  const prevSlot = makeSlotBox(64, 12);
-  prevSlot.style.opacity = '0.5';
-  prevSlot.style.filter = 'grayscale(0.45) brightness(0.75)';
+  const prevSlot = makeSlotBox(54, 10);
+  prevSlot.style.opacity = '0.4';
+  prevSlot.style.filter = 'grayscale(0.45) brightness(0.8)';
   prevSlot.style.transform = 'scale(0.92)';
   prevSlot.style.visibility = 'hidden';
   const prevImg = document.createElement('img');
@@ -269,8 +343,7 @@ export const executeChatScan = async (
   prevImg.style.objectFit = 'contain';
   prevSlot.appendChild(prevImg);
 
-  const centerSlot = makeSlotBox(104, 16);
-  centerSlot.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.45)';
+  const centerSlot = makeSlotBox(82, 14);
   const centerImg = document.createElement('img');
   centerImg.style.width = '100%';
   centerImg.style.height = '100%';
@@ -278,17 +351,17 @@ export const executeChatScan = async (
   centerImg.style.display = 'none';
   centerSlot.appendChild(centerImg);
 
-  const nextShimmerSlot = makeSlotBox(64, 12);
-  nextShimmerSlot.style.opacity = '0.85';
+  const nextShimmerSlot = makeSlotBox(54, 10);
+  nextShimmerSlot.style.opacity = '0.75';
   nextShimmerSlot.style.background =
-    'linear-gradient(90deg, rgba(255,255,255,0.05) 25%, rgba(255,255,255,0.14) 50%, rgba(255,255,255,0.05) 75%)';
+    'linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.11) 50%, rgba(255,255,255,0.04) 75%)';
   nextShimmerSlot.style.backgroundSize = '200% 100%';
   nextShimmerSlot.style.animation = 'tt-scan-shimmer 1.4s infinite linear';
 
   carouselRow.appendChild(prevSlot);
   carouselRow.appendChild(centerSlot);
   carouselRow.appendChild(nextShimmerSlot);
-  scanOverlay.appendChild(carouselRow);
+  scanCard.appendChild(carouselRow);
 
   let activeCarouselDayKey = '';
   let activeCarouselUrl = '';
@@ -305,7 +378,9 @@ export const executeChatScan = async (
     if (!dayChanged && !forceSwap && now - lastCarouselSwapAt < 5000) return;
 
     activeCarouselDayKey = dayKey;
-    dayLabelEl.innerText = dayKey ? getDisplayDateTitle(dayKey, getLang()) : '';
+    const displayDay = dayKey ? getDisplayDateTitle(dayKey, getLang()) : '';
+    dayLabelEl.innerText = displayDay;
+    dayLabelEl.style.display = displayDay ? 'inline-block' : 'none';
 
     const dayRecs = dayKey ? recs.filter((r) => r.dateKey === dayKey) : recs;
     const candidates =
@@ -326,43 +401,28 @@ export const executeChatScan = async (
   updateScanCarousel(true);
   const carouselTimer = window.setInterval(() => updateScanCarousel(false), 1000);
 
-  const scanMode = options?.mode ?? 'default';
-  const targetDayTs =
-    scanMode === 'untilDate' && options?.targetDateTimestamp && options.targetDateTimestamp > 0
-      ? (() => {
-          const d = new Date(options.targetDateTimestamp);
-          d.setHours(0, 0, 0, 0);
-          return d.getTime();
-        })()
-      : 0;
-
-  const scanDesc = document.createElement('p');
-  scanDesc.innerText =
-    scanMode === 'untilDate' && options?.targetDateLabel
-      ? t('scanningUntilDateSubtitle', { date: options.targetDateLabel })
-      : scanMode === 'full'
-        ? t('scanningFullSubtitle')
-        : t('scanningSubtitle');
-  scanDesc.style.color = 'rgba(255, 255, 255, 0.6)';
-  scanDesc.style.fontSize = '13px';
-  scanDesc.style.margin = '0 0 28px 0';
-  scanDesc.style.textAlign = 'center';
-  scanOverlay.appendChild(scanDesc);
-
   const btnStop = document.createElement('button');
   btnStop.innerText = t('stopScan');
-  btnStop.style.padding = '10px 24px';
-  btnStop.style.borderRadius = '20px';
-  btnStop.style.border = '1px solid rgba(255, 255, 255, 0.25)';
+  btnStop.style.width = '100%';
+  btnStop.style.padding = '10px 18px';
+  btnStop.style.borderRadius = '8px';
+  btnStop.style.border = 'none';
   btnStop.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
   btnStop.style.color = '#ffffff';
   btnStop.style.fontSize = '14px';
   btnStop.style.fontWeight = '600';
   btnStop.style.cursor = 'pointer';
+  btnStop.style.transition = 'background-color 0.15s ease';
+  btnStop.addEventListener('mouseenter', () => {
+    btnStop.style.backgroundColor = 'rgba(255, 255, 255, 0.15)';
+  });
+  btnStop.addEventListener('mouseleave', () => {
+    btnStop.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+  });
   btnStop.onclick = () => {
     runtimeState.isChatScanning = false;
   };
-  scanOverlay.appendChild(btnStop);
+  scanCard.appendChild(btnStop);
 
   document.body.appendChild(scanOverlay);
 
@@ -388,13 +448,21 @@ export const executeChatScan = async (
   let reachedUntilDate = false;
   let sweptFromBottom = wasAtOrNearBottom;
 
+  const scanExistingMap = new Map(scanState.stickers.map((s) => [s.id, s]));
+  const scanRegisterOpts = {
+    root: container,
+    state: scanState,
+    existingMap: scanExistingMap,
+    skipSave: true,
+  };
+
   try {
     // Always start from the newest messages at the bottom if the user was scrolled up,
     // so every sticker from today up to the guaranteed boundary / beginning is guaranteed to be seen.
     if (!wasAtOrNearBottom) {
       container.scrollTop = container.scrollHeight;
       await new Promise((r) => setTimeout(r, 180));
-      scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan);
+      scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan, scanRegisterOpts);
       sweptFromBottom = true;
       lastScrollHeight = container.scrollHeight;
       lastChildCount = container.childElementCount;
@@ -406,7 +474,7 @@ export const executeChatScan = async (
         break;
       }
 
-      scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan);
+      scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan, scanRegisterOpts);
       const totalDiscovered = scanState.stickers.length;
       counterEl.innerText = t('stickersFound', { count: totalDiscovered });
       updateScanCarousel();
@@ -526,7 +594,7 @@ export const executeChatScan = async (
     clearInterval(carouselTimer);
     scanOverlay.remove();
 
-    scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan);
+    scanState = registerStickersFromDOM(scanConvId, seenIdsDuringScan, scanRegisterOpts);
 
     // Mark stickers that were NOT present anywhere in a complete sweep as deleted from the chat
     if (!wasScanAbortedByUser && sweptFromBottom && seenIdsDuringScan.size > 0) {

@@ -4,7 +4,6 @@ import { t } from './i18n';
 import { isChatMediaImage, queryChatMediaImages } from './mediaDetect';
 import { TIKTOK_SELECTORS } from './selectors';
 import { getStickerId, isNewerStickerUrl, loadConversationScanState, saveConversationScanState } from './storage';
-import { enqueueStickersForCache } from './stickerCache';
 import type { ConversationScanState, ScannedStickerRecord } from './types';
 
 const isInsideSidebarOrNav = (el: HTMLElement): boolean =>
@@ -181,23 +180,34 @@ export const getStickerMessageContext = (
   return context;
 };
 
+export interface RegisterStickersOptions {
+  root?: ParentNode;
+  state?: ConversationScanState;
+  existingMap?: Map<string, ScannedStickerRecord>;
+  skipSave?: boolean;
+}
+
 export const registerStickersFromDOM = (
   convId: string,
-  seenIdsOut?: Set<string>
+  seenIdsOut?: Set<string>,
+  options?: RegisterStickersOptions
 ): ConversationScanState => {
-  const state = loadConversationScanState(convId);
-  const existingMap = new Map<string, ScannedStickerRecord>();
-  for (const s of state.stickers) {
-    existingMap.set(s.id, s);
+  const state = options?.state ?? loadConversationScanState(convId);
+  let existingMap = options?.existingMap;
+  if (!existingMap) {
+    existingMap = new Map<string, ScannedStickerRecord>();
+    for (const s of state.stickers) {
+      existingMap.set(s.id, s);
+    }
   }
 
+  const queryRoot: ParentNode = options?.root ?? document;
   const items = Array.from(
-    document.querySelectorAll(`${TIKTOK_SELECTORS.timeSeparator}, img`)
+    queryRoot.querySelectorAll(`${TIKTOK_SELECTORS.timeSeparator}, img`)
   );
   let currentDateKey: string | undefined = undefined;
   let currentRawTime: string | undefined = undefined;
   let changed = false;
-  const detectedUrls: string[] = [];
 
   for (const item of items) {
     if (
@@ -218,9 +228,6 @@ export const registerStickersFromDOM = (
 
     if (item.tagName === 'IMG' && isChatMediaImage(item as HTMLImageElement)) {
       const img = item as HTMLImageElement;
-      if (img.src) {
-        detectedUrls.push(img.src);
-      }
       const id = getStickerId(img.src);
       if (seenIdsOut) {
         seenIdsOut.add(id);
@@ -264,11 +271,8 @@ export const registerStickersFromDOM = (
     }
   }
 
-  if (changed) {
+  if (changed && !options?.skipSave) {
     saveConversationScanState(state);
-  }
-  if (detectedUrls.length > 0) {
-    enqueueStickersForCache(detectedUrls);
   }
   return state;
 };
