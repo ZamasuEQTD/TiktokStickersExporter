@@ -1175,7 +1175,7 @@ export const showDownloadHistoryModal = async (
       }
 
       for (const ctrl of dayControllers) {
-        if (!ctrl.isExpanded || ctrl.slots.length === 0) {
+        if (ctrl !== mountedDayCtrl || !ctrl.isExpanded || ctrl.slots.length === 0) {
           ctrl.gridTop = 0;
           ctrl.gridBottom = 0;
           ctrl.cols = measuredCols;
@@ -1202,7 +1202,7 @@ export const showDownloadHistoryModal = async (
         const headlessBatch: Array<{ slot: HistoryCellSlot; gen: number }> = [];
         const canObjUrl = typeof window.URL?.createObjectURL === 'function';
         for (const ctrl of dayControllers) {
-          if (!ctrl.isExpanded) continue;
+          if (ctrl !== mountedDayCtrl || !ctrl.isExpanded) continue;
           for (const slot of ctrl.slots) {
             if (slot.media) continue;
             const useLocal = canObjUrl && hasLocalBlobSync(slot.record.id);
@@ -1228,7 +1228,7 @@ export const showDownloadHistoryModal = async (
       const localBatch: Array<{ slot: HistoryCellSlot; gen: number }> = [];
 
       for (const ctrl of dayControllers) {
-        if (!ctrl.isExpanded || ctrl.rowCount === 0) continue;
+        if (ctrl !== mountedDayCtrl || !ctrl.isExpanded || ctrl.rowCount === 0) continue;
         if (ctrl.gridBottom < hydrateTop) continue;
         if (ctrl.gridTop > hydrateBottom) break;
 

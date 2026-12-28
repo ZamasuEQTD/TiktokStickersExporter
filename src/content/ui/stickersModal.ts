@@ -1148,7 +1148,7 @@ export const showCustomConfirm = async (
         }
 
         for (const ctrl of dayControllers) {
-          if (!ctrl.isExpanded || ctrl.slots.length === 0) {
+          if (ctrl !== mountedDayCtrl || !ctrl.isExpanded || ctrl.slots.length === 0) {
             ctrl.gridTop = 0;
             ctrl.gridBottom = 0;
             ctrl.cols = measuredCols;
@@ -1190,7 +1190,7 @@ export const showCustomConfirm = async (
           const headlessBatch: Array<{ slot: CellSlot; gen: number }> = [];
           const canObjUrl = typeof window.URL?.createObjectURL === 'function';
           for (const ctrl of dayControllers) {
-            if (!ctrl.isExpanded) continue;
+            if (ctrl !== mountedDayCtrl || !ctrl.isExpanded) continue;
             for (const slot of ctrl.slots) {
               if (slot.img) continue;
               const useCache = canObjUrl && isStickerCachedSync(slot.url);
@@ -1216,7 +1216,7 @@ export const showCustomConfirm = async (
         const cacheBatch: Array<{ slot: CellSlot; gen: number }> = [];
 
         for (const ctrl of dayControllers) {
-          if (!ctrl.isExpanded || ctrl.rowCount === 0) continue;
+          if (ctrl !== mountedDayCtrl || !ctrl.isExpanded || ctrl.rowCount === 0) continue;
           if (ctrl.gridBottom < hydrateTop) continue;
           if (ctrl.gridTop > hydrateBottom) break;
 
