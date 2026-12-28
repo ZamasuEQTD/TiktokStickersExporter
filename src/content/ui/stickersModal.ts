@@ -66,6 +66,9 @@ interface CellSlot {
   container: HTMLDivElement;
   url: string;
   img: HTMLImageElement | null;
+  canvas?: HTMLCanvasElement | null;
+  onHoverEnter?: (() => void) | null;
+  onHoverLeave?: (() => void) | null;
   objectUrl: string | null;
   mountGen: number;
 }
@@ -419,9 +422,17 @@ export const showCustomConfirm = async (
       container.style.opacity = '1';
       container.style.backgroundColor = isLoaded ? 'transparent' : '#1b1b1b';
       container.style.boxShadow = isLoaded ? 'none' : 'inset 0 0 0 1px rgba(255, 255, 255, 0.07)';
-      img.style.opacity = isLoaded ? (isSelected ? '1' : '0.3') : '0';
-      img.style.transform = isSelected ? 'scale(1)' : 'scale(0.9)';
-      img.style.filter = isSelected ? 'none' : 'grayscale(100%)';
+      const opacity = isLoaded ? (isSelected ? '1' : '0.3') : '0';
+      const transform = isSelected ? 'scale(1)' : 'scale(0.9)';
+      const filter = isSelected ? 'none' : 'grayscale(100%)';
+      img.style.opacity = opacity;
+      img.style.transform = transform;
+      img.style.filter = filter;
+      if (slot.canvas) {
+        slot.canvas.style.opacity = opacity;
+        slot.canvas.style.transform = transform;
+        slot.canvas.style.filter = filter;
+      }
     };
 
     const setUrlVisualState = (url: string, isSelected: boolean) => {
@@ -467,6 +478,53 @@ export const showCustomConfirm = async (
       const revealLoaded = () => {
         if (slot.img !== img) return;
         img.dataset.loaded = '1';
+
+        // On desktop, freeze frame 0 onto a lightweight canvas and only animate the real <img> on hover.
+        if (!isMobile && !slot.canvas && img.naturalWidth > 0 && img.naturalHeight > 0) {
+          try {
+            const canvas = document.createElement('canvas');
+            const size = 160;
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              const nw = img.naturalWidth;
+              const nh = img.naturalHeight;
+              const scale = Math.max(size / nw, size / nh);
+              const dw = nw * scale;
+              const dh = nh * scale;
+              ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+              canvas.style.width = '100%';
+              canvas.style.height = '100%';
+              canvas.style.aspectRatio = '1/1';
+              canvas.style.borderRadius = '8px';
+              canvas.style.display = 'block';
+              canvas.style.transition = 'opacity 0.16s ease, transform 0.2s, filter 0.2s';
+
+              slot.canvas = canvas;
+              slot.container.prepend(canvas);
+              img.style.display = 'none';
+
+              const onEnter = () => {
+                if (slot.img !== img || slot.canvas !== canvas) return;
+                canvas.style.display = 'none';
+                img.style.display = 'block';
+              };
+              const onLeave = () => {
+                if (slot.img !== img || slot.canvas !== canvas) return;
+                img.style.display = 'none';
+                canvas.style.display = 'block';
+              };
+              slot.onHoverEnter = onEnter;
+              slot.onHoverLeave = onLeave;
+              slot.container.addEventListener('mouseenter', onEnter);
+              slot.container.addEventListener('mouseleave', onLeave);
+            }
+          } catch {
+            // Fallback to normal <img> if canvas draw fails
+          }
+        }
+
         applySlotVisualState(slot, selectedUrls.has(slot.url));
         // Enable smooth opacity transitions only AFTER the decoded image is already visible.
         if (typeof requestAnimationFrame === 'function') {
@@ -541,6 +599,18 @@ export const showCustomConfirm = async (
     const unmountSlotImage = (ctrl: DayGroupController, slot: CellSlot) => {
       if (!slot.img) return;
       slot.mountGen++;
+      if (slot.onHoverEnter) {
+        slot.container.removeEventListener('mouseenter', slot.onHoverEnter);
+        slot.onHoverEnter = null;
+      }
+      if (slot.onHoverLeave) {
+        slot.container.removeEventListener('mouseleave', slot.onHoverLeave);
+        slot.onHoverLeave = null;
+      }
+      if (slot.canvas) {
+        slot.canvas.remove();
+        slot.canvas = null;
+      }
       slot.img.onload = null;
       slot.img.onerror = null;
       slot.img.remove();
