@@ -15,6 +15,7 @@ import {
 } from '../downloader';
 import { t } from '../i18n';
 import {
+  isChatMediaImage,
   queryChatMediaImages,
   queryChatMediaTargets,
   queryCommentMediaTargets,
@@ -837,8 +838,35 @@ const attachIndividualDownloadButton = (
 };
 
 let chatMediaObserver: IntersectionObserver | null = null;
-const observedChatTargets = new WeakMap<Element, ReturnType<typeof queryChatMediaTargets>[number]>();
+const observedChatTargets = new WeakMap<Element, DetectedMediaTarget>();
 let latestOnAfterDownload: (() => void) | undefined;
+let desktopHoverDelegationAttached = false;
+
+const ensureDesktopHoverDelegation = (): void => {
+  if (desktopHoverDelegationAttached || typeof document === 'undefined') return;
+  desktopHoverDelegationAttached = true;
+
+  document.addEventListener(
+    'mouseover',
+    (e) => {
+      if (isMobileDevice() || runtimeState.isChatScanning) return;
+      const raw = e.target;
+      if (!(raw instanceof Element)) return;
+      const img =
+        raw instanceof HTMLImageElement
+          ? raw
+          : raw.querySelector<HTMLImageElement>('img');
+      if (!img || !isChatMediaImage(img)) return;
+      if (img.parentElement?.querySelector(`.${CSS_CLASSES.indivButton}`)) return;
+
+      attachIndividualDownloadButton(
+        { img, source: 'chat', kind: 'sticker' },
+        latestOnAfterDownload
+      );
+    },
+    { passive: true }
+  );
+};
 
 const ensureChatMediaObserver = (): IntersectionObserver | null => {
   if (typeof IntersectionObserver === 'undefined') return null;
@@ -861,6 +889,11 @@ const ensureChatMediaObserver = (): IntersectionObserver | null => {
 
 export const addIndividualDownloadButtons = (onAfterDownload?: () => void): void => {
   latestOnAfterDownload = onAfterDownload;
+  if (!isMobileDevice()) {
+    // On desktop, buttons are hover-only: attach strictly on mouseover (0 DOM writes after scan).
+    ensureDesktopHoverDelegation();
+    return;
+  }
   const targets = queryChatMediaTargets();
   const io = ensureChatMediaObserver();
   if (!io) {
