@@ -27,6 +27,10 @@ import type {
 } from '../types';
 import { createDayCarouselBar } from './dayCarouselBar';
 import {
+  createDesktopDayPillsBar,
+  type DesktopDayPillEntry,
+} from './desktopDayPillsBar';
+import {
   openDateCalendarPopover,
   type CalendarDateEntry,
   type DateCalendarPopoverHandle,
@@ -933,16 +937,10 @@ export const showCustomConfirm = async (
           if (visibleCount > 0) nextVisible.push(ctrl);
         }
         visibleDayControllers = nextVisible;
-        if (isMobile) {
-          const keepIdx = prevKey
-            ? visibleDayControllers.findIndex((c) => c.dateKey === prevKey)
-            : 0;
-          setActiveDay(keepIdx >= 0 ? keepIdx : 0);
-        } else {
-          invalidateLayout();
-          syncVisibleRows();
-          scheduleEvictionAfterSettle();
-        }
+        const keepIdx = prevKey
+          ? visibleDayControllers.findIndex((c) => c.dateKey === prevKey)
+          : 0;
+        setActiveDay(keepIdx >= 0 ? keepIdx : 0);
       };
       for (const def of mediaFilterDefs) {
         const b = document.createElement('button');
@@ -1029,9 +1027,25 @@ export const showCustomConfirm = async (
         isMobile,
         onSelectIndex: (idx) => setActiveDay(idx),
       });
+      const desktopDayPillsBar = !isMobile
+        ? createDesktopDayPillsBar({
+            onSelectDay: (idx) => setActiveDay(idx),
+            calendarTitle: t('calendarJump'),
+            onOpenCalendar: (anchorEl) => {
+              const btnCal = sectionHeader.querySelector<HTMLButtonElement>('[data-role="calendar-jump"]');
+              if (btnCal) {
+                btnCal.click();
+              } else {
+                anchorEl.blur();
+              }
+            },
+          })
+        : null;
       if (isMobile) {
         section.appendChild(carouselBar.element);
         carouselBar.attachSwipe(section);
+      } else if (desktopDayPillsBar) {
+        section.appendChild(desktopDayPillsBar.element);
       }
 
       const groupsContainer = document.createElement('div');
@@ -1272,6 +1286,19 @@ export const showCustomConfirm = async (
 
       // Zero-queue instant calendar jump: all day blocks already exist in DOM, so we teleport
       // scrollTop directly to the target day header and hydrate only the visible rows immediately.
+      const buildDesktopDayPills = (): DesktopDayPillEntry[] =>
+        visibleDayControllers.map((c) => {
+          const ts = parseDateToTimestamp(c.dateKey);
+          const monthLabel =
+            ts > 0 ? new Date(ts).toLocaleDateString(getLang(), { month: 'short' }).replace('.', '') : '';
+          return {
+            dateKey: c.dateKey,
+            label: getDisplayDateTitle(c.dateKey, getLang()),
+            monthLabel,
+            hasSelection: c.getSelectionState() !== 'none',
+          };
+        });
+
       const setActiveDay = (nextIdx: number, highlight = false) => {
         if (visibleDayControllers.length === 0) {
           if (mountedDayCtrl) {
@@ -1280,6 +1307,7 @@ export const showCustomConfirm = async (
           }
           groupsContainer.replaceChildren();
           carouselBar.update([], 0);
+          desktopDayPillsBar?.update([], 0);
           return;
         }
         const clamped = Math.max(0, Math.min(nextIdx, visibleDayControllers.length - 1));
@@ -1289,7 +1317,7 @@ export const showCustomConfirm = async (
         }
         activeDayIndex = clamped;
         mountedDayCtrl = targetCtrl;
-        if (highlight && !targetCtrl.isExpanded) {
+        if (!targetCtrl.isExpanded) {
           targetCtrl.isExpanded = true;
           targetCtrl.chevronEl.dataset.expanded = 'true';
           targetCtrl.titleWrapper.setAttribute('aria-expanded', 'true');
@@ -1298,13 +1326,17 @@ export const showCustomConfirm = async (
         groupsContainer.replaceChildren(targetCtrl.groupBlock);
         scrollContainer.scrollTop = 0;
         lastScrollTop = 0;
-        carouselBar.update(
-          visibleDayControllers.map((c) => ({
-            dateKey: c.dateKey,
-            label: getDisplayDateTitle(c.dateKey, getLang()),
-          })),
-          activeDayIndex
-        );
+        if (isMobile) {
+          carouselBar.update(
+            visibleDayControllers.map((c) => ({
+              dateKey: c.dateKey,
+              label: getDisplayDateTitle(c.dateKey, getLang()),
+            })),
+            activeDayIndex
+          );
+        } else {
+          desktopDayPillsBar?.update(buildDesktopDayPills(), activeDayIndex);
+        }
         if (highlight) {
           targetCtrl.dateHeader.classList.remove('tt-date-jump-highlight');
           void targetCtrl.dateHeader.offsetWidth;
@@ -1316,44 +1348,10 @@ export const showCustomConfirm = async (
       };
 
       const jumpToDate = (targetDateKey: string) => {
-        if (isMobile) {
-          const idx = visibleDayControllers.findIndex((c) => c.dateKey === targetDateKey);
-          if (idx === -1) return;
-          cancelFastScrollTimer();
-          setActiveDay(idx, true);
-          return;
-        }
-        const targetCtrl = dayControllers.find((c) => c.dateKey === targetDateKey);
-        if (!targetCtrl) return;
+        const idx = visibleDayControllers.findIndex((c) => c.dateKey === targetDateKey);
+        if (idx === -1) return;
         cancelFastScrollTimer();
-        if (!targetCtrl.isExpanded) {
-          targetCtrl.isExpanded = true;
-          targetCtrl.chevronEl.dataset.expanded = 'true';
-          targetCtrl.titleWrapper.setAttribute('aria-expanded', 'true');
-          targetCtrl.gridWrapper.style.display = 'block';
-          invalidateLayout();
-        }
-        const scrollToTarget = () => {
-          const containerRect = scrollContainer.getBoundingClientRect();
-          const targetRect = targetCtrl.groupBlock.getBoundingClientRect();
-          const targetTop = scrollContainer.scrollTop + (targetRect.top - containerRect.top) - 6;
-          const nextTop = Math.max(0, targetTop);
-          scrollContainer.scrollTop = nextTop;
-          lastScrollTop = nextTop;
-          targetCtrl.dateHeader.classList.remove('tt-date-jump-highlight');
-          void targetCtrl.dateHeader.offsetWidth;
-          targetCtrl.dateHeader.classList.add('tt-date-jump-highlight');
-        };
-        scrollToTarget();
-        syncVisibleRows();
-        scheduleEvictionAfterSettle();
-        if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(() => {
-            scrollToTarget();
-            syncVisibleRows();
-            scheduleEvictionAfterSettle();
-          });
-        }
+        setActiveDay(idx, true);
       };
 
       sortedDateEntries.forEach(([dateKey, rawGroupUrls]) => {
@@ -1793,15 +1791,7 @@ export const showCustomConfirm = async (
       });
 
       visibleDayControllers = [...dayControllers];
-      if (isMobile) {
-        setActiveDay(0);
-      } else {
-        const allGroupsFragment = document.createDocumentFragment();
-        for (const ctrl of dayControllers) {
-          allGroupsFragment.appendChild(ctrl.groupBlock);
-        }
-        groupsContainer.appendChild(allGroupsFragment);
-      }
+      setActiveDay(0);
 
       const controllerByDateKey = new Map<string, DayGroupController>();
       for (const ctrl of dayControllers) {
