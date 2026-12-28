@@ -915,19 +915,19 @@ export const ensureModalAnimationsStyle = (): void => {
       .tt-clip-preset-btn {
         height: 36px;
         padding: 0;
-        border-radius: 9px;
-        border: 1px solid rgba(255, 255, 255, 0.09);
-        background-color: rgba(255, 255, 255, 0.06);
-        color: rgba(255, 255, 255, 0.72);
+        border-radius: 8px;
+        border: none;
+        background-color: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.8);
         display: inline-flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+        user-select: none;
+        transition: background-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
       }
       .tt-clip-preset-btn:hover:not(:disabled):not([data-active="true"]) {
-        background-color: rgba(255, 255, 255, 0.11);
-        border-color: rgba(255, 255, 255, 0.3);
+        background-color: rgba(255, 255, 255, 0.15);
         color: #ffffff;
       }
       .tt-clip-preset-btn:active:not(:disabled) {
@@ -935,17 +935,17 @@ export const ensureModalAnimationsStyle = (): void => {
       }
       .tt-clip-preset-btn[data-active="true"] {
         background-color: #fe2c55;
-        border-color: #fe2c55;
         color: #ffffff;
       }
       .tt-clip-popover-grid {
         display: grid;
         grid-auto-flow: column;
         grid-auto-columns: 1fr;
-        gap: 3px;
+        gap: 2px;
         padding: 3px;
         border-radius: 8px;
-        background-color: rgba(255, 255, 255, 0.06);
+        background-color: rgba(255, 255, 255, 0.07);
+        user-select: none;
       }
       .tt-clip-popover-row {
         display: flex;
@@ -965,15 +965,17 @@ export const ensureModalAnimationsStyle = (): void => {
       }
       .tt-clip-format-btn {
         border: none;
-        border-radius: 5px;
-        padding: 4px 10px;
+        border-radius: 6px;
+        height: 28px;
+        padding: 0 10px;
         background-color: transparent;
-        color: rgba(255, 255, 255, 0.78);
+        color: rgba(255, 255, 255, 0.65);
         font-size: 12px;
-        font-weight: 500;
+        font-weight: 600;
         line-height: 1.25;
         cursor: pointer;
         white-space: nowrap;
+        user-select: none;
         transition: background-color 0.14s ease, color 0.14s ease;
       }
       .tt-clip-format-btn:hover:not(:disabled):not([data-selected="true"]) {
@@ -1421,9 +1423,9 @@ export const ensureModalAnimationsStyle = (): void => {
         min-height: 0;
       }
       .tt-clip-right-col {
-        background-color: #18181c;
-        border-left: 1px solid rgba(255, 255, 255, 0.08);
-        padding: 16px 18px;
+        background-color: #252525;
+        border-left: none;
+        padding: 18px 18px 16px;
         display: flex;
         flex-direction: column;
         gap: 14px;
@@ -1448,10 +1450,11 @@ export const ensureModalAnimationsStyle = (): void => {
         gap: 6px;
       }
       .tt-clip-preset-btn {
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        background-color: rgba(255, 255, 255, 0.05);
-        color: rgba(255, 255, 255, 0.8);
-        padding: 7px 4px;
+        border: none;
+        background-color: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.82);
+        height: 36px;
+        padding: 0;
         border-radius: 8px;
         font-size: 11.5px;
         font-weight: 600;
@@ -1461,8 +1464,10 @@ export const ensureModalAnimationsStyle = (): void => {
         display: flex;
         flex-direction: column;
         align-items: center;
+        justify-content: center;
         gap: 2px;
-        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        user-select: none;
+        transition: background-color 0.15s ease, color 0.15s ease;
       }
       .tt-clip-preset-btn small {
         font-size: 9.5px;
@@ -1471,7 +1476,6 @@ export const ensureModalAnimationsStyle = (): void => {
       }
       .tt-clip-preset-btn[data-selected="true"] {
         background-color: #fe2c55;
-        border-color: #fe2c55;
         color: #ffffff;
         font-weight: 700;
       }
@@ -1484,13 +1488,13 @@ export const ensureModalAnimationsStyle = (): void => {
       }
       .tt-clip-studio-save-btn {
         width: 100%;
-        height: 46px;
-        border-radius: 11px;
+        height: 42px;
+        border-radius: 8px;
         border: none;
         background-color: #fe2c55;
         color: #ffffff;
-        font-size: 15px;
-        font-weight: 700;
+        font-size: 14px;
+        font-weight: 600;
         cursor: pointer;
         display: flex;
         align-items: center;
