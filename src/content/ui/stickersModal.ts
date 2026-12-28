@@ -1800,23 +1800,7 @@ export const showCustomConfirm = async (
           getSelectionState: getDaySelectionState,
         };
 
-        titleWrapper.onclick = () => {
-          ctrl.isExpanded = !ctrl.isExpanded;
-          chevronEl.dataset.expanded = String(ctrl.isExpanded);
-          titleWrapper.setAttribute('aria-expanded', String(ctrl.isExpanded));
-          gridWrapper.style.display = ctrl.isExpanded ? 'block' : 'none';
-
-          if (!ctrl.isExpanded) {
-            for (const slot of ctrl.slots) {
-              unmountSlotImage(ctrl, slot);
-            }
-          }
-
-          invalidateLayout();
-          syncVisibleRows();
-          scheduleEvictionAfterSettle();
-        };
-
+        // Single-day mode: clicking the date header does not collapse the only visible day.
         dayControllers.push(ctrl);
       });
 

@@ -125,7 +125,7 @@ export const createDesktopDayPillsBar = (
   let currentActiveIdx = 0;
 
   const renderPills = (scrollActiveIntoView = false) => {
-    if (currentEntries.length <= 1) {
+    if (currentEntries.length === 0) {
       root.style.display = 'none';
       track.replaceChildren();
       return;
