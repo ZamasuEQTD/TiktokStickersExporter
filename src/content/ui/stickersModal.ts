@@ -376,7 +376,7 @@ export const showCustomConfirm = async (
     scrollContainer.style.overflowY = 'auto';
     scrollContainer.style.flexGrow = '1';
     scrollContainer.style.marginBottom = isMobile ? s(15) : '16px';
-    scrollContainer.style.padding = isMobile ? `0 ${s(4)} 0 0` : '8px 12px 10px 8px';
+    scrollContainer.style.padding = isMobile ? `0 ${s(4)} 0 0` : '0 12px 10px 8px';
     scrollContainer.style.scrollbarWidth = 'auto';
     scrollContainer.style.scrollbarColor = '#fe2c55 #333333';
     scrollContainer.style.display = 'flex';
@@ -1023,7 +1023,8 @@ export const showCustomConfirm = async (
       stickyTopWrap.style.top = '0';
       stickyTopWrap.style.zIndex = '25';
       stickyTopWrap.style.backgroundColor = '#252525';
-      stickyTopWrap.style.paddingBottom = '4px';
+      stickyTopWrap.style.paddingTop = isMobile ? '0' : '8px';
+      stickyTopWrap.style.paddingBottom = '6px';
       stickyTopWrap.appendChild(sectionHeader);
       section.appendChild(stickyTopWrap);
 
