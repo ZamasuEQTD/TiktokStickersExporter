@@ -23,65 +23,6 @@ export interface ChatScanCallbacks {
   onOpenStickersModal: () => void;
 }
 
-const KEEP_VISIBLE_AFTER_SCAN = 35;
-const REVEAL_BATCH_SIZE = 30;
-const attachedRevealContainers = new WeakSet<HTMLElement>();
-
-const getChatMessageItems = (container: HTMLElement): HTMLElement[] => {
-  const chatItems = Array.from(container.querySelectorAll<HTMLElement>('[data-e2e="chat-item"]'));
-  if (chatItems.length > KEEP_VISIBLE_AFTER_SCAN) return chatItems;
-  let listRoot: HTMLElement = container;
-  while (listRoot.children.length === 1 && listRoot.firstElementChild instanceof HTMLElement) {
-    listRoot = listRoot.firstElementChild;
-  }
-  return Array.from(listRoot.children).filter((el): el is HTMLElement => el instanceof HTMLElement);
-};
-
-const unhideCollapsedChatItems = (container: HTMLElement): void => {
-  const hidden = container.querySelectorAll<HTMLElement>('[data-tt-scan-hidden="1"]');
-  for (const el of hidden) {
-    el.style.display = '';
-    delete el.dataset.ttScanHidden;
-  }
-};
-
-const collapseOldChatItemsAfterScan = (container: HTMLElement): void => {
-  const items = getChatMessageItems(container);
-  if (items.length <= KEEP_VISIBLE_AFTER_SCAN) return;
-
-  const hideCount = items.length - KEEP_VISIBLE_AFTER_SCAN;
-  for (let i = 0; i < hideCount; i++) {
-    const el = items[i];
-    el.style.display = 'none';
-    el.dataset.ttScanHidden = '1';
-  }
-
-  if (attachedRevealContainers.has(container)) return;
-  attachedRevealContainers.add(container);
-
-  const onScrollReveal = () => {
-    if (runtimeState.isChatScanning) return;
-    if (container.scrollTop > 260) return;
-
-    const hidden = container.querySelectorAll<HTMLElement>('[data-tt-scan-hidden="1"]');
-    if (hidden.length === 0) return;
-
-    const prevScrollHeight = container.scrollHeight;
-    const startIdx = Math.max(0, hidden.length - REVEAL_BATCH_SIZE);
-    for (let i = hidden.length - 1; i >= startIdx; i--) {
-      const el = hidden[i];
-      el.style.display = '';
-      delete el.dataset.ttScanHidden;
-    }
-    const delta = container.scrollHeight - prevScrollHeight;
-    if (delta > 0) {
-      container.scrollTop += delta;
-    }
-  };
-
-  container.addEventListener('scroll', onScrollReveal, { passive: true });
-};
-
 export const executeChatScan = async (
   callbacks: ChatScanCallbacks,
   options?: ChatScanOptions
@@ -485,7 +426,6 @@ export const executeChatScan = async (
 
   document.body.appendChild(scanOverlay);
 
-  unhideCollapsedChatItems(container);
   const prevContainerVisibility = container.style.visibility;
   container.style.visibility = 'hidden';
 
@@ -719,10 +659,6 @@ export const executeChatScan = async (
         console.warn('[TiktokStickersExporter] Error al restaurar posición de scroll:', e);
       }
     };
-
-    if (wasAtOrNearBottom) {
-      collapseOldChatItemsAfterScan(container);
-    }
 
     restoreScroll();
     setTimeout(restoreScroll, 50);

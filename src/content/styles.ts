@@ -1544,14 +1544,6 @@ export const ensureGlobalMessagesLayoutStyles = (): void => {
     style.id = ELEMENT_IDS.messagesLayoutStyles;
     style.textContent = `
       /* ========================================================================== */
-      /* 0. VIRTUALIZACIÓN NATIVA CSS PARA MENSAJES FUERA DE PANTALLA               */
-      /* ========================================================================== */
-      [data-e2e="chat-item"] {
-        content-visibility: auto;
-        contain-intrinsic-size: auto 140px;
-      }
-
-      /* ========================================================================== */
       /* 1. UNIFICACIÓN DE COLOR DE FONDO ENTRE HEADER Y LISTA (#121212)             */
       /* Exclusivamente dentro del contenedor de mensajes / lista de chats           */
       /* ========================================================================== */
