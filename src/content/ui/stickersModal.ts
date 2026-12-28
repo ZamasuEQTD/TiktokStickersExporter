@@ -1018,7 +1018,14 @@ export const showCustomConfirm = async (
       rightControls.appendChild(btnToggleGlobal);
       sectionHeader.appendChild(leftControls);
       sectionHeader.appendChild(rightControls);
-      section.appendChild(sectionHeader);
+      const stickyTopWrap = document.createElement('div');
+      stickyTopWrap.style.position = 'sticky';
+      stickyTopWrap.style.top = '0';
+      stickyTopWrap.style.zIndex = '25';
+      stickyTopWrap.style.backgroundColor = '#252525';
+      stickyTopWrap.style.paddingBottom = '4px';
+      stickyTopWrap.appendChild(sectionHeader);
+      section.appendChild(stickyTopWrap);
 
       let visibleDayControllers: DayGroupController[] = [];
       let activeDayIndex = 0;
@@ -1042,10 +1049,10 @@ export const showCustomConfirm = async (
           })
         : null;
       if (isMobile) {
-        section.appendChild(carouselBar.element);
+        stickyTopWrap.appendChild(carouselBar.element);
         carouselBar.attachSwipe(section);
       } else if (desktopDayPillsBar) {
-        section.appendChild(desktopDayPillsBar.element);
+        stickyTopWrap.appendChild(desktopDayPillsBar.element);
       }
 
       const groupsContainer = document.createElement('div');

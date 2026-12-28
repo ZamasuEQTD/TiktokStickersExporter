@@ -24,13 +24,13 @@ const makeNavButton = (text: string, title: string): HTMLButtonElement => {
   btn.type = 'button';
   btn.textContent = text;
   btn.title = title;
-  btn.style.width = '26px';
-  btn.style.height = '26px';
+  btn.style.width = '32px';
+  btn.style.height = '32px';
   btn.style.borderRadius = '50%';
   btn.style.border = 'none';
-  btn.style.backgroundColor = 'rgba(255, 255, 255, 0.09)';
+  btn.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
   btn.style.color = '#ffffff';
-  btn.style.fontSize = '15px';
+  btn.style.fontSize = '18px';
   btn.style.lineHeight = '1';
   btn.style.display = 'inline-flex';
   btn.style.alignItems = 'center';
@@ -39,10 +39,10 @@ const makeNavButton = (text: string, title: string): HTMLButtonElement => {
   btn.style.flexShrink = '0';
   btn.style.transition = 'background-color 0.15s ease, opacity 0.15s ease';
   btn.addEventListener('mouseenter', () => {
-    if (!btn.disabled) btn.style.backgroundColor = 'rgba(255, 255, 255, 0.18)';
+    if (!btn.disabled) btn.style.backgroundColor = 'rgba(255, 255, 255, 0.2)';
   });
   btn.addEventListener('mouseleave', () => {
-    btn.style.backgroundColor = 'rgba(255, 255, 255, 0.09)';
+    btn.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
   });
   return btn;
 };
@@ -111,8 +111,8 @@ export const createDesktopDayPillsBar = (
     setElementSvg(calBtn, SVG_CALENDAR);
     const svg = calBtn.querySelector('svg');
     if (svg) {
-      svg.setAttribute('width', '13');
-      svg.setAttribute('height', '13');
+      svg.setAttribute('width', '16');
+      svg.setAttribute('height', '16');
     }
     calBtn.onclick = () => {
       options.onOpenCalendar?.(calBtn);
