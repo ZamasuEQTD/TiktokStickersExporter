@@ -54,7 +54,7 @@ const uint8ToBase64 = (bytes: Uint8Array): string => {
 
 // Listen for installation
 browser.runtime.onInstalled.addListener(() => {
-  console.log('Sticky: TikTok Stickers Exporter installed.');
+  console.log('Sticky: TikTok Sticker Downloader installed.');
 });
 
 // Desktop User-Agent to force desktop layout exclusively on /messages (Firefox Android)

@@ -1,6 +1,6 @@
 {
   "appName": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "appDesc": {
     "message": "TikTokダイレクトメッセージのスタンプを簡単にエクスポート・一括ダウンロード。"
@@ -198,7 +198,7 @@
     "message": "選択したスタンプを1つのZIPにまとめてダウンロード"
   },
   "redirectTitle": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "redirectQuestion": {
     "message": "スタンプをダウンロードしますか？"

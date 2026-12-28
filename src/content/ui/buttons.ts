@@ -859,8 +859,9 @@ const ensureDesktopHoverDelegation = (): void => {
       if (!img || !isChatMediaImage(img)) return;
       if (img.parentElement?.querySelector(`.${CSS_CLASSES.indivButton}`)) return;
 
+      const matched = queryChatMediaTargets().find((t) => t.img === img);
       attachIndividualDownloadButton(
-        { img, source: 'chat', kind: 'sticker' },
+        matched ?? { img, source: 'chat', kind: 'sticker' },
         latestOnAfterDownload
       );
     },
@@ -889,8 +890,8 @@ const ensureChatMediaObserver = (): IntersectionObserver | null => {
 
 export const addIndividualDownloadButtons = (onAfterDownload?: () => void): void => {
   latestOnAfterDownload = onAfterDownload;
-  if (!isMobileDevice()) {
-    // On desktop, buttons are hover-only: attach strictly on mouseover (0 DOM writes after scan).
+  if (!isMobileDevice() && typeof IntersectionObserver !== 'undefined') {
+    // On desktop browsers, buttons are hover-only: attach strictly on mouseover (0 DOM writes after scan).
     ensureDesktopHoverDelegation();
     return;
   }

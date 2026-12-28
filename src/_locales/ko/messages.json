@@ -1,6 +1,6 @@
 {
   "appName": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "appDesc": {
     "message": "TikTok 다이렉트 메시지의 스티커를 손쉽게 내보내고 일괄 다운로드하세요."
@@ -198,7 +198,7 @@
     "message": "선택한 스티커를 하나의 ZIP으로 묶어서 다운로드"
   },
   "redirectTitle": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "redirectQuestion": {
     "message": "스티커를 다운로드하시겠습니까?"

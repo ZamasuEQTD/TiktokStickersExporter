@@ -52,7 +52,7 @@ import type { ChatScanOptions } from './content/types';
 
 export type { SupportedLang } from './content/types';
 
-console.log('Sticky: TikTok Stickers Exporter content script loaded!');
+console.log('Sticky: TikTok Sticker Downloader content script loaded!');
 
 const isMessagesRoute = (): boolean => window.location.pathname.startsWith('/messages');
 const isInboxRoute = (): boolean => window.location.pathname.startsWith('/inbox');

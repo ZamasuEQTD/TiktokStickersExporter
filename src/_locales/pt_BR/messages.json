@@ -1,6 +1,6 @@
 {
   "appName": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "appDesc": {
     "message": "Exporte e baixe figurinhas das mensagens diretas do TikTok facilmente."
@@ -198,7 +198,7 @@
     "message": "Compactar e baixar todas as figurinhas selecionadas em um único ZIP"
   },
   "redirectTitle": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "redirectQuestion": {
     "message": "Deseja baixar suas figurinhas?"

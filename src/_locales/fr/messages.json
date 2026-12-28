@@ -1,6 +1,6 @@
 {
   "appName": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "appDesc": {
     "message": "Exportez et téléchargez facilement les stickers des messages privés TikTok."
@@ -198,7 +198,7 @@
     "message": "Compresser et télécharger tous les stickers sélectionnés dans un seul fichier ZIP"
   },
   "redirectTitle": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "redirectQuestion": {
     "message": "Voulez-vous télécharger vos stickers ?"

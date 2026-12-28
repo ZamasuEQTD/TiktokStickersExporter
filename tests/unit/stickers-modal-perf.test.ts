@@ -54,11 +54,15 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
     const triggers = Array.from(
       document.querySelectorAll('.tt-date-accordion-trigger')
     ) as HTMLElement[];
-    expect(triggers).toHaveLength(3);
-    triggers.forEach((tr) => expect(tr.getAttribute('aria-expanded')).toBe('true'));
+    // Desktop single-day mode mounts only the active day; day pills expose all 3 days
+    expect(triggers).toHaveLength(1);
+    const dayPills = Array.from(
+      document.querySelectorAll('.tt-desktop-day-pills-bar button[data-day-idx]')
+    ) as HTMLButtonElement[];
+    expect(dayPills).toHaveLength(3);
 
     const imgs = Array.from(document.querySelectorAll('.tt-sticker-grid-item img')) as HTMLImageElement[];
-    expect(imgs).toHaveLength(12);
+    expect(imgs).toHaveLength(4);
     for (const img of imgs) {
       expect(img.alt).toBe('');
       // Never uses sluggish native loading="lazy"; relies on aggressive lookahead preloader instead
@@ -67,17 +71,10 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
       expect(img.src).toBeTruthy();
     }
 
-    // Optional manual collapse hides day 1 grid while preserving selection
-    triggers[0].click();
-    expect(triggers[0].getAttribute('aria-expanded')).toBe('false');
-    const day0Group = triggers[0].closest('.tt-sticker-date-group')!;
-    const gridWrapper = day0Group.children[1] as HTMLElement;
-    expect(gridWrapper.style.display).toBe('none');
-
-    // Re-expand shows it immediately without clearing src
-    triggers[0].click();
-    expect(triggers[0].getAttribute('aria-expanded')).toBe('true');
-    expect(gridWrapper.style.display).toBe('block');
+    // Switching to day 2 mounts day 2's 4 stickers
+    dayPills[1].click();
+    const day2Imgs = Array.from(document.querySelectorAll('.tt-sticker-grid-item img')) as HTMLImageElement[];
+    expect(day2Imgs).toHaveLength(4);
   });
 
   it('opens calendar popover, skips empty months, enables only days with stickers, and jumps to selected day', () => {
@@ -130,15 +127,10 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
     expect(july9Btn).not.toBeNull();
     expect(july9Btn.dataset.dateKey).toBe('July 9, 2026');
 
-    // Collapse July 9 first to prove jumpToDate re-expands it automatically
-    const triggers = document.querySelectorAll('.tt-date-accordion-trigger');
-    (triggers[1] as HTMLElement).click();
-    expect(triggers[1].getAttribute('aria-expanded')).toBe('false');
-
-    // Selecting July 9 closes popover and expands target day
+    // Selecting July 9 closes popover and mounts July 9 as the active day
     july9Btn.click();
     expect(document.getElementById('tt-date-calendar-popover')).toBeNull();
-    expect(triggers[1].getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('.tt-date-jump-highlight')).not.toBeNull();
   });
 
   it('toggles day selection in Select dates calendar with pink state & checkmark while staying open', () => {
@@ -237,14 +229,14 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
     const expiredCells = Array.from(
       document.querySelectorAll('.tt-sticker-grid-item.tt-sticker-expired')
     ) as HTMLElement[];
-    expect(expiredCells).toHaveLength(3);
+    expect(expiredCells).toHaveLength(1);
     expiredCells.forEach((cell) => {
       expect(cell.dataset.expired).toBe('true');
       expect(cell.querySelector('.tt-sticker-expired-badge')).not.toBeNull();
     });
 
-    // Day headers show expired pills
-    expect(document.querySelectorAll('.tt-day-expired-pill')).toHaveLength(2);
+    // Active day header shows expired pill
+    expect(document.querySelectorAll('.tt-day-expired-pill')).toHaveLength(1);
 
     // Clicking an expired sticker opens renewal dialog without changing selection count
     expiredCells[0].click();
@@ -282,8 +274,13 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
     expect(document.getElementById('tt-expired-sticker-dialog')).toBeNull();
     expect(document.body.innerHTML).toMatch(/Download (?:ZIP|stickers) \(2\)/);
 
-    // 100%-expired day: click "Select day" opens dayAll dialog (1 scan button + ghost Cancel) and triggers untilDate scan
-    const allExpiredDayBtn = dayGroups[1].querySelector('button') as HTMLButtonElement;
+    // 100%-expired day: switch to day 2 and click "Select day" -> opens dayAll dialog (1 scan button + ghost Cancel)
+    const expDayPills = Array.from(
+      document.querySelectorAll('.tt-desktop-day-pills-bar button[data-day-idx]')
+    ) as HTMLButtonElement[];
+    expDayPills[1].click();
+    const allExpiredDayGroup = document.querySelector('.tt-sticker-date-group')!;
+    const allExpiredDayBtn = allExpiredDayGroup.querySelector('button') as HTMLButtonElement;
     allExpiredDayBtn.click();
     dialog = document.getElementById('tt-expired-sticker-dialog');
     expect(dialog).not.toBeNull();
@@ -379,18 +376,22 @@ describe('stickersModal Option A (expanded by default, progressive batching, opt
     const deletedCells = Array.from(
       document.querySelectorAll('.tt-sticker-grid-item.tt-sticker-deleted')
     ) as HTMLElement[];
-    expect(deletedCells).toHaveLength(2);
+    expect(deletedCells).toHaveLength(1);
     deletedCells.forEach((cell) => {
       expect(cell.dataset.deleted).toBe('true');
       expect(cell.querySelector('.tt-sticker-deleted-badge')).not.toBeNull();
     });
 
-    // Both days show the subtle trash pill
-    expect(document.querySelectorAll('.tt-day-deleted-pill')).toHaveLength(2);
+    // Active day shows the subtle trash pill
+    expect(document.querySelectorAll('.tt-day-deleted-pill')).toHaveLength(1);
 
-    // 100%-deleted day ("October 15, 2026") disables its Select day button
-    const dayGroups = Array.from(document.querySelectorAll('.tt-sticker-date-group'));
-    const deletedDayBtn = dayGroups[1].querySelector('button') as HTMLButtonElement;
+    // Switch to the 100%-deleted day ("October 15, 2026") and verify its Select day button is disabled
+    const dayPills = Array.from(
+      document.querySelectorAll('.tt-desktop-day-pills-bar button[data-day-idx]')
+    ) as HTMLButtonElement[];
+    dayPills[1].click();
+    const deletedDayGroup = document.querySelector('.tt-sticker-date-group')!;
+    const deletedDayBtn = deletedDayGroup.querySelector('button') as HTMLButtonElement;
     expect(deletedDayBtn.disabled).toBe(true);
 
     // Clicking a deleted sticker opens deletedSticker dialog with NO scan buttons

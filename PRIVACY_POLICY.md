@@ -1,13 +1,13 @@
-# Privacy Policy for Sticky: TikTok Stickers Exporter
+# Privacy Policy for Sticky: TikTok Sticker Downloader
 
 *Last updated: December 2, 2026*
 
-**Sticky: TikTok Stickers Exporter** ("we", "our", or "the extension") is committed to protecting your privacy. This Privacy Policy explains our practices regarding user data.
+**Sticky: TikTok Sticker Downloader** ("we", "our", or "the extension") is committed to protecting your privacy. This Privacy Policy explains our practices regarding user data.
 
 ---
 
 ### 1. Data Collection and Usage
-**Sticky: TikTok Stickers Exporter does not collect, transmit, store, or sell any personal data.**
+**Sticky: TikTok Sticker Downloader does not collect, transmit, store, or sell any personal data.**
 
 - **No Personal Information:** We do not collect names, email addresses, phone numbers, IP addresses, or account credentials.
 - **No Browsing History:** We do not monitor, track, or record your web browsing activity.

@@ -1,9 +1,9 @@
 {
   "appName": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "appDesc": {
-    "message": "Exporta y descarga stickers de los mensajes directos de TikTok fácilmente."
+    "message": "Descarga stickers de TikTok en un clic o guarda packs en ZIP. Convierte stickers animados a GIF, WebP o PNG localmente."
   },
   "settings": {
     "message": "Configuración"
@@ -198,7 +198,7 @@
     "message": "Comprimir y descargar todos los stickers seleccionados en un archivo ZIP"
   },
   "redirectTitle": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "redirectQuestion": {
     "message": "¿Quieres descargar tus stickers?"

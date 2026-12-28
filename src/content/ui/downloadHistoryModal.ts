@@ -357,7 +357,7 @@ export const showDownloadHistoryModal = async (
     if (isMobile) {
       modal.style.flexDirection = 'column';
     } else {
-      modal.style.gridTemplateColumns = '232px minmax(0, 1fr)';
+      modal.style.gridTemplateColumns = '248px minmax(0, 1fr)';
     }
     modal.style.overflow = 'hidden';
     modal.style.boxShadow = '0 10px 40px rgba(0, 0, 0, 0.6)';
@@ -375,8 +375,8 @@ export const showDownloadHistoryModal = async (
       hubSidebar.style.backgroundColor = '#1b1b1b';
       hubSidebar.style.display = 'flex';
       hubSidebar.style.flexDirection = 'column';
-      hubSidebar.style.padding = '16px 12px 14px';
-      hubSidebar.style.gap = '12px';
+      hubSidebar.style.padding = '20px 14px 16px';
+      hubSidebar.style.gap = '16px';
       hubSidebar.style.minHeight = '0';
       hubSidebar.style.boxSizing = 'border-box';
 
@@ -384,14 +384,14 @@ export const showDownloadHistoryModal = async (
       sideHeader.style.display = 'flex';
       sideHeader.style.alignItems = 'center';
       sideHeader.style.justifyContent = 'space-between';
-      sideHeader.style.gap = '6px';
-      sideHeader.style.padding = '0 6px';
+      sideHeader.style.gap = '8px';
+      sideHeader.style.padding = '0 4px';
 
       const brandWrap = document.createElement('div');
       brandWrap.style.display = 'inline-flex';
       brandWrap.style.alignItems = 'center';
       brandWrap.style.gap = '8px';
-      brandWrap.style.fontSize = '15px';
+      brandWrap.style.fontSize = '16px';
       brandWrap.style.fontWeight = '700';
       brandWrap.style.color = '#ffffff';
       const brandIcon = document.createElement('span');
@@ -407,14 +407,27 @@ export const showDownloadHistoryModal = async (
       multiSelectToggleBtn.type = 'button';
       multiSelectToggleBtn.dataset.role = 'multi-source-toggle';
       multiSelectToggleBtn.textContent = t('hubSelectSources');
-      multiSelectToggleBtn.style.padding = '4px 9px';
-      multiSelectToggleBtn.style.borderRadius = '7px';
-      multiSelectToggleBtn.style.border = '1px solid rgba(255, 255, 255, 0.14)';
-      multiSelectToggleBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
-      multiSelectToggleBtn.style.color = 'rgba(255, 255, 255, 0.82)';
-      multiSelectToggleBtn.style.fontSize = '11px';
+      multiSelectToggleBtn.style.height = '28px';
+      multiSelectToggleBtn.style.padding = '0 10px';
+      multiSelectToggleBtn.style.borderRadius = '8px';
+      multiSelectToggleBtn.style.border = 'none';
+      multiSelectToggleBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+      multiSelectToggleBtn.style.color = 'rgba(255, 255, 255, 0.9)';
+      multiSelectToggleBtn.style.fontSize = '12px';
       multiSelectToggleBtn.style.fontWeight = '600';
       multiSelectToggleBtn.style.cursor = 'pointer';
+      multiSelectToggleBtn.style.userSelect = 'none';
+      multiSelectToggleBtn.style.transition = 'background-color 0.15s ease';
+      multiSelectToggleBtn.addEventListener('mouseenter', () => {
+        if (!multiSourceMode && multiSelectToggleBtn) {
+          multiSelectToggleBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.15)';
+        }
+      });
+      multiSelectToggleBtn.addEventListener('mouseleave', () => {
+        if (!multiSourceMode && multiSelectToggleBtn) {
+          multiSelectToggleBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+        }
+      });
       multiSelectToggleBtn.onclick = () => {
         multiSourceMode = !multiSourceMode;
         if (!multiSourceMode) {
@@ -423,10 +436,7 @@ export const showDownloadHistoryModal = async (
         if (multiSelectToggleBtn) {
           multiSelectToggleBtn.style.backgroundColor = multiSourceMode
             ? '#fe2c55'
-            : 'rgba(255, 255, 255, 0.05)';
-          multiSelectToggleBtn.style.borderColor = multiSourceMode
-            ? '#fe2c55'
-            : 'rgba(255, 255, 255, 0.14)';
+            : 'rgba(255, 255, 255, 0.08)';
           multiSelectToggleBtn.style.color = '#ffffff';
         }
         rebuildFilterOptions();
@@ -447,16 +457,24 @@ export const showDownloadHistoryModal = async (
         gearBtn.setAttribute('aria-label', t('settingsTitle'));
         gearBtn.textContent = '⚙';
         gearBtn.style.width = '28px';
-        gearBtn.style.height = '26px';
-        gearBtn.style.borderRadius = '7px';
-        gearBtn.style.border = '1px solid rgba(255, 255, 255, 0.14)';
-        gearBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
-        gearBtn.style.color = 'rgba(255, 255, 255, 0.82)';
-        gearBtn.style.fontSize = '13px';
+        gearBtn.style.height = '28px';
+        gearBtn.style.borderRadius = '8px';
+        gearBtn.style.border = 'none';
+        gearBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+        gearBtn.style.color = 'rgba(255, 255, 255, 0.85)';
+        gearBtn.style.fontSize = '14px';
         gearBtn.style.cursor = 'pointer';
+        gearBtn.style.userSelect = 'none';
         gearBtn.style.display = 'inline-flex';
         gearBtn.style.alignItems = 'center';
         gearBtn.style.justifyContent = 'center';
+        gearBtn.style.transition = 'background-color 0.15s ease';
+        gearBtn.addEventListener('mouseenter', () => {
+          gearBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.15)';
+        });
+        gearBtn.addEventListener('mouseleave', () => {
+          gearBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+        });
         gearBtn.onclick = () => {
           closeModal(null);
           callbacks.onOpenSettings?.();

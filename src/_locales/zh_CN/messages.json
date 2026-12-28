@@ -1,6 +1,6 @@
 {
   "appName": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "appDesc": {
     "message": "轻松导出并批量下载 TikTok 私信聊天表情包与贴纸。"
@@ -198,7 +198,7 @@
     "message": "将所有选中的表情贴纸压缩为一个 ZIP 文件下载"
   },
   "redirectTitle": {
-    "message": "Sticky: TikTok Stickers Exporter"
+    "message": "Sticky: TikTok Sticker Downloader"
   },
   "redirectQuestion": {
     "message": "想要下载你的表情贴纸吗？"
