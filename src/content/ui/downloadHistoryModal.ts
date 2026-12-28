@@ -2333,12 +2333,7 @@ export const showDownloadHistoryModal = async (
         label.style.whiteSpace = 'nowrap';
 
         const pills = document.createElement('div');
-        pills.style.display = 'inline-flex';
-        pills.style.alignItems = 'center';
-        pills.style.gap = '3px';
-        pills.style.backgroundColor = 'rgba(255, 255, 255, 0.07)';
-        pills.style.padding = '3px';
-        pills.style.borderRadius = '8px';
+        pills.className = 'tt-media-type-filter';
 
         let activeVal = initialValue;
         const buttons: { value: T; btn: HTMLButtonElement }[] = [];
@@ -2347,26 +2342,16 @@ export const showDownloadHistoryModal = async (
           for (const item of buttons) {
             const active = item.value === activeVal;
             item.btn.dataset.active = String(active);
-            item.btn.style.backgroundColor = active ? '#fe2c55' : 'transparent';
-            item.btn.style.color = active ? '#ffffff' : 'rgba(255, 255, 255, 0.65)';
-            item.btn.style.fontWeight = active ? '700' : '600';
           }
         };
 
         for (const opt of options) {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'tt-format-pill';
+          btn.className = 'tt-format-pill tt-media-type-filter-btn';
           btn.dataset.formatGroup = groupKind;
           btn.dataset.formatValue = opt.value;
           btn.textContent = opt.label;
-          btn.style.border = 'none';
-          btn.style.borderRadius = '5px';
-          btn.style.padding = '4px 10px';
-          btn.style.fontSize = '12px';
-          btn.style.cursor = 'pointer';
-          btn.style.whiteSpace = 'nowrap';
-          btn.style.transition = 'background-color 0.14s, color 0.14s';
           btn.onclick = () => {
             activeVal = opt.value;
             onChange(opt.value);
