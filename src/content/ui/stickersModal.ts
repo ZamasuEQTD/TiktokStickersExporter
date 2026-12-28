@@ -1037,11 +1037,13 @@ export const showCustomConfirm = async (
         isMobile,
         onSelectIndex: (idx) => setActiveDay(idx),
       });
+      let calendarAnchorEl: HTMLElement = btnFilters;
       const desktopDayPillsBar = !isMobile
         ? createDesktopDayPillsBar({
             onSelectDay: (idx) => setActiveDay(idx),
             calendarTitle: t('calendarJump'),
-            onOpenCalendar: () => {
+            onOpenCalendar: (anchorEl) => {
+              calendarAnchorEl = anchorEl;
               btnDates.click();
             },
           })
@@ -1834,7 +1836,7 @@ export const showCustomConfirm = async (
           closeActiveCalendar();
           activeCalendarPopover = openDateCalendarPopover({
             mode: 'select',
-            anchor: btnFilters,
+            anchor: calendarAnchorEl,
             entries: calendarEntries,
             isMobile,
             onJumpToDate: (pickedDateKey) => {
