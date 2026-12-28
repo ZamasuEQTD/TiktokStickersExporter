@@ -820,13 +820,8 @@ export const showDownloadHistoryModal = async (
       ? createDesktopDayPillsBar({
           onSelectDay: (idx) => setActiveDay(idx),
           calendarTitle: t('calendarJump'),
-          onOpenCalendar: (anchorEl) => {
-            const btnCal = toolbar.querySelector<HTMLButtonElement>('[data-role="calendar-jump"]');
-            if (btnCal) {
-              btnCal.click();
-            } else {
-              anchorEl.blur();
-            }
+          onOpenCalendar: () => {
+            btnDates.click();
           },
         })
       : null;

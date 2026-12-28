@@ -37,6 +37,7 @@ const makeNavButton = (text: string, title: string): HTMLButtonElement => {
   btn.style.justifyContent = 'center';
   btn.style.cursor = 'pointer';
   btn.style.flexShrink = '0';
+  btn.style.userSelect = 'none';
   btn.style.transition = 'background-color 0.15s ease, opacity 0.15s ease';
   btn.addEventListener('mouseenter', () => {
     if (!btn.disabled) btn.style.backgroundColor = 'rgba(255, 255, 255, 0.2)';
@@ -165,6 +166,7 @@ export const createDesktopDayPillsBar = (
       pill.style.whiteSpace = 'nowrap';
       pill.style.flexShrink = '0';
       pill.style.cursor = 'pointer';
+      pill.style.userSelect = 'none';
       pill.style.transition = 'background-color 0.15s ease, color 0.15s ease';
       pill.style.backgroundColor = isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.08)';
       pill.style.color = isActive ? '#121212' : 'rgba(255, 255, 255, 0.8)';

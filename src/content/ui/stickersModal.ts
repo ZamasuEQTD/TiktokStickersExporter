@@ -373,12 +373,11 @@ export const showCustomConfirm = async (
     modal.appendChild(tabsContainer);
 
     const scrollContainer = document.createElement('div');
-    scrollContainer.style.overflowY = 'auto';
+    scrollContainer.style.overflowY = 'hidden';
     scrollContainer.style.flexGrow = '1';
+    scrollContainer.style.minHeight = '0';
     scrollContainer.style.marginBottom = isMobile ? s(15) : '16px';
-    scrollContainer.style.padding = isMobile ? `0 ${s(4)} 0 0` : '0 12px 10px 8px';
-    scrollContainer.style.scrollbarWidth = 'auto';
-    scrollContainer.style.scrollbarColor = '#fe2c55 #333333';
+    scrollContainer.style.padding = isMobile ? `0 ${s(4)} 0 0` : '0 4px 0 8px';
     scrollContainer.style.display = 'flex';
     scrollContainer.style.flexDirection = 'column';
 
@@ -673,6 +672,9 @@ export const showCustomConfirm = async (
       const section = document.createElement('div');
       section.style.display = 'flex';
       section.style.flexDirection = 'column';
+      section.style.flex = '1 1 auto';
+      section.style.minHeight = '0';
+      section.style.overflow = 'hidden';
 
       const sectionHeader = document.createElement('div');
       sectionHeader.className = 'tt-section-toolbar';
@@ -1039,13 +1041,8 @@ export const showCustomConfirm = async (
         ? createDesktopDayPillsBar({
             onSelectDay: (idx) => setActiveDay(idx),
             calendarTitle: t('calendarJump'),
-            onOpenCalendar: (anchorEl) => {
-              const btnCal = sectionHeader.querySelector<HTMLButtonElement>('[data-role="calendar-jump"]');
-              if (btnCal) {
-                btnCal.click();
-              } else {
-                anchorEl.blur();
-              }
+            onOpenCalendar: () => {
+              btnDates.click();
             },
           })
         : null;
@@ -1059,7 +1056,16 @@ export const showCustomConfirm = async (
       const groupsContainer = document.createElement('div');
       groupsContainer.style.display = 'flex';
       groupsContainer.style.flexDirection = 'column';
+      groupsContainer.style.flex = '1 1 auto';
+      groupsContainer.style.minHeight = '0';
+      groupsContainer.style.overflowY = 'auto';
+      groupsContainer.style.scrollbarWidth = 'auto';
+      groupsContainer.style.scrollbarColor = '#fe2c55 #333333';
+      groupsContainer.style.padding = isMobile ? `0 ${s(4)} ${s(8)} 0` : '0 10px 10px 0';
       groupsContainer.style.gap = isMobile ? s(18) : '22px';
+      groupsContainer.addEventListener('scroll', () => {
+        scheduleSectionSync();
+      }, { passive: true });
 
       const sortedDateEntries = Array.from(dateGroups.entries()).sort(([dateKeyA], [dateKeyB]) => {
         const tsA = parseDateToTimestamp(dateKeyA);
@@ -1074,7 +1080,7 @@ export const showCustomConfirm = async (
       let layoutValid = false;
       let cachedViewHeight = 0;
 
-      const hasLayoutMetrics = () => scrollContainer.clientHeight > 0;
+      const hasLayoutMetrics = () => groupsContainer.clientHeight > 0;
 
       const invalidateLayout = () => {
         layoutValid = false;
@@ -1088,9 +1094,9 @@ export const showCustomConfirm = async (
           return false;
         }
 
-        const containerRect = scrollContainer.getBoundingClientRect();
-        const baseScrollTop = scrollContainer.scrollTop;
-        cachedViewHeight = scrollContainer.clientHeight;
+        const containerRect = groupsContainer.getBoundingClientRect();
+        const baseScrollTop = groupsContainer.scrollTop;
+        cachedViewHeight = groupsContainer.clientHeight;
 
         const gapPx = isMobile ? Math.max(4, Math.round(parseFloat(s(8)) || 8)) : 12;
         let measuredCols = 0;
@@ -1191,7 +1197,7 @@ export const showCustomConfirm = async (
 
         if (!layoutValid && !measureLayout()) return;
 
-        const viewTop = scrollContainer.scrollTop;
+        const viewTop = groupsContainer.scrollTop;
         const viewBottom = viewTop + cachedViewHeight;
         const marginPx = overscanScreens * cachedViewHeight;
         const hydrateTop = viewTop - marginPx;
@@ -1255,7 +1261,7 @@ export const showCustomConfirm = async (
         if (section.style.display === 'none' || !hasLayoutMetrics()) return;
         if (!layoutValid && !measureLayout()) return;
 
-        const viewTop = scrollContainer.scrollTop;
+        const viewTop = groupsContainer.scrollTop;
         const viewBottom = viewTop + cachedViewHeight;
         const keepMarginPx = keepEvictScreens * cachedViewHeight;
         const keepTop = viewTop - keepMarginPx;
@@ -1332,7 +1338,7 @@ export const showCustomConfirm = async (
           targetCtrl.gridWrapper.style.display = 'block';
         }
         groupsContainer.replaceChildren(targetCtrl.groupBlock);
-        scrollContainer.scrollTop = 0;
+        groupsContainer.scrollTop = 0;
         lastScrollTop = 0;
         if (isMobile) {
           carouselBar.update(
