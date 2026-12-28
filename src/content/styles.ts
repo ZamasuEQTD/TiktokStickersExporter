@@ -1094,18 +1094,17 @@ export const ensureModalAnimationsStyle = (): void => {
         height: 38px;
         box-sizing: border-box;
         border-radius: 50%;
-        border: 1px solid rgba(255, 255, 255, 0.14);
+        border: none;
         background-color: rgba(255, 255, 255, 0.1);
         color: #ffffff;
         cursor: pointer;
         padding: 0;
         flex-shrink: 0;
-        transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+        transition: background-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
       }
       .tt-clip-crop-action-btn[data-active="true"] {
-        color: #fe2c55;
-        background-color: rgba(254, 44, 85, 0.2);
-        border-color: rgba(254, 44, 85, 0.65);
+        color: #ffffff;
+        background-color: #fe2c55;
       }
       .tt-clip-crop-action-btn:disabled {
         opacity: 0.45;
@@ -1310,8 +1309,8 @@ export const ensureModalAnimationsStyle = (): void => {
         height: 38px;
         box-sizing: border-box;
         border-radius: 50%;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background-color: rgba(14, 14, 14, 0.72);
+        border: none;
+        background-color: rgba(255, 255, 255, 0.12);
         backdrop-filter: blur(8px);
         color: #ffffff;
         cursor: pointer;
@@ -1347,8 +1346,8 @@ export const ensureModalAnimationsStyle = (): void => {
         box-sizing: border-box;
         padding: 0;
         border-radius: 50%;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background-color: rgba(14, 14, 14, 0.76);
+        border: none;
+        background-color: rgba(255, 255, 255, 0.12);
         backdrop-filter: blur(8px);
         color: #ffffff;
         font-size: 11px;
@@ -1411,14 +1410,14 @@ export const ensureModalAnimationsStyle = (): void => {
         height: min(84vh, 600px);
         display: grid;
         grid-template-columns: minmax(0, 1fr) 276px;
-        background-color: #141417;
+        background-color: #252525;
         overflow: hidden;
         box-sizing: border-box;
       }
       .tt-clip-left-col {
         display: flex;
         flex-direction: column;
-        background-color: #0a0a0c;
+        background-color: #1b1b1b;
         min-width: 0;
         min-height: 0;
       }
