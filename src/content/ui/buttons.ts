@@ -836,10 +836,43 @@ const attachIndividualDownloadButton = (
   syncDownloadedBadge(parent, isTargetDownloaded());
 };
 
+let chatMediaObserver: IntersectionObserver | null = null;
+const observedChatTargets = new WeakMap<Element, ReturnType<typeof queryChatMediaTargets>[number]>();
+let latestOnAfterDownload: (() => void) | undefined;
+
+const ensureChatMediaObserver = (): IntersectionObserver | null => {
+  if (typeof IntersectionObserver === 'undefined') return null;
+  if (chatMediaObserver) return chatMediaObserver;
+  chatMediaObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const target = observedChatTargets.get(entry.target);
+        chatMediaObserver?.unobserve(entry.target);
+        if (target) {
+          attachIndividualDownloadButton(target, latestOnAfterDownload);
+        }
+      }
+    },
+    { rootMargin: '400px 0px' }
+  );
+  return chatMediaObserver;
+};
+
 export const addIndividualDownloadButtons = (onAfterDownload?: () => void): void => {
+  latestOnAfterDownload = onAfterDownload;
   const targets = queryChatMediaTargets();
+  const io = ensureChatMediaObserver();
+  if (!io) {
+    for (const target of targets) {
+      attachIndividualDownloadButton(target, onAfterDownload);
+    }
+    return;
+  }
   for (const target of targets) {
-    attachIndividualDownloadButton(target, onAfterDownload);
+    if (observedChatTargets.has(target.img)) continue;
+    observedChatTargets.set(target.img, target);
+    io.observe(target.img);
   }
 };
 

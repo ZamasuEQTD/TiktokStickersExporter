@@ -1394,6 +1394,7 @@ export const showCustomConfirm = async (
         const chevronEl = document.createElement('span');
         chevronEl.className = 'tt-accordion-chevron';
         chevronEl.dataset.expanded = 'true';
+        chevronEl.style.display = 'none';
         setElementSvg(chevronEl, SVG_CHEVRON_ACCORDION);
 
         const dateTitle = document.createElement('span');
