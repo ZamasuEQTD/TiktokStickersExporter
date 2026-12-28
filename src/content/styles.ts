@@ -299,10 +299,6 @@ export const ensureModalAnimationsStyle = (): void => {
           transform: scale(1.18);
           z-index: 20;
         }
-        .tt-sticker-grid-item:hover img,
-        .tt-sticker-grid-item:hover video {
-          box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
-        }
         .tt-sticker-grid-item.tt-sticker-expired:hover {
           transform: scale(1.05);
         }
