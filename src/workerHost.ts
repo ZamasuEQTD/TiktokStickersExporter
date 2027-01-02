@@ -32,6 +32,7 @@ interface HostJobMessage {
   audioFrames?: number;
   maxShortSide?: number | null;
   allowUpscale?: boolean;
+  fitSquare?: boolean;
   crop?: { x: number; y: number; w: number; h: number } | null;
 }
 
@@ -165,6 +166,7 @@ const pumpQueue = () => {
           audioFrames: job.audioFrames,
           maxShortSide: job.maxShortSide,
           allowUpscale: Boolean(job.allowUpscale),
+          fitSquare: Boolean(job.fitSquare),
           crop: job.crop ?? null,
         },
         transfers

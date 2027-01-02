@@ -244,6 +244,7 @@ export class ExtensionWorkerPool {
       fps?: number;
       maxShortSide?: number | null;
       allowUpscale?: boolean;
+      fitSquare?: boolean;
       crop?: { x: number; y: number; w: number; h: number } | null;
       onProgress?: (ratio: number) => void;
     }
@@ -261,6 +262,7 @@ export class ExtensionWorkerPool {
           fps: opts.fps,
           maxShortSide: opts.maxShortSide ?? null,
           allowUpscale: Boolean(opts.allowUpscale),
+          fitSquare: Boolean(opts.fitSquare),
           crop: opts.crop ?? null,
         },
         undefined,
@@ -282,6 +284,7 @@ export class ExtensionWorkerPool {
         fps: opts.fps,
         maxShortSide: opts.maxShortSide ?? null,
         allowUpscale: Boolean(opts.allowUpscale),
+        fitSquare: Boolean(opts.fitSquare),
         crop: opts.crop ?? null,
       },
       transferBuf,
@@ -299,6 +302,7 @@ export class ExtensionWorkerPool {
       audioPcm?: { planar: Float32Array; numberOfChannels: number; numberOfFrames: number } | null;
       maxShortSide?: number | null;
       allowUpscale?: boolean;
+      fitSquare?: boolean;
       crop?: { x: number; y: number; w: number; h: number } | null;
       onProgress?: (ratio: number) => void;
     }
@@ -323,6 +327,7 @@ export class ExtensionWorkerPool {
           audioFrames: pcm?.numberOfFrames,
           maxShortSide: opts.maxShortSide ?? null,
           allowUpscale: Boolean(opts.allowUpscale),
+          fitSquare: Boolean(opts.fitSquare),
           crop: opts.crop ?? null,
         },
         undefined,
@@ -353,6 +358,7 @@ export class ExtensionWorkerPool {
         audioFrames: pcm?.numberOfFrames,
         maxShortSide: opts.maxShortSide ?? null,
         allowUpscale: Boolean(opts.allowUpscale),
+        fitSquare: Boolean(opts.fitSquare),
         crop: opts.crop ?? null,
       },
       transferBuf,

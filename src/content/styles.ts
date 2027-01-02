@@ -14,6 +14,73 @@ export const ensureModalAnimationsStyle = (): void => {
         0% { background-color: rgba(254, 44, 85, 0.28); }
         100% { background-color: transparent; }
       }
+      .tt-review-checkbox {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 15px;
+        height: 15px;
+        border-radius: 4px;
+        border: none;
+        background-color: rgba(255, 255, 255, 0.12);
+        cursor: pointer;
+        position: relative;
+        transition: background-color 0.15s ease;
+        flex-shrink: 0;
+        margin: 0;
+      }
+      .tt-review-checkbox:checked {
+        background-color: #fe2c55;
+      }
+      .tt-review-checkbox:checked::after {
+        content: '';
+        position: absolute;
+        left: 4.5px;
+        top: 1.5px;
+        width: 4px;
+        height: 8px;
+        border: solid #ffffff;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+      .tt-settings-select,
+      .tt-settings-input {
+        width: 100%;
+        height: 36px;
+        padding: 0 11px;
+        border-radius: 8px;
+        border: none;
+        background-color: rgba(255, 255, 255, 0.07);
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 500;
+        outline: none;
+        box-sizing: border-box;
+        transition: background-color 0.15s ease;
+      }
+      .tt-settings-select {
+        cursor: pointer;
+      }
+      .tt-settings-select:hover,
+      .tt-settings-input:hover {
+        background-color: rgba(255, 255, 255, 0.1);
+      }
+      .tt-settings-select:focus,
+      .tt-settings-input:focus {
+        background-color: rgba(255, 255, 255, 0.12);
+      }
+      .tt-settings-select option {
+        background-color: #252525;
+        color: #ffffff;
+      }
+      .tt-settings-input::-webkit-inner-spin-button,
+      .tt-settings-input::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+      }
+      .tt-settings-input[type="number"] {
+        -moz-appearance: textfield;
+        padding-right: 26px;
+      }
       .tt-date-jump-highlight {
         border-radius: 8px;
         animation: ttDateFlash 1.2s ease-out;
@@ -655,44 +722,51 @@ export const ensureModalAnimationsStyle = (): void => {
       .tt-clip-segment-chip {
         display: inline-flex;
         align-items: center;
-        gap: 5px;
-        padding: 3px 8px;
-        border-radius: 7px;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background-color: rgba(255, 255, 255, 0.06);
-        color: rgba(255, 255, 255, 0.85);
+        gap: 6px;
+        height: 26px;
+        padding: 0 8px 0 10px;
+        border-radius: 6px;
+        border: none;
+        background-color: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.78);
         font-size: 11px;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
         cursor: pointer;
         flex-shrink: 0;
-        transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+        user-select: none;
+        transition: background-color 0.14s ease, color 0.14s ease;
       }
       .tt-clip-segment-chip:hover {
-        border-color: rgba(255, 255, 255, 0.35);
+        background-color: rgba(255, 255, 255, 0.14);
         color: #ffffff;
       }
       .tt-clip-segment-chip[data-selected="true"] {
-        border-color: #fe2c55;
-        background-color: rgba(254, 44, 85, 0.16);
+        background-color: rgba(254, 44, 85, 0.2);
         color: #ffffff;
       }
       .tt-clip-segment-clear {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
         margin-left: auto;
-        padding: 3px 8px;
-        border-radius: 7px;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background: transparent;
-        color: rgba(255, 255, 255, 0.65);
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 6px;
+        border: none;
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.72);
         font-size: 11px;
         font-weight: 600;
         cursor: pointer;
         white-space: nowrap;
         flex-shrink: 0;
+        user-select: none;
+        transition: background-color 0.14s ease, color 0.14s ease;
       }
       .tt-clip-segment-clear:hover {
-        border-color: #fe2c55;
+        background: rgba(254, 44, 85, 0.18);
         color: #fe2c55;
       }
       .tt-clip-split-group {
@@ -887,13 +961,16 @@ export const ensureModalAnimationsStyle = (): void => {
       }
       .tt-clip-popover-section {
         display: flex;
-        flex-direction: column;
-        gap: 5px;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
       }
       .tt-clip-popover-label {
-        font-size: 11px;
-        font-weight: 600;
-        color: rgba(255, 255, 255, 0.52);
+        font-size: 12.5px;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.62);
+        white-space: nowrap;
       }
       .tt-clip-preset-header {
         display: flex;
@@ -934,17 +1011,41 @@ export const ensureModalAnimationsStyle = (): void => {
         transform: scale(0.95);
       }
       .tt-clip-preset-btn[data-active="true"] {
-        background-color: #fe2c55;
+        background-color: rgba(254, 44, 85, 0.18);
+        color: #fe2c55;
+      }
+      .tt-clip-mode-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        user-select: none;
+      }
+      .tt-clip-mode-tab {
+        padding: 0 0 9px;
+        background: transparent;
+        border: none;
+        border-bottom: 2px solid transparent;
+        color: rgba(255, 255, 255, 0.48);
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: color 0.15s ease, border-color 0.15s ease;
+      }
+      .tt-clip-mode-tab:hover:not([data-selected="true"]) {
+        color: rgba(255, 255, 255, 0.85);
+      }
+      .tt-clip-mode-tab[data-selected="true"] {
         color: #ffffff;
+        border-bottom-color: #fe2c55;
       }
       .tt-clip-popover-grid {
-        display: grid;
+        display: inline-grid;
         grid-auto-flow: column;
-        grid-auto-columns: 1fr;
+        grid-auto-columns: auto;
         gap: 2px;
         padding: 3px;
         border-radius: 8px;
-        background-color: rgba(255, 255, 255, 0.07);
+        background-color: rgba(255, 255, 255, 0.06);
         user-select: none;
       }
       .tt-clip-popover-row {
@@ -983,7 +1084,7 @@ export const ensureModalAnimationsStyle = (): void => {
         color: #ffffff;
       }
       .tt-clip-format-btn[data-selected="true"] {
-        background-color: #fe2c55;
+        background-color: rgba(255, 255, 255, 0.16);
         color: #ffffff;
         font-weight: 700;
       }
@@ -993,15 +1094,17 @@ export const ensureModalAnimationsStyle = (): void => {
       }
       .tt-clip-sub-pill-btn {
         border: none;
-        border-radius: 5px;
-        padding: 3px 8px;
+        border-radius: 6px;
+        height: 28px;
+        padding: 0 10px;
         background-color: transparent;
-        color: rgba(255, 255, 255, 0.76);
-        font-size: 11px;
-        font-weight: 500;
+        color: rgba(255, 255, 255, 0.65);
+        font-size: 12px;
+        font-weight: 600;
         line-height: 1.25;
         cursor: pointer;
         white-space: nowrap;
+        user-select: none;
         transition: background-color 0.14s ease, color 0.14s ease;
       }
       .tt-clip-sub-pill-btn:hover:not(:disabled):not([data-selected="true"]) {
@@ -1009,7 +1112,7 @@ export const ensureModalAnimationsStyle = (): void => {
         color: #ffffff;
       }
       .tt-clip-sub-pill-btn[data-selected="true"] {
-        background-color: #fe2c55;
+        background-color: rgba(255, 255, 255, 0.16);
         color: #ffffff;
         font-weight: 700;
       }
@@ -1109,6 +1212,9 @@ export const ensureModalAnimationsStyle = (): void => {
       .tt-clip-crop-action-btn:disabled {
         opacity: 0.45;
         cursor: not-allowed;
+      }
+      [data-tt-cropping="true"] .tt-clip-stage-tools {
+        display: none !important;
       }
       @media (hover: hover) and (pointer: fine) {
         .tt-clip-crop-action-btn:hover:not(:disabled) {

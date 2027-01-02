@@ -13,6 +13,7 @@ import {
   removeDownloadHistoryItems,
 } from '../downloadHistory';
 import { getLang, t } from '../i18n';
+import { openStoreReviewPage } from '../reviewPrompt';
 import { ELEMENT_IDS } from '../selectors';
 import {
   getCachedSticker,
@@ -57,6 +58,8 @@ import {
   SVG_DOWNLOAD_MODAL,
   SVG_EXPIRED_BADGE,
   SVG_FILTER,
+  SVG_GEAR,
+  SVG_STAR,
   SVG_STICKY_GRID_SM,
   SVG_TRASH_BTN,
   SVG_ZIP_MODAL,
@@ -450,38 +453,6 @@ export const showDownloadHistoryModal = async (
 
       sideHeaderActions.appendChild(multiSelectToggleBtn);
 
-      if (callbacks.onOpenSettings) {
-        const gearBtn = document.createElement('button');
-        gearBtn.type = 'button';
-        gearBtn.title = t('settingsTitle');
-        gearBtn.setAttribute('aria-label', t('settingsTitle'));
-        gearBtn.textContent = '⚙';
-        gearBtn.style.width = '28px';
-        gearBtn.style.height = '28px';
-        gearBtn.style.borderRadius = '8px';
-        gearBtn.style.border = 'none';
-        gearBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
-        gearBtn.style.color = 'rgba(255, 255, 255, 0.85)';
-        gearBtn.style.fontSize = '14px';
-        gearBtn.style.cursor = 'pointer';
-        gearBtn.style.userSelect = 'none';
-        gearBtn.style.display = 'inline-flex';
-        gearBtn.style.alignItems = 'center';
-        gearBtn.style.justifyContent = 'center';
-        gearBtn.style.transition = 'background-color 0.15s ease';
-        gearBtn.addEventListener('mouseenter', () => {
-          gearBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.15)';
-        });
-        gearBtn.addEventListener('mouseleave', () => {
-          gearBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
-        });
-        gearBtn.onclick = () => {
-          closeModal(null);
-          callbacks.onOpenSettings?.();
-        };
-        sideHeaderActions.appendChild(gearBtn);
-      }
-
       sideHeader.appendChild(brandWrap);
       sideHeader.appendChild(sideHeaderActions);
       hubSidebar.appendChild(sideHeader);
@@ -495,6 +466,80 @@ export const showDownloadHistoryModal = async (
       hubNavList.style.flex = '1';
       hubNavList.style.minHeight = '0';
       hubSidebar.appendChild(hubNavList);
+
+      // Pinned bottom sidebar footer: [★ Rate] [⚙ Settings]
+      const sideFooter = document.createElement('div');
+      sideFooter.style.display = 'flex';
+      sideFooter.style.alignItems = 'center';
+      sideFooter.style.gap = '6px';
+      sideFooter.style.paddingTop = '8px';
+      sideFooter.style.flexShrink = '0';
+
+      const createFooterBtn = (
+        svgMarkup: string,
+        label: string,
+        isRate: boolean,
+        onClick: () => void
+      ): HTMLButtonElement => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        btn.style.flex = '1';
+        btn.style.height = '34px';
+        btn.style.padding = '0 10px';
+        btn.style.borderRadius = '8px';
+        btn.style.border = 'none';
+        btn.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+        btn.style.color = 'rgba(255, 255, 255, 0.72)';
+        btn.style.fontSize = '12px';
+        btn.style.fontWeight = '600';
+        btn.style.display = 'inline-flex';
+        btn.style.alignItems = 'center';
+        btn.style.justifyContent = 'center';
+        btn.style.gap = '6px';
+        btn.style.cursor = 'pointer';
+        btn.style.userSelect = 'none';
+        btn.style.whiteSpace = 'nowrap';
+        btn.style.transition = 'background-color 0.15s ease, color 0.15s ease';
+        const iconSpan = document.createElement('span');
+        iconSpan.style.display = 'inline-flex';
+        iconSpan.style.alignItems = 'center';
+        setElementSvg(iconSpan, svgMarkup);
+        const textSpan = document.createElement('span');
+        textSpan.textContent = label;
+        btn.appendChild(iconSpan);
+        btn.appendChild(textSpan);
+        btn.addEventListener('mouseenter', () => {
+          btn.style.backgroundColor = isRate
+            ? 'rgba(254, 44, 85, 0.16)'
+            : 'rgba(255, 255, 255, 0.12)';
+          btn.style.color = isRate ? '#fe2c55' : '#ffffff';
+        });
+        btn.addEventListener('mouseleave', () => {
+          btn.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
+          btn.style.color = 'rgba(255, 255, 255, 0.72)';
+        });
+        btn.onclick = onClick;
+        return btn;
+      };
+
+      const rateFooterBtn = createFooterBtn(SVG_STAR, t('rateBtnShort'), true, () => {
+        openStoreReviewPage();
+      });
+      rateFooterBtn.dataset.ttHubRateBtn = 'true';
+      sideFooter.appendChild(rateFooterBtn);
+
+      if (callbacks.onOpenSettings) {
+        const settingsFooterBtn = createFooterBtn(SVG_GEAR, t('settings'), false, () => {
+          closeModal(null);
+          callbacks.onOpenSettings?.();
+        });
+        settingsFooterBtn.dataset.ttHubSettingsBtn = 'true';
+        sideFooter.appendChild(settingsFooterBtn);
+      }
+
+      hubSidebar.appendChild(sideFooter);
 
       const hubMain = document.createElement('div');
       hubMain.style.display = 'flex';

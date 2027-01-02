@@ -45,6 +45,7 @@ export const showProgressModal = (
   let wasCancelled = false;
   let isClosed = false;
   let countdownTimer: ReturnType<typeof setInterval> | null = null;
+  let onCompleteClosed: (() => void) | null = null;
 
   const close = () => {
     if (isClosed) return;
@@ -56,6 +57,9 @@ export const showProgressModal = (
     if (overlay.parentElement) {
       overlay.parentElement.removeChild(overlay);
     }
+    const cb = onCompleteClosed;
+    onCompleteClosed = null;
+    cb?.();
   };
 
   const cancel = () => {
@@ -253,8 +257,9 @@ export const showProgressModal = (
       if (isClosed) return;
       statusEl.textContent = statusText;
     },
-    complete: (message: string) => {
+    complete: (message: string, onClosed?: () => void) => {
       if (isClosed) return;
+      onCompleteClosed = onClosed ?? null;
       barFill.style.width = '100%';
       percentEl.textContent = '100%';
       progressWrap.style.display = 'none';

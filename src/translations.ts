@@ -196,7 +196,13 @@ export const translations: Record<string, Record<string, string>> = {
     "filterMediaStatic": "Static",
     "hubFilterCreated": "Created",
     "hubSelectSources": "Select",
-    "badgeNew": "NEW"
+    "badgeNew": "NEW",
+    "rateBtnShort": "Rate",
+    "reviewPromptTitle": "Enjoying Sticky?",
+    "reviewPromptSubtitle": "If it's been helpful saving stickers, a quick rating helps us keep improving it.",
+    "reviewPromptRateBtn": "Rate extension",
+    "reviewPromptLaterBtn": "Maybe later",
+    "reviewPromptDontShow": "Don't show this again"
   },
   "es": {
     "appName": "Sticky: TikTok Sticker Downloader",
@@ -393,7 +399,13 @@ export const translations: Record<string, Record<string, string>> = {
     "filterMediaStatic": "Estáticos",
     "hubFilterCreated": "Creados",
     "hubSelectSources": "Seleccionar",
-    "badgeNew": "NUEVO"
+    "badgeNew": "NUEVO",
+    "rateBtnShort": "Calificar",
+    "reviewPromptTitle": "¿Te gusta Sticky?",
+    "reviewPromptSubtitle": "Si te resultó útil para guardar stickers, una reseña rápida nos ayuda a seguir mejorándola.",
+    "reviewPromptRateBtn": "Calificar extensión",
+    "reviewPromptLaterBtn": "Más tarde",
+    "reviewPromptDontShow": "No volver a mostrar"
   },
   "pt_BR": {
     "appName": "Sticky: TikTok Sticker Downloader",
@@ -590,7 +602,13 @@ export const translations: Record<string, Record<string, string>> = {
     "filterMediaStatic": "Estáticos",
     "hubFilterCreated": "Criados",
     "hubSelectSources": "Selecionar",
-    "badgeNew": "NOVO"
+    "badgeNew": "NOVO",
+    "rateBtnShort": "Avaliar",
+    "reviewPromptTitle": "Gostando do Sticky?",
+    "reviewPromptSubtitle": "Se ele ajudou você a salvar figurinhas, uma avaliação rápida nos ajuda a continuar melhorando.",
+    "reviewPromptRateBtn": "Avaliar extensão",
+    "reviewPromptLaterBtn": "Mais tarde",
+    "reviewPromptDontShow": "Não mostrar novamente"
   },
   "fr": {
     "appName": "Sticky: TikTok Sticker Downloader",
@@ -787,7 +805,13 @@ export const translations: Record<string, Record<string, string>> = {
     "filterMediaStatic": "Statiques",
     "hubFilterCreated": "Créés",
     "hubSelectSources": "Sélectionner",
-    "badgeNew": "NOUVEAU"
+    "badgeNew": "NOUVEAU",
+    "rateBtnShort": "Noter",
+    "reviewPromptTitle": "Vous aimez Sticky ?",
+    "reviewPromptSubtitle": "Si l'extension vous aide à enregistrer des stickers, un rapide avis nous aide à l'améliorer.",
+    "reviewPromptRateBtn": "Noter l'extension",
+    "reviewPromptLaterBtn": "Plus tard",
+    "reviewPromptDontShow": "Ne plus afficher"
   },
   "de": {
     "appName": "Sticky: TikTok Sticker Downloader",
@@ -984,7 +1008,13 @@ export const translations: Record<string, Record<string, string>> = {
     "filterMediaStatic": "Statisch",
     "hubFilterCreated": "Erstellt",
     "hubSelectSources": "Auswählen",
-    "badgeNew": "NEU"
+    "badgeNew": "NEU",
+    "rateBtnShort": "Bewerten",
+    "reviewPromptTitle": "Gefällt dir Sticky?",
+    "reviewPromptSubtitle": "Wenn dir Sticky beim Speichern von Stickern hilft, unterstützt uns eine kurze Bewertung sehr.",
+    "reviewPromptRateBtn": "Erweiterung bewerten",
+    "reviewPromptLaterBtn": "Später",
+    "reviewPromptDontShow": "Nicht mehr anzeigen"
   },
   "it": {
     "appName": "Sticky: TikTok Sticker Downloader",
@@ -1181,7 +1211,13 @@ export const translations: Record<string, Record<string, string>> = {
     "filterMediaStatic": "Statici",
     "hubFilterCreated": "Creati",
     "hubSelectSources": "Seleziona",
-    "badgeNew": "NUOVO"
+    "badgeNew": "NUOVO",
+    "rateBtnShort": "Valuta",
+    "reviewPromptTitle": "Ti piace Sticky?",
+    "reviewPromptSubtitle": "Se ti è utile per salvare sticker, una recensione veloce ci aiuta a continuare a migliorarla.",
+    "reviewPromptRateBtn": "Valuta estensione",
+    "reviewPromptLaterBtn": "Più tardi",
+    "reviewPromptDontShow": "Non mostrare più"
   },
   "ja": {
     "appName": "Sticky: TikTok Sticker Downloader",
@@ -1378,7 +1414,13 @@ export const translations: Record<string, Record<string, string>> = {
     "filterMediaStatic": "静止画",
     "hubFilterCreated": "作成済み",
     "hubSelectSources": "選択",
-    "badgeNew": "新着"
+    "badgeNew": "新着",
+    "rateBtnShort": "評価",
+    "reviewPromptTitle": "Sticky はいかがですか？",
+    "reviewPromptSubtitle": "ステッカーの保存に役立っていれば、簡単なレビューが改善の励みになります。",
+    "reviewPromptRateBtn": "拡張機能を評価",
+    "reviewPromptLaterBtn": "あとで",
+    "reviewPromptDontShow": "今後表示しない"
   },
   "ko": {
     "appName": "Sticky: TikTok Sticker Downloader",
@@ -1575,7 +1617,13 @@ export const translations: Record<string, Record<string, string>> = {
     "filterMediaStatic": "정지",
     "hubFilterCreated": "생성됨",
     "hubSelectSources": "선택",
-    "badgeNew": "신규"
+    "badgeNew": "신규",
+    "rateBtnShort": "평가",
+    "reviewPromptTitle": "Sticky가 마음에 드시나요?",
+    "reviewPromptSubtitle": "스티커 저장에 도움이 되었다면 짧은 리뷰가 개선에 큰 힘이 됩니다.",
+    "reviewPromptRateBtn": "확장 프로그램 평가",
+    "reviewPromptLaterBtn": "나중에",
+    "reviewPromptDontShow": "다시 표시하지 않기"
   },
   "zh_CN": {
     "appName": "Sticky: TikTok Sticker Downloader",
@@ -1772,6 +1820,12 @@ export const translations: Record<string, Record<string, string>> = {
     "filterMediaStatic": "静态",
     "hubFilterCreated": "已创建",
     "hubSelectSources": "选择",
-    "badgeNew": "新"
+    "badgeNew": "新",
+    "rateBtnShort": "评分",
+    "reviewPromptTitle": "喜欢 Sticky 吗？",
+    "reviewPromptSubtitle": "如果它帮你轻松保存了贴纸，简短的评价将帮助我们持续改进。",
+    "reviewPromptRateBtn": "为扩展评分",
+    "reviewPromptLaterBtn": "稍后再说",
+    "reviewPromptDontShow": "不再显示"
   }
 };

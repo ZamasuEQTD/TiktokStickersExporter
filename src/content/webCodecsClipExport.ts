@@ -71,6 +71,8 @@ export interface FastClipExportOptions {
   maxShortSide?: number | null;
   /** When true (platform sticker presets), allows upscaling smaller crops up to exact maxShortSide. */
   allowUpscale?: boolean;
+  /** When true (1:1 Fit preset), pads the scaled frame centered inside a square maxShortSide×maxShortSide canvas. */
+  fitSquare?: boolean;
   /** Optional normalized spatial crop rectangle (0..1). Null/undefined exports full frame. */
   crop?: NormalizedCropRect | null;
   /** Target GIF framerate (e.g. 8, 12, 15). */
@@ -122,6 +124,52 @@ export const computeSizeForShortSide = (
   const outW = Math.max(16, Math.round((w * scale) / 2) * 2);
   const outH = Math.max(16, Math.round((h * scale) / 2) * 2);
   return { width: outW, height: outH };
+};
+
+export interface OutputFrameLayout {
+  width: number;
+  height: number;
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
+  isLetterboxed: boolean;
+}
+
+/**
+ * Computes canvas dimensions and destination draw rect.
+ * When `fitSquare` is true with a valid `maxShortSide`, outputs an exact square
+ * (`side × side`) with the source contain-fitted and centered inside (transparent padding).
+ */
+export const computeOutputLayout = (
+  srcWidth: number,
+  srcHeight: number,
+  maxShortSide: number | null | undefined,
+  allowUpscale = false,
+  fitSquare = false
+): OutputFrameLayout => {
+  if (fitSquare && maxShortSide && maxShortSide > 0) {
+    const w = Math.max(16, Math.round(srcWidth || 576));
+    const h = Math.max(16, Math.round(srcHeight || 1024));
+    const side = Math.max(16, Math.round(maxShortSide / 2) * 2);
+    const scale = side / Math.max(w, h);
+    const dw = Math.max(1, Math.min(side, Math.round(w * scale)));
+    const dh = Math.max(1, Math.min(side, Math.round(h * scale)));
+    const dx = Math.round((side - dw) / 2);
+    const dy = Math.round((side - dh) / 2);
+    return {
+      width: side,
+      height: side,
+      dx,
+      dy,
+      dw,
+      dh,
+      isLetterboxed: dx > 0 || dy > 0 || dw < side || dh < side,
+    };
+  }
+
+  const { width, height } = computeSizeForShortSide(srcWidth, srcHeight, maxShortSide, allowUpscale);
+  return { width, height, dx: 0, dy: 0, dw: width, dh: height, isLetterboxed: false };
 };
 
 const defaultCreateCanvas = (width: number, height: number): Any2DCanvas => {
@@ -198,16 +246,27 @@ const drawFrameWithRotation = (
 const createFrameDrawer = (
   plan: Mp4VideoDecodePlan,
   cropBox: CropPixelBox,
-  outW: number,
-  outH: number,
+  layout: OutputFrameLayout,
   createCanvas: (w: number, h: number) => Any2DCanvas
 ): {
   drawTo: (ctx: Any2DContext, frame: VideoFrame) => void;
   dispose: () => void;
 } => {
+  const { width, height, dx, dy, dw, dh, isLetterboxed } = layout;
+
   if (!cropBox.isCropped) {
     return {
-      drawTo: (ctx, frame) => drawFrameWithRotation(ctx, frame, outW, outH, plan.rotationDeg),
+      drawTo: (ctx, frame) => {
+        if (isLetterboxed) {
+          ctx.clearRect(0, 0, width, height);
+          ctx.save();
+          ctx.translate(dx, dy);
+          drawFrameWithRotation(ctx, frame, dw, dh, plan.rotationDeg);
+          ctx.restore();
+          return;
+        }
+        drawFrameWithRotation(ctx, frame, dw, dh, plan.rotationDeg);
+      },
       dispose: () => undefined,
     };
   }
@@ -215,16 +274,19 @@ const createFrameDrawer = (
   if (plan.rotationDeg === 0) {
     return {
       drawTo: (ctx, frame) => {
+        if (isLetterboxed) {
+          ctx.clearRect(0, 0, width, height);
+        }
         ctx.drawImage(
           frame as unknown as CanvasImageSource,
           cropBox.sx,
           cropBox.sy,
           cropBox.sw,
           cropBox.sh,
-          0,
-          0,
-          outW,
-          outH
+          dx,
+          dy,
+          dw,
+          dh
         );
       },
       dispose: () => undefined,
@@ -236,8 +298,18 @@ const createFrameDrawer = (
   const rotCtx = rotCanvas.getContext('2d') as Any2DContext | null;
   return {
     drawTo: (ctx, frame) => {
+      if (isLetterboxed) {
+        ctx.clearRect(0, 0, width, height);
+      }
       if (!rotCtx) {
-        drawFrameWithRotation(ctx, frame, outW, outH, plan.rotationDeg);
+        if (isLetterboxed) {
+          ctx.save();
+          ctx.translate(dx, dy);
+          drawFrameWithRotation(ctx, frame, dw, dh, plan.rotationDeg);
+          ctx.restore();
+        } else {
+          drawFrameWithRotation(ctx, frame, dw, dh, plan.rotationDeg);
+        }
         return;
       }
       drawFrameWithRotation(rotCtx, frame, plan.displayWidth, plan.displayHeight, plan.rotationDeg);
@@ -247,10 +319,10 @@ const createFrameDrawer = (
         cropBox.sy,
         cropBox.sw,
         cropBox.sh,
-        0,
-        0,
-        outW,
-        outH
+        dx,
+        dy,
+        dw,
+        dh
       );
     },
     dispose: () => {
@@ -648,12 +720,14 @@ export const tryEncodeVideoRangeToGifBytesWebCodecs = async (
     segs.reduce((acc, s) => acc + Math.max(0, s.end - s.start), 0)
   );
   const cropBox = resolveCropPixelBox(plan.displayWidth, plan.displayHeight, options.crop);
-  const { width, height } = computeSizeForShortSide(
+  const layout = computeOutputLayout(
     cropBox.sw,
     cropBox.sh,
     options.maxShortSide,
-    Boolean(options.allowUpscale)
+    Boolean(options.allowUpscale),
+    Boolean(options.fitSquare)
   );
+  const { width, height } = layout;
   const pixelCount = width * height;
   const targetFps = Math.max(5, Math.min(30, Math.round(options.fps || DEFAULT_GIF_FPS)));
   const targetFrames = Math.max(
@@ -669,7 +743,7 @@ export const tryEncodeVideoRangeToGifBytesWebCodecs = async (
   if (!ctx) return null;
 
   const activePlan = plan;
-  const frameDrawer = createFrameDrawer(activePlan, cropBox, width, height, createCanvas);
+  const frameDrawer = createFrameDrawer(activePlan, cropBox, layout, createCanvas);
   let sampleDecoder: VideoDecoder | null = null;
   let streamDecoder: VideoDecoder | null = null;
 
@@ -704,6 +778,7 @@ export const tryEncodeVideoRangeToGifBytesWebCodecs = async (
           const stride = Math.max(1, Math.floor(pixelCount / samplePerFrame));
           for (let p = 0; p < pixelCount && samplePos + 4 <= sampleBuf.length; p += stride) {
             const off = p * 4;
+            if (layout.isLetterboxed && rgba[off + 3] < 128) continue;
             sampleBuf[samplePos++] = rgba[off];
             sampleBuf[samplePos++] = rgba[off + 1];
             sampleBuf[samplePos++] = rgba[off + 2];
@@ -800,25 +875,30 @@ export const tryEncodeVideoRangeToGifBytesWebCodecs = async (
           for (let y = 0; y < height; y++) {
             for (let x = 0; x < width; x++, p++) {
               const c = src32[p];
-              const r = c & 0xff;
-              const g = (c >>> 8) & 0xff;
-              const b = (c >>> 16) & 0xff;
-              const key = ((r >> 4) << 8) | (g & 0xf0) | (b >> 4);
-              let idx = lut[key];
-              if (idx < 0) {
-                let best = 0;
-                let bestDist = 0x7fffffff;
-                for (let k = 0; k < palLen; k++) {
-                  const dr = r - palR[k];
-                  const dg = g - palG[k];
-                  const db = b - palB[k];
-                  const dist = dr * dr + dg * dg + db * db;
-                  if (dist < bestDist) {
-                    bestDist = dist;
-                    best = k;
+              let idx: number;
+              if (layout.isLetterboxed && (c >>> 24) < 128) {
+                idx = transparentIndex;
+              } else {
+                const r = c & 0xff;
+                const g = (c >>> 8) & 0xff;
+                const b = (c >>> 16) & 0xff;
+                const key = ((r >> 4) << 8) | (g & 0xf0) | (b >> 4);
+                idx = lut[key];
+                if (idx < 0) {
+                  let best = 0;
+                  let bestDist = 0x7fffffff;
+                  for (let k = 0; k < palLen; k++) {
+                    const dr = r - palR[k];
+                    const dg = g - palG[k];
+                    const db = b - palB[k];
+                    const dist = dr * dr + dg * dg + db * db;
+                    if (dist < bestDist) {
+                      bestDist = dist;
+                      best = k;
+                    }
                   }
+                  idx = lut[key] = best;
                 }
-                idx = lut[key] = best;
               }
               currIdx[p] = idx;
               if (emittedFrames > 0 && idx !== prevIdx[p]) {
@@ -838,7 +918,7 @@ export const tryEncodeVideoRangeToGifBytesWebCodecs = async (
               width,
               height,
               delayMs,
-              transparent: false,
+              transparent: layout.isLetterboxed,
               transparentIndex,
               dispose: 1,
             });
@@ -997,14 +1077,21 @@ export const tryExportResizedMp4WebCodecs = async (
   if (!plan || plan.samples.length === 0) return null;
 
   const cropBox = resolveCropPixelBox(plan.displayWidth, plan.displayHeight, normCrop);
-  const { width: outW, height: outH } = computeSizeForShortSide(
+  const layout = computeOutputLayout(
     cropBox.sw,
     cropBox.sh,
     maxShortSide,
-    Boolean(options.allowUpscale)
+    Boolean(options.allowUpscale),
+    Boolean(options.fitSquare)
   );
-  // If neither cropping nor downscaling, caller can use instant lossless trim instead
-  if (!cropBox.isCropped && outW >= plan.displayWidth && outH >= plan.displayHeight) {
+  const { width: outW, height: outH } = layout;
+  // If neither cropping, letterboxing, nor downscaling, caller can use instant lossless trim instead
+  if (
+    !cropBox.isCropped &&
+    !layout.isLetterboxed &&
+    outW >= plan.displayWidth &&
+    outH >= plan.displayHeight
+  ) {
     return null;
   }
 
@@ -1020,7 +1107,7 @@ export const tryExportResizedMp4WebCodecs = async (
   const canvas = defaultCreateCanvas(outW, outH);
   const ctx = canvas.getContext('2d') as Any2DContext | null;
   if (!ctx) return null;
-  const frameDrawer = createFrameDrawer(activePlan, cropBox, outW, outH, defaultCreateCanvas);
+  const frameDrawer = createFrameDrawer(activePlan, cropBox, layout, defaultCreateCanvas);
 
   let videoDecoder: VideoDecoder | null = null;
   let videoEncoder: VideoEncoder | null = null;
@@ -1255,12 +1342,14 @@ export const tryEncodeVideoRangeToWebmBytesWebCodecs = async (
   if (!decoderConfig) return null;
 
   const cropBox = resolveCropPixelBox(plan.displayWidth, plan.displayHeight, crop);
-  const { width: outW, height: outH } = computeSizeForShortSide(
+  const layout = computeOutputLayout(
     cropBox.sw,
     cropBox.sh,
     maxShortSide,
-    Boolean(options.allowUpscale)
+    Boolean(options.allowUpscale),
+    Boolean(options.fitSquare)
   );
+  const { width: outW, height: outH } = layout;
   const videoBitrate = Math.max(900_000, Math.min(5_000_000, outW * outH * 4));
   const videoEncChoice = await probeWebmVideoEncoderConfig(outW, outH, videoBitrate);
   if (!videoEncChoice) return null;
@@ -1311,6 +1400,7 @@ export const tryEncodeVideoRangeToWebmBytesWebCodecs = async (
   const activePlan = plan;
   const needsCanvasTransform =
     cropBox.isCropped ||
+    layout.isLetterboxed ||
     activePlan.rotationDeg !== 0 ||
     outW !== activePlan.codedWidth ||
     outH !== activePlan.codedHeight;
@@ -1318,7 +1408,7 @@ export const tryEncodeVideoRangeToWebmBytesWebCodecs = async (
   let canvas: Any2DCanvas | null = null;
   let ctx: Any2DContext | null = null;
   const frameDrawer = needsCanvasTransform
-    ? createFrameDrawer(activePlan, cropBox, outW, outH, createCanvas)
+    ? createFrameDrawer(activePlan, cropBox, layout, createCanvas)
     : null;
   if (needsCanvasTransform) {
     canvas = createCanvas(outW, outH);

@@ -15,6 +15,7 @@ import {
   recordDownloadHistory,
 } from './downloadHistory';
 import { t } from './i18n';
+import { recordDownloadForReviewPrompt } from './reviewPrompt';
 import { runtimeState } from './state';
 import {
   getCachedSticker,
@@ -24,6 +25,7 @@ import {
 import { getDefaultDownloadFormatConfig, getDelay, markAsDownloaded } from './storage';
 import type { DownloadAction, DownloadFormatConfig, DownloadHistoryContext } from './types';
 import { showProgressModal } from './ui/progressModal';
+import { showReviewPromptModal } from './ui/reviewPromptModal';
 import { ExtensionWorkerPool } from './workerPool';
 
 export const getExtension = (res: Response): string => {
@@ -441,10 +443,12 @@ export const executeDownload = async (
           );
 
           callbacks.onRefreshUI();
+          const shouldAskReview = recordDownloadForReviewPrompt('pack');
           progressModal.complete(
             failedCount > 0
               ? t('completedZipPartial', { skipped: failedCount })
-              : t('completedZip')
+              : t('completedZip'),
+            shouldAskReview ? () => showReviewPromptModal() : undefined
           );
         } catch (err: unknown) {
           console.error('Error al generar el ZIP:', err);
@@ -532,10 +536,12 @@ export const executeDownload = async (
         progressModal.close();
         alert(t('expiredDownloadFailed'));
       } else {
+        const shouldAskReview = downloadedCount > 0 && recordDownloadForReviewPrompt('pack');
         progressModal.complete(
           failedCount > 0
             ? t('completedSeqPartial', { skipped: failedCount })
-            : t('completedSeq')
+            : t('completedSeq'),
+          shouldAskReview ? () => showReviewPromptModal() : undefined
         );
       }
     }

@@ -4,7 +4,7 @@ import { FastGifWriter, type GifRgbColor } from './gifWriter';
 import { trimMp4Bytes } from './mp4Trimmer';
 import type { LoadedClipVideo } from './videoSource';
 import {
-  computeSizeForShortSide,
+  computeOutputLayout,
   decodeMp4AudioSegmentAt48kHz,
   normalizeCropRect,
   normalizeTimeSegments,
@@ -28,6 +28,8 @@ export interface FrameExportOptions {
   maxShortSide?: number | null;
   /** When true (platform presets), scales up smaller crops to exact maxShortSide. */
   allowUpscale?: boolean;
+  /** When true (1:1 Fit preset), pads the scaled image centered inside a square maxShortSide×maxShortSide canvas. */
+  fitSquare?: boolean;
   /** Optional normalized spatial crop rectangle (0..1). Null/undefined keeps full video frame. */
   crop?: NormalizedCropRect | null;
 }
@@ -49,6 +51,8 @@ export interface ClipExportOptions {
   maxShortSide?: number | null;
   /** When true (platform presets), scales up smaller crops to exact maxShortSide. */
   allowUpscale?: boolean;
+  /** When true (1:1 Fit preset), pads the scaled image centered inside a square maxShortSide×maxShortSide canvas. */
+  fitSquare?: boolean;
   /** Optional normalized spatial crop rectangle (0..1). Null/undefined keeps full video frame. */
   crop?: NormalizedCropRect | null;
   /** Target GIF framerate (e.g. 8, 12, 15). */
@@ -323,12 +327,14 @@ const exportVideoRangeToWebm = async (
   const srcW = video.videoWidth || loaded.width;
   const srcH = video.videoHeight || loaded.height;
   const cropBox = resolveCropPixelBox(srcW, srcH, options.crop);
-  const { width, height } = computeSizeForShortSide(
+  const layout = computeOutputLayout(
     cropBox.sw,
     cropBox.sh,
     options.maxShortSide,
-    Boolean(options.allowUpscale)
+    Boolean(options.allowUpscale),
+    Boolean(options.fitSquare)
   );
+  const { width, height, dx, dy, dw, dh, isLetterboxed } = layout;
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -343,10 +349,13 @@ const exportVideoRangeToWebm = async (
     throw new Error('Failed to initialize 2D canvas for WebM export');
   }
   const drawCroppedVideo = () => {
+    if (isLetterboxed) {
+      ctx.clearRect(0, 0, width, height);
+    }
     if (cropBox.isCropped) {
-      ctx.drawImage(video, cropBox.sx, cropBox.sy, cropBox.sw, cropBox.sh, 0, 0, width, height);
+      ctx.drawImage(video, cropBox.sx, cropBox.sy, cropBox.sw, cropBox.sh, dx, dy, dw, dh);
     } else {
-      ctx.drawImage(video, 0, 0, width, height);
+      ctx.drawImage(video, dx, dy, dw, dh);
     }
   };
 
@@ -845,6 +854,7 @@ const tryExportGifInExtensionWorker = async (
       fps: options.fps,
       maxShortSide: options.maxShortSide ?? null,
       allowUpscale: Boolean(options.allowUpscale),
+      fitSquare: Boolean(options.fitSquare),
       crop: options.crop ?? null,
       onProgress: options.onProgress,
     });
@@ -889,12 +899,14 @@ const tryExportVideoRangeToGifPlaybackCapture = async (
   const srcW = video.videoWidth || loaded.width;
   const srcH = video.videoHeight || loaded.height;
   const cropBox = resolveCropPixelBox(srcW, srcH, options.crop);
-  const { width, height } = computeSizeForShortSide(
+  const layout = computeOutputLayout(
     cropBox.sw,
     cropBox.sh,
     options.maxShortSide,
-    Boolean(options.allowUpscale)
+    Boolean(options.allowUpscale),
+    Boolean(options.fitSquare)
   );
+  const { width, height, dx, dy, dw, dh, isLetterboxed } = layout;
 
   const targetFps = Math.max(5, Math.min(30, Math.round(options.fps || DEFAULT_GIF_FPS)));
   const targetFrames = Math.max(
@@ -914,10 +926,13 @@ const tryExportVideoRangeToGifPlaybackCapture = async (
     return null;
   }
   const drawCroppedVideo = () => {
+    if (isLetterboxed) {
+      ctx.clearRect(0, 0, width, height);
+    }
     if (cropBox.isCropped) {
-      ctx.drawImage(video, cropBox.sx, cropBox.sy, cropBox.sw, cropBox.sh, 0, 0, width, height);
+      ctx.drawImage(video, cropBox.sx, cropBox.sy, cropBox.sw, cropBox.sh, dx, dy, dw, dh);
     } else {
-      ctx.drawImage(video, 0, 0, width, height);
+      ctx.drawImage(video, dx, dy, dw, dh);
     }
   };
 
@@ -1081,12 +1096,14 @@ const exportVideoRangeToGifSeekFallback = async (
   const srcW = video.videoWidth || loaded.width;
   const srcH = video.videoHeight || loaded.height;
   const cropBox = resolveCropPixelBox(srcW, srcH, options.crop);
-  const { width, height } = computeSizeForShortSide(
+  const layout = computeOutputLayout(
     cropBox.sw,
     cropBox.sh,
     options.maxShortSide,
-    Boolean(options.allowUpscale)
+    Boolean(options.allowUpscale),
+    Boolean(options.fitSquare)
   );
+  const { width, height, dx, dy, dw, dh, isLetterboxed } = layout;
 
   const targetFps = Math.max(5, Math.min(30, Math.round(options.fps || DEFAULT_GIF_FPS)));
   const targetFrames = Math.max(
@@ -1106,10 +1123,13 @@ const exportVideoRangeToGifSeekFallback = async (
     throw new Error('Failed to initialize 2D canvas for GIF export');
   }
   const drawCroppedVideo = () => {
+    if (isLetterboxed) {
+      ctx.clearRect(0, 0, width, height);
+    }
     if (cropBox.isCropped) {
-      ctx.drawImage(video, cropBox.sx, cropBox.sy, cropBox.sw, cropBox.sh, 0, 0, width, height);
+      ctx.drawImage(video, cropBox.sx, cropBox.sy, cropBox.sw, cropBox.sh, dx, dy, dw, dh);
     } else {
-      ctx.drawImage(video, 0, 0, width, height);
+      ctx.drawImage(video, dx, dy, dw, dh);
     }
   };
 
@@ -1210,7 +1230,12 @@ export const exportTrimmedVideoClip = async (
       throw new Error('MP4_STREAM_UNAVAILABLE');
     }
     const hasMultiSegments = Boolean(options.segments && options.segments.length > 1);
-    if (hasMultiSegments || normCrop || (options.maxShortSide && options.maxShortSide > 0)) {
+    if (
+      hasMultiSegments ||
+      normCrop ||
+      options.fitSquare ||
+      (options.maxShortSide && options.maxShortSide > 0)
+    ) {
       const transcodedBlob = await tryExportResizedMp4WebCodecs(loaded.mp4Bytes, {
         startSec: options.startSec,
         endSec: options.endSec,
@@ -1218,6 +1243,7 @@ export const exportTrimmedVideoClip = async (
         includeAudio: !hasMultiSegments && options.includeAudio && loaded.hasAudio,
         maxShortSide: options.maxShortSide,
         allowUpscale: Boolean(options.allowUpscale),
+        fitSquare: Boolean(options.fitSquare),
         crop: normCrop,
         onProgress: options.onProgress,
         shouldCancel: options.shouldCancel,
@@ -1278,6 +1304,7 @@ export const exportTrimmedVideoClip = async (
               audioPcm,
               maxShortSide: options.maxShortSide ?? null,
               allowUpscale: Boolean(options.allowUpscale),
+              fitSquare: Boolean(options.fitSquare),
               crop: normCrop,
               onProgress: options.onProgress,
             });
@@ -1310,6 +1337,7 @@ export const exportTrimmedVideoClip = async (
         includeAudio: wantAudio,
         maxShortSide: options.maxShortSide ?? null,
         allowUpscale: Boolean(options.allowUpscale),
+        fitSquare: Boolean(options.fitSquare),
         crop: normCrop,
         onProgress: options.onProgress,
         shouldCancel: options.shouldCancel,
@@ -1347,6 +1375,7 @@ export const exportTrimmedVideoClip = async (
       fps: options.fps,
       maxShortSide: options.maxShortSide ?? null,
       allowUpscale: Boolean(options.allowUpscale),
+      fitSquare: Boolean(options.fitSquare),
       crop: normCrop,
       onProgress: options.onProgress,
       shouldCancel: options.shouldCancel,
@@ -1417,12 +1446,14 @@ export const exportVideoFrameImage = async (
   }
 
   const cropBox = resolveCropPixelBox(srcW, srcH, normCrop);
-  const { width, height } = computeSizeForShortSide(
+  const layout = computeOutputLayout(
     cropBox.sw,
     cropBox.sh,
     options.maxShortSide,
-    Boolean(options.allowUpscale)
+    Boolean(options.allowUpscale),
+    Boolean(options.fitSquare)
   );
+  const { width, height, dx, dy, dw, dh, isLetterboxed } = layout;
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -1433,10 +1464,18 @@ export const exportVideoFrameImage = async (
   }
 
   try {
+    if (isLetterboxed) {
+      if (options.format === 'jpg') {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, width, height);
+      } else {
+        ctx.clearRect(0, 0, width, height);
+      }
+    }
     if (cropBox.isCropped) {
-      ctx.drawImage(sourceEl, cropBox.sx, cropBox.sy, cropBox.sw, cropBox.sh, 0, 0, width, height);
+      ctx.drawImage(sourceEl, cropBox.sx, cropBox.sy, cropBox.sw, cropBox.sh, dx, dy, dw, dh);
     } else {
-      ctx.drawImage(sourceEl, 0, 0, width, height);
+      ctx.drawImage(sourceEl, dx, dy, dw, dh);
     }
 
     let finalExt: FrameOutputFormat = options.format;

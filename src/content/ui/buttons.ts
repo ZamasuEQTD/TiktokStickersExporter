@@ -23,6 +23,7 @@ import {
   type DetectedMediaSource,
   type DetectedMediaTarget,
 } from '../mediaDetect';
+import { recordDownloadForReviewPrompt } from '../reviewPrompt';
 import { CSS_CLASSES, ELEMENT_IDS } from '../selectors';
 import { runtimeState } from '../state';
 import {
@@ -37,6 +38,7 @@ import {
   syncHeaderAndConversationCards,
 } from '../styles';
 import type { DownloadFormatConfig } from '../types';
+import { showReviewPromptModal } from './reviewPromptModal';
 import {
   getCheckmarkSvg,
   getDownloadIconSvg,
@@ -57,6 +59,7 @@ const syncDownloadedBadge = (parent: HTMLElement | null, isDone: boolean): void 
     if (badge) badge.remove();
     return;
   }
+  const isMobile = isMobileDevice();
   if (!badge) {
     badge = document.createElement('div');
     badge.dataset.role = 'downloaded-badge';
@@ -67,16 +70,28 @@ const syncDownloadedBadge = (parent: HTMLElement | null, isDone: boolean): void 
     badge.style.width = '22px';
     badge.style.height = '22px';
     badge.style.borderRadius = '50%';
-    badge.style.backgroundColor = 'rgba(18, 18, 22, 0.86)';
-    badge.style.border = '1.5px solid #2ed573';
+    badge.style.backgroundColor = '#fe2c55';
+    badge.style.border = 'none';
     badge.style.display = 'flex';
     badge.style.alignItems = 'center';
     badge.style.justifyContent = 'center';
-    badge.style.boxShadow = '0 2px 6px rgba(0, 0, 0, 0.5)';
+    badge.style.boxShadow = '0 2px 6px rgba(0, 0, 0, 0.35)';
     badge.style.pointerEvents = 'none';
     badge.style.zIndex = '24';
+    badge.style.transition = 'opacity 0.15s ease';
     setElementSvg(badge, getCheckmarkSvg(12, 3));
+    const checkSvg = badge.querySelector('svg');
+    if (checkSvg) {
+      checkSvg.setAttribute('stroke', '#ffffff');
+    }
     parent.appendChild(badge);
+  }
+  if (!isMobile) {
+    const indivBtn = parent.querySelector(`:scope > .${CSS_CLASSES.indivButton}`) as HTMLElement | null;
+    const isVisible = indivBtn ? indivBtn.style.opacity !== '0' : false;
+    badge.style.opacity = isVisible ? '1' : '0';
+  } else {
+    badge.style.opacity = '1';
   }
 };
 
@@ -497,12 +512,17 @@ const attachIndividualDownloadButton = (
 
   const syncDesktopBtnVisibility = () => {
     if (isMobile) return;
-    if (isMediaHovered || isBtnHovered || isPopoverOpenForBtn || isBusy) {
+    const visible = isMediaHovered || isBtnHovered || isPopoverOpenForBtn || isBusy;
+    if (visible) {
       btn.style.opacity = isBusy ? '0.55' : '1';
       btn.style.pointerEvents = 'auto';
     } else {
       btn.style.opacity = '0';
       btn.style.pointerEvents = 'none';
+    }
+    const badge = parent.querySelector(':scope > [data-role="downloaded-badge"]') as HTMLElement | null;
+    if (badge) {
+      badge.style.opacity = visible ? '1' : '0';
     }
   };
 
@@ -573,6 +593,9 @@ const attachIndividualDownloadButton = (
       ]);
       updateIndivButtonVisual(btn, true);
       onAfterDownload?.();
+      if (recordDownloadForReviewPrompt('single')) {
+        showReviewPromptModal();
+      }
     } catch {
       console.error('Error al descargar el elemento:', usedUrl);
       alert(t('expiredDownloadFailed'));
@@ -835,6 +858,17 @@ const attachIndividualDownloadButton = (
 
   parent.appendChild(btn);
   syncDownloadedBadge(parent, isTargetDownloaded());
+  if (!isMobile) {
+    try {
+      if (htmlImg.matches(':hover') || parent.matches(':hover')) {
+        isMediaHovered = true;
+        syncIndivButtonPosition(btn, parent, htmlImg, false);
+        syncDesktopBtnVisibility();
+      }
+    } catch {
+      // Ignore :hover pseudo-selector errors in non-browser DOMs
+    }
+  }
 };
 
 let chatMediaObserver: IntersectionObserver | null = null;

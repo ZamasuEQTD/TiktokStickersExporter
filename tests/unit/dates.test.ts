@@ -60,12 +60,12 @@ describe('dates module', () => {
     expect(formatDateToCalendarString(oct20, 'en')).toBe('October 20, 2026');
     expect(formatDateToCalendarString(oct20, 'es')).toBe('20 de octubre de 2026');
 
-    expect(getDisplayDateTitle('October 20, 2026', 'en')).toBe('Today (October 20)');
+    expect(getDisplayDateTitle('October 20, 2026', 'en')).toBe('October 20');
     expect(getDisplayDateTitle('October 15, 2026', 'en')).toBe('October 15');
     expect(getDisplayDateTitle('October 15, 2025', 'en')).toBe('October 15, 2025');
 
     localStorage.setItem(STORAGE_KEYS.language, 'es');
-    expect(getDisplayDateTitle('20 de octubre de 2026', 'es')).toBe('Hoy (20 de octubre)');
+    expect(getDisplayDateTitle('20 de octubre de 2026', 'es')).toBe('20 de octubre');
     expect(getDisplayDateTitle('15 de octubre de 2026', 'es')).toBe('15 de octubre');
   });
 

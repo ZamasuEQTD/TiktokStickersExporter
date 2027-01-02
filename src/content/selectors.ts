@@ -17,6 +17,7 @@ export const STORAGE_KEYS = {
   legacyRedirectShown: 'tt_stickers_redirect_dialog_shown',
   seenHubNewBadge: 'sticky-seen-v2-hub-badge',
   seenClipperNewBadge: 'sticky-seen-v2-clipper-badge',
+  reviewPromptState: 'sticky-review-prompt-v1',
 } as const;
 
 export const ELEMENT_IDS = {
@@ -41,6 +42,7 @@ export const ELEMENT_IDS = {
   mobileHistoryButton: 'tiktok-stickers-exporter-mobile-history-btn',
   historyModalOverlay: 'tt-download-history-overlay',
   videoClipperOverlay: 'tt-video-clipper-overlay',
+  reviewPromptOverlay: 'tt-review-prompt-overlay',
 } as const;
 
 export const CSS_CLASSES = {

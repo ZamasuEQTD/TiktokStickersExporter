@@ -26,6 +26,7 @@ interface GifWorkerJob {
   audioFrames?: number;
   maxShortSide?: number | null;
   allowUpscale?: boolean;
+  fitSquare?: boolean;
   crop?: NormalizedCropRect | null;
 }
 
@@ -140,6 +141,7 @@ workerSelf.onmessage = async (event: MessageEvent<GifWorkerJob>) => {
         fps: job.fps,
         maxShortSide: job.maxShortSide ?? null,
         allowUpscale: Boolean(job.allowUpscale),
+        fitSquare: Boolean(job.fitSquare),
         crop: job.crop ?? null,
         createCanvas: (w, h) => new OffscreenCanvas(w, h),
         yieldToMain: false,
@@ -196,6 +198,7 @@ workerSelf.onmessage = async (event: MessageEvent<GifWorkerJob>) => {
         predecodedAudio,
         maxShortSide: job.maxShortSide ?? null,
         allowUpscale: Boolean(job.allowUpscale),
+        fitSquare: Boolean(job.fitSquare),
         crop: job.crop ?? null,
         createCanvas: (w, h) => new OffscreenCanvas(w, h),
         yieldToMain: false,

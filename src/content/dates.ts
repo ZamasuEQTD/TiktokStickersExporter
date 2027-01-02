@@ -343,14 +343,6 @@ export const getDisplayDateTitle = (dateKey: string, lang: SupportedLang): strin
     }
   }
 
-  if (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  ) {
-    return `${t('today')} (${formattedDate})`;
-  }
-
   return formattedDate;
 };
 

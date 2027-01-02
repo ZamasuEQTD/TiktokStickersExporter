@@ -1,6 +1,7 @@
 import { recordDownloadHistory } from '../downloadHistory';
 import { triggerBlobDownload } from '../downloader';
 import { t } from '../i18n';
+import { recordDownloadForReviewPrompt } from '../reviewPrompt';
 import { ELEMENT_IDS } from '../selectors';
 import { ensureModalAnimationsStyle, ensureScannerSpinStyle } from '../styles';
 import {
@@ -41,10 +42,13 @@ import {
   SVG_PRESET_WHATSAPP,
   SVG_SCISSORS,
   SVG_SPINNER,
+  SVG_STEP_BACK,
+  SVG_STEP_FORWARD,
   SVG_VOLUME_OFF,
   SVG_VOLUME_ON,
 } from './icons';
 import { applyFixedViewportOverlay } from './primitives';
+import { showReviewPromptModal } from './reviewPromptModal';
 
 let activeCloseClipper: (() => void) | null = null;
 
@@ -139,6 +143,9 @@ export const showVideoClipperModal = (
   type CropAspectMode = 'free' | '1:1' | '4:5' | '9:16';
   let editorMode: EditorMode = 'animated';
   let activePreset: StickerPreset = 'none';
+  let presetFraming: 'fill' | 'fit' = 'fill';
+  let framingSectionEl: HTMLDivElement | null = null;
+  let framingBtns: Partial<Record<'fill' | 'fit', HTMLButtonElement>> = {};
   let isSettingsOpen = false;
 
   let durationSec = 0;
@@ -297,6 +304,21 @@ export const showVideoClipperModal = (
         e.stopPropagation();
         void switchCarouselPhoto(currentPhotoIndex + 1);
       }
+    } else if (!isPhotoOnlyPost && !isExporting && previewVideo && durationSec > 0) {
+      const target = e.target as HTMLElement | null;
+      const isSliderTarget =
+        target && (target.getAttribute('role') === 'slider' || target.tagName === 'INPUT');
+      if (!isSliderTarget) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          e.stopPropagation();
+          stepFrame(e.shiftKey ? -5 : -1);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          e.stopPropagation();
+          stepFrame(e.shiftKey ? 5 : 1);
+        }
+      }
     }
   };
 
@@ -402,6 +424,8 @@ export const showVideoClipperModal = (
   let carouselPrevBtn: HTMLButtonElement | null = null;
   let carouselNextBtn: HTMLButtonElement | null = null;
   let playBtn: HTMLButtonElement | null = null;
+  let prevFrameBtn: HTMLButtonElement | null = null;
+  let nextFrameBtn: HTMLButtonElement | null = null;
   let mutePreviewBtn: HTMLButtonElement | null = null;
   let cropBtn: HTMLButtonElement | null = null;
   let cropPreviewLayerEl: HTMLDivElement | null = null;
@@ -410,8 +434,7 @@ export const showVideoClipperModal = (
   let cropBoxEl: HTMLDivElement | null = null;
   let cropHudEl: HTMLDivElement | null = null;
   let cropSquareBtn: HTMLButtonElement | null = null;
-  let crop45Btn: HTMLButtonElement | null = null;
-  let crop916Btn: HTMLButtonElement | null = null;
+  let cropClearBtn: HTMLButtonElement | null = null;
   let cropDoneBtnEl: HTMLButtonElement | null = null;
   let presetBtns: Partial<Record<Exclude<StickerPreset, 'none'>, HTMLButtonElement>> = {};
   let presetDimsEl: HTMLSpanElement | null = null;
@@ -632,6 +655,9 @@ export const showVideoClipperModal = (
     } else if (cropBoxEl) {
       cropBoxEl.style.display = 'none';
     }
+    if (cropClearBtn) {
+      cropClearBtn.disabled = !draftCrop && !activeCrop;
+    }
   };
 
   const syncCropOverlayBounds = (): void => {
@@ -656,15 +682,14 @@ export const showVideoClipperModal = (
   };
 
   const updateCropAspectButtons = (): void => {
-    const syncRatioBtn = (btn: HTMLButtonElement | null, mode: Exclude<CropAspectMode, 'free'>) => {
-      if (!btn) return;
-      const active = cropAspectMode === mode;
-      btn.dataset.active = active ? 'true' : 'false';
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    };
-    syncRatioBtn(cropSquareBtn, '1:1');
-    syncRatioBtn(crop45Btn, '4:5');
-    syncRatioBtn(crop916Btn, '9:16');
+    if (cropSquareBtn) {
+      const active = cropAspectMode === '1:1';
+      cropSquareBtn.dataset.active = active ? 'true' : 'false';
+      cropSquareBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (cropClearBtn) {
+      cropClearBtn.disabled = !draftCrop && !activeCrop;
+    }
   };
 
   const fitAspectInsideVideo = (
@@ -958,6 +983,26 @@ export const showVideoClipperModal = (
     setElementSvg(playBtn, previewVideo.paused ? SVG_PLAY : SVG_PAUSE);
   };
 
+  const FRAME_STEP_SEC = 1 / 30;
+  const stepFrame = (deltaFrames: number): void => {
+    if (isExporting || isPhotoOnlyPost || !previewVideo || durationSec <= 0) return;
+    if (!previewVideo.paused) {
+      previewVideo.pause();
+      updatePlayButtonIcon();
+    }
+    const baseTime =
+      editorMode === 'photo' ? frameTimeSec : previewVideo.currentTime || startSec;
+    const nextTime = clampNum(baseTime + deltaFrames * FRAME_STEP_SEC, 0, durationSec);
+    if (editorMode === 'photo') {
+      frameTimeSec = nextTime;
+      previewVideo.currentTime = nextTime;
+      updateFrameVisuals();
+    } else {
+      previewVideo.currentTime = nextTime;
+      updatePlayheadVisual(nextTime);
+    }
+  };
+
   const updateMutePreviewIcon = (): void => {
     if (!mutePreviewBtn || !previewVideo) return;
     setElementSvg(mutePreviewBtn, previewVideo.muted ? SVG_VOLUME_OFF : SVG_VOLUME_ON);
@@ -1189,7 +1234,8 @@ export const showVideoClipperModal = (
         clearBtn.type = 'button';
         clearBtn.className = 'tt-clip-segment-clear';
         clearBtn.dataset.ttClipClearSplits = 'true';
-        clearBtn.textContent = t('clipResetSegments');
+        clearBtn.textContent = `× ${t('clipResetSegments')}`;
+        clearBtn.title = t('clipResetSegments');
         clearBtn.onclick = () => {
           if (isExporting) return;
           segments = [];
@@ -1337,6 +1383,15 @@ export const showVideoClipperModal = (
       btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     }
 
+    if (framingSectionEl) {
+      const showFraming = activePreset === 'whatsapp' || activePreset === 'discord';
+      framingSectionEl.style.display = showFraming ? 'flex' : 'none';
+      for (const fKey of ['fill', 'fit'] as const) {
+        const fb = framingBtns[fKey];
+        if (fb) fb.dataset.selected = presetFraming === fKey ? 'true' : 'false';
+      }
+    }
+
     if (!loadedVideo || loadedVideo.width <= 0 || loadedVideo.height <= 0) {
       if (presetDimsEl) presetDimsEl.textContent = '';
       if (metaHintEl) metaHintEl.textContent = '';
@@ -1356,16 +1411,23 @@ export const showVideoClipperModal = (
         : editorMode === 'photo'
           ? selectedFrameResolution
           : selectedResolutionByFormat[selectedFormat];
+    const isFitSquare =
+      (activePreset === 'whatsapp' || activePreset === 'discord') && presetFraming === 'fit';
     let outW = box.sw;
     let outH = box.sh;
-    const minSide = Math.min(box.sw, box.sh);
-    if (
-      targetShort !== null &&
-      (presetTarget !== null ? minSide !== targetShort : minSide > targetShort)
-    ) {
-      const scale = targetShort / minSide;
-      outW = Math.max(2, Math.round((box.sw * scale) / 2) * 2);
-      outH = Math.max(2, Math.round((box.sh * scale) / 2) * 2);
+    if (isFitSquare && presetTarget !== null) {
+      outW = presetTarget;
+      outH = presetTarget;
+    } else {
+      const minSide = Math.min(box.sw, box.sh);
+      if (
+        targetShort !== null &&
+        (presetTarget !== null ? minSide !== targetShort : minSide > targetShort)
+      ) {
+        const scale = targetShort / minSide;
+        outW = Math.max(2, Math.round((box.sw * scale) / 2) * 2);
+        outH = Math.max(2, Math.round((box.sh * scale) / 2) * 2);
+      }
     }
     if (presetDimsEl) {
       presetDimsEl.textContent = `${outW}×${outH}`;
@@ -1467,6 +1529,7 @@ export const showVideoClipperModal = (
       }
       btn.onclick = () => {
         if (isExporting || isReadonlyBadge) return;
+        activePreset = 'none';
         if (editorMode === 'photo') {
           selectedFrameResolution = opt.value;
         } else {
@@ -1514,6 +1577,12 @@ export const showVideoClipperModal = (
     }
     if (playBtn) {
       playBtn.style.display = isPhotoOnlyPost ? 'none' : 'inline-flex';
+    }
+    if (prevFrameBtn) {
+      prevFrameBtn.style.display = isPhotoOnlyPost ? 'none' : 'inline-flex';
+    }
+    if (nextFrameBtn) {
+      nextFrameBtn.style.display = isPhotoOnlyPost ? 'none' : 'inline-flex';
     }
     if (mutePreviewBtn) {
       mutePreviewBtn.style.display = isPhoto ? 'none' : 'inline-flex';
@@ -1815,11 +1884,14 @@ export const showVideoClipperModal = (
             : activePreset === 'discord'
               ? 320
               : null;
+        const isFitSquare =
+          (activePreset === 'whatsapp' || activePreset === 'discord') && presetFraming === 'fit';
         const frameRes = await exportFrameFn(mediaEl, loadedVideo, {
           format: selectedFrameFormat,
           frameTimeSec: isPhotoOnlyPost ? currentPhotoIndex + 1 : frameTimeSec,
           maxShortSide: presetTarget ?? selectedFrameResolution,
           allowUpscale: presetTarget !== null,
+          fitSquare: isFitSquare,
           crop: getEffectiveCrop(),
         });
         if (closed) return;
@@ -1843,6 +1915,9 @@ export const showVideoClipperModal = (
         isExporting = false;
         if (saveBtn) saveBtn.disabled = false;
         showStatusBanner(t('clipFrameSavedSuccess'), 'success');
+        if (recordDownloadForReviewPrompt('single')) {
+          showReviewPromptModal();
+        }
       } catch {
         if (closed) return;
         isExporting = false;
@@ -1875,6 +1950,8 @@ export const showVideoClipperModal = (
         ? activeSegments[activeSegments.length - 1].end
         : endSec;
 
+      const isFitSquare =
+        (activePreset === 'whatsapp' || activePreset === 'discord') && presetFraming === 'fit';
       const result = await exportClipFn(loadedVideo, {
         format: effectiveFormat,
         startSec: effectiveStart,
@@ -1883,6 +1960,7 @@ export const showVideoClipperModal = (
         includeAudio: effectiveFormat !== 'gif' && includeAudio && loadedVideo.hasAudio,
         maxShortSide: presetTarget ?? selectedResolutionByFormat[selectedFormat],
         allowUpscale: presetTarget !== null,
+        fitSquare: isFitSquare,
         crop: getEffectiveCrop(),
         fps: selectedFormat === 'gif' ? selectedGifFps : undefined,
         shouldCancel: () => exportCancelled || closed,
@@ -1917,6 +1995,9 @@ export const showVideoClipperModal = (
       });
       setExportBusyState(false);
       showStatusBanner(t('clipSavedSuccess'), 'success');
+      if (recordDownloadForReviewPrompt('single')) {
+        showReviewPromptModal();
+      }
     } catch (err: unknown) {
       if (closed) return;
       setExportBusyState(false);
@@ -2070,7 +2151,7 @@ export const showVideoClipperModal = (
     stage.style.justifyContent = 'center';
     stage.style.padding = '16px';
     stage.style.boxSizing = 'border-box';
-    stage.style.backgroundColor = '#0a0a0c';
+    stage.style.backgroundColor = '#1b1b1b';
     stage.style.overflow = 'hidden';
 
     // Match aspect ratio smoothly so portrait TikToks fill ~80vh tall with minimal black margins
@@ -2311,14 +2392,25 @@ export const showVideoClipperModal = (
     };
 
     cropSquareBtn = createCropAspectBtn('1:1');
-    crop45Btn = createCropAspectBtn('4:5');
-    crop916Btn = createCropAspectBtn('9:16');
+
+    cropClearBtn = document.createElement('button');
+    cropClearBtn.type = 'button';
+    cropClearBtn.className = 'tt-clip-crop-ratio-btn';
+    cropClearBtn.dataset.ttClipCropClear = 'true';
+    cropClearBtn.title = t('clipResetSegments');
+    cropClearBtn.setAttribute('aria-label', t('clipResetSegments'));
+    setElementSvg(
+      cropClearBtn,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>`
+    );
+    cropClearBtn.onclick = () => {
+      exitCropMode(false, true);
+    };
 
     const cropTopRight = document.createElement('div');
     cropTopRight.className = 'tt-clip-crop-top-right';
     cropTopRight.appendChild(cropSquareBtn);
-    cropTopRight.appendChild(crop45Btn);
-    cropTopRight.appendChild(crop916Btn);
+    cropTopRight.appendChild(cropClearBtn);
 
     cropDoneBtnEl = document.createElement('button');
     cropDoneBtnEl.type = 'button';
@@ -2370,7 +2462,7 @@ export const showVideoClipperModal = (
     // Animated | Photo mode switch (hidden for photo-only posts)
     const modeSwitch = document.createElement('div');
     modeSwitchEl = modeSwitch;
-    modeSwitch.className = 'tt-clip-popover-grid';
+    modeSwitch.className = 'tt-clip-mode-tabs';
     modeSwitch.dataset.ttClipModeSwitch = 'true';
 
     modeBtns = {};
@@ -2381,7 +2473,7 @@ export const showVideoClipperModal = (
     for (const mDef of modeDefs) {
       const mBtn = document.createElement('button');
       mBtn.type = 'button';
-      mBtn.className = 'tt-clip-format-btn';
+      mBtn.className = 'tt-clip-mode-tab';
       mBtn.dataset.editorMode = mDef.id;
       mBtn.textContent = mDef.label;
       mBtn.onclick = () => {
@@ -2396,8 +2488,9 @@ export const showVideoClipperModal = (
           frameTimeSec = clampNum(previewVideo?.currentTime ?? startSec, 0, durationSec);
         }
         if (activePreset !== 'none') {
-          const b = getRenderedVideoBounds();
-          const minDim = Math.min(b.videoW, b.videoH);
+          const srcW = loadedVideo?.width ?? 0;
+          const srcH = loadedVideo?.height ?? 0;
+          const minDim = Math.min(srcW, srcH);
           const sizePx = activePreset === 'discord' ? 320 : 512;
           const targetRes = minDim > sizePx ? sizePx : null;
           if (editorMode === 'photo') {
@@ -2418,7 +2511,9 @@ export const showVideoClipperModal = (
 
     // 1-click Platform Sticker Presets (WhatsApp / Telegram / Discord)
     const presetSection = document.createElement('div');
-    presetSection.className = 'tt-clip-popover-section';
+    presetSection.style.display = 'flex';
+    presetSection.style.flexDirection = 'column';
+    presetSection.style.gap = '6px';
     const presetHeader = document.createElement('div');
     presetHeader.className = 'tt-clip-preset-header';
     const presetLabel = document.createElement('span');
@@ -2519,6 +2614,55 @@ export const showVideoClipperModal = (
     }
     presetSection.appendChild(presetGrid);
     rightCol.appendChild(presetSection);
+
+    // Framing selector (Fill vs Fit) for 1:1 presets (WhatsApp / Discord)
+    const framingSection = document.createElement('div');
+    framingSection.className = 'tt-clip-popover-section';
+    framingSection.style.display = 'none';
+    framingSectionEl = framingSection;
+    const framingLabel = document.createElement('span');
+    framingLabel.className = 'tt-clip-popover-label';
+    framingLabel.textContent = 'Framing';
+    framingSection.appendChild(framingLabel);
+
+    const framingGrid = document.createElement('div');
+    framingGrid.className = 'tt-clip-popover-grid';
+    framingBtns = {};
+    for (const fDef of [
+      { id: 'fill' as const, label: 'Fill' },
+      { id: 'fit' as const, label: 'Fit' },
+    ]) {
+      const fBtn = document.createElement('button');
+      fBtn.type = 'button';
+      fBtn.className = 'tt-clip-format-btn';
+      fBtn.textContent = fDef.label;
+      fBtn.dataset.selected = presetFraming === fDef.id ? 'true' : 'false';
+      fBtn.onclick = () => {
+        if (isExporting || presetFraming === fDef.id) return;
+        presetFraming = fDef.id;
+        if (fDef.id === 'fill') {
+          cropAspectMode = '1:1';
+          const b = getRenderedVideoBounds();
+          const squareCrop = normalizeCropRect(fitAspectInsideVideo(1, b.videoW, b.videoH));
+          activeCrop = squareCrop;
+          draftCrop = squareCrop ? { ...squareCrop } : null;
+        } else {
+          cropAspectMode = 'free';
+          activeCrop = null;
+          draftCrop = null;
+        }
+        if (isCropping) {
+          syncCropDraftUI();
+          updateCropAspectButtons();
+        }
+        updateFormatAndAudioUI();
+        renderCropPreviewMask();
+      };
+      framingBtns[fDef.id] = fBtn;
+      framingGrid.appendChild(fBtn);
+    }
+    framingSection.appendChild(framingGrid);
+    rightCol.appendChild(framingSection);
 
     // Animated-mode popover controls (Format + Audio/FPS)
     animSettingsWrapEl = document.createElement('div');
@@ -2689,7 +2833,8 @@ export const showVideoClipperModal = (
     bottomOverlay.style.position = 'relative';
     bottomOverlay.style.padding = '10px 16px 12px 16px';
     bottomOverlay.style.backgroundColor = '#111114';
-    bottomOverlay.style.borderTop = '1px solid rgba(255, 255, 255, 0.08)';
+    bottomOverlay.style.borderTop = 'none';
+    bottomOverlay.style.backgroundColor = '#1b1b1b';
     bottomOverlay.style.display = 'flex';
     bottomOverlay.style.flexDirection = 'column';
     bottomOverlay.style.gap = '8px';
@@ -2923,18 +3068,27 @@ export const showVideoClipperModal = (
     frameTrack.appendChild(frameHandle);
     bottomOverlay.appendChild(frameTrack);
 
-    // Single compact bottom control row: [Play] [Mute] [00:00.0 – 00:10.0 · 10.0s]   [Pink Scissors]
+    // Single inline transport bar: [Play] [Mute] [Timeline / Frame Scrubber] [0:02] [Carousel]
     const bottomControls = document.createElement('div');
     bottomControls.style.display = 'flex';
     bottomControls.style.alignItems = 'center';
-    bottomControls.style.justifyContent = 'space-between';
-    bottomControls.style.gap = '10px';
+    bottomControls.style.gap = '8px';
+    bottomControls.style.width = '100%';
 
     const leftControls = document.createElement('div');
-    leftControls.style.display = 'flex';
+    leftControls.style.display = 'inline-flex';
     leftControls.style.alignItems = 'center';
-    leftControls.style.gap = '4px';
-    leftControls.style.minWidth = '0';
+    leftControls.style.gap = '2px';
+    leftControls.style.flexShrink = '0';
+
+    prevFrameBtn = document.createElement('button');
+    prevFrameBtn.type = 'button';
+    prevFrameBtn.className = 'tt-clip-ctrl-icon-btn';
+    prevFrameBtn.dataset.ttClipPrevFrame = 'true';
+    prevFrameBtn.title = 'Previous frame (←)';
+    prevFrameBtn.setAttribute('aria-label', 'Previous frame');
+    setElementSvg(prevFrameBtn, SVG_STEP_BACK);
+    prevFrameBtn.onclick = () => stepFrame(-1);
 
     playBtn = document.createElement('button');
     playBtn.type = 'button';
@@ -2943,6 +3097,15 @@ export const showVideoClipperModal = (
     playBtn.setAttribute('aria-label', t('clipPlayPause'));
     setElementSvg(playBtn, SVG_PLAY);
     playBtn.onclick = togglePreviewPlay;
+
+    nextFrameBtn = document.createElement('button');
+    nextFrameBtn.type = 'button';
+    nextFrameBtn.className = 'tt-clip-ctrl-icon-btn';
+    nextFrameBtn.dataset.ttClipNextFrame = 'true';
+    nextFrameBtn.title = 'Next frame (→)';
+    nextFrameBtn.setAttribute('aria-label', 'Next frame');
+    setElementSvg(nextFrameBtn, SVG_STEP_FORWARD);
+    nextFrameBtn.onclick = () => stepFrame(1);
 
     mutePreviewBtn = document.createElement('button');
     mutePreviewBtn.type = 'button';
@@ -3021,17 +3184,22 @@ export const showVideoClipperModal = (
     carouselNavEl.appendChild(carouselCounterEl);
     carouselNavEl.appendChild(carouselNextBtn);
 
+    leftControls.appendChild(prevFrameBtn);
     leftControls.appendChild(playBtn);
+    leftControls.appendChild(nextFrameBtn);
     leftControls.appendChild(mutePreviewBtn);
-    leftControls.appendChild(timeWrap);
-    leftControls.appendChild(carouselNavEl);
 
-    // Right action cluster: [Crop] + [Pink Scissors Save]
+    // Floating top-right action cluster inside stage: [Scissors] + [Crop]
     const rightActions = document.createElement('div');
-    rightActions.style.display = 'inline-flex';
+    rightActions.className = 'tt-clip-stage-tools';
+    rightActions.style.position = 'absolute';
+    rightActions.style.top = '14px';
+    rightActions.style.right = '14px';
+    rightActions.style.display = 'flex';
+    rightActions.style.flexDirection = 'column';
     rightActions.style.alignItems = 'center';
     rightActions.style.gap = '8px';
-    rightActions.style.flexShrink = '0';
+    rightActions.style.zIndex = '15';
 
     splitAtPlayheadBtn = document.createElement('button');
     splitAtPlayheadBtn.type = 'button';
@@ -3080,9 +3248,18 @@ export const showVideoClipperModal = (
 
     rightActions.appendChild(splitAtPlayheadBtn);
     rightActions.appendChild(cropBtn);
+    stage.appendChild(rightActions);
+
+    timelineTrack.style.flex = '1';
+    timelineTrack.style.minWidth = '0';
+    frameTrack.style.flex = '1';
+    frameTrack.style.minWidth = '0';
 
     bottomControls.appendChild(leftControls);
-    bottomControls.appendChild(rightActions);
+    bottomControls.appendChild(timelineTrack);
+    bottomControls.appendChild(frameTrack);
+    bottomControls.appendChild(timeWrap);
+    bottomControls.appendChild(carouselNavEl);
     bottomOverlay.appendChild(bottomControls);
 
     leftCol.appendChild(stage);

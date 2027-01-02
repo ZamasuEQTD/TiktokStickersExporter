@@ -106,7 +106,7 @@ export interface ChatScanOptions {
 export interface ProgressModalController {
   update: (current: number, total: number) => void;
   setStatus: (statusText: string) => void;
-  complete: (message: string) => void;
+  complete: (message: string, onClosed?: () => void) => void;
   close: () => void;
   isCancelled: () => boolean;
 }
